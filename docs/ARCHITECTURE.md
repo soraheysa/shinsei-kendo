@@ -104,4 +104,4 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 
 ## Summary (again)
 
-The platform now covers the ladder, live shiai recording, SHC with decay and buy-back, coaching assessments and physical stats, and member registration with verification. To go live it needs a free Supabase project (run the four migrations and the seed) and a free Vercel project.
+The platform now covers the ladder, live shiai recording, SHC with decay and buy-back, coaching assessments and physical stats, and member registration with verification. To go live it needs a free Supabase project (run the five migrations and the seed) and a free Vercel project.

@@ -29,7 +29,7 @@ npm run elo:report   # print the Elo ladder from the imported history
 
 ### Connect a real database
 
-1. Create a free Supabase project. In **SQL editor**, run the files in `supabase/migrations/` in order (0001 → 0004, each file on its own), then `supabase/seed.sql` (regenerate with `npm run gen:seed`).
+1. Create a free Supabase project. In **SQL editor**, run the files in `supabase/migrations/` in order (0001 → 0005, each file on its own; 0005 grants the API roles table access, which newer Supabase projects no longer do by default), then `supabase/seed.sql` (regenerate with `npm run gen:seed`).
 2. In **Authentication → Providers** enable Email (magic link) and optionally Google. Set the Site URL to your deployed URL.
 3. Give each member an `invite_email` in the `members` table; on first login their account links automatically. Set your own role to `owner`.
 4. Copy `.env.example` to `.env.local` (or Vercel env vars) and fill in the URL, anon key and service-role key.
