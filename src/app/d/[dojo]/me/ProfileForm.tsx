@@ -1,10 +1,12 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { GRADES, gradeLabel, needsCertificate } from "@/lib/engine/access";
 import { updateMyProfile } from "../actions";
 
 export interface ProfileValues {
   displayName: string; fullName: string; phone: string; dateOfBirth: string; studentId: string;
-  kendoSince: string; dan: string; style: string; previousDojo: string;
+  kendoSince: string; grade: string; style: string; previousDojo: string;
+  gradeIssuedOn: string; gradeIssuedPlace: string; hasCertificate: boolean; vkfNumber: string;
   heightCm: string; weightKg: string; emergencyName: string; emergencyPhone: string; medicalNotes: string;
 }
 
@@ -14,6 +16,8 @@ const F = ({ label, hint, children, wide }: { label: string; hint?: string; chil
 
 export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileValues; disabled?: boolean }) {
   const [state, action, pending] = useActionState(updateMyProfile, {} as { error?: string; ok?: boolean });
+  const [grade, setGrade] = useState(v.grade);
+  const cert = needsCertificate(grade);
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="dojo" value={dojo} />
@@ -29,12 +33,23 @@ export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileVal
         <section className="card grid gap-4 p-5 sm:grid-cols-2">
           <h2 className="h-display text-xl font-semibold sm:col-span-2">Kendo background</h2>
           <F label="Started kendo (month)"><input className="input" name="kendo_since" type="month" defaultValue={v.kendoSince} /></F>
-          <F label="Grade">
-            <select className="input" name="dan" defaultValue={v.dan}>
-              <option value="">Mudansha / no grade</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}-dan</option>)}
+          <F label="Grade (kyu / dan)" hint={cert ? "2 kyu and above: add the certificate below." : undefined}>
+            <select className="input" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)}>
+              <option value="">No grade yet</option>
+              {GRADES.map((g) => <option key={g} value={g}>{gradeLabel(g)}</option>)}
             </select>
           </F>
+          {cert && (
+            <div className="grid gap-4 rounded-xl border border-line bg-washi p-3 sm:col-span-2 sm:grid-cols-3">
+              <F label="Certificate image *" hint={v.hasCertificate ? "Already uploaded. Choose a file only to replace it." : "JPG, PNG or PDF, up to 5 MB."}>
+                <input className="input" name="certificate" type="file" accept="image/*,application/pdf" required={!v.hasCertificate} />
+              </F>
+              <F label="Date issued *"><input className="input" name="grade_issued_on" type="date" required defaultValue={v.gradeIssuedOn} /></F>
+              <F label="Place issued *" hint="e.g. VKF, Ho Chi Minh City"><input className="input" name="grade_issued_place" required defaultValue={v.gradeIssuedPlace} /></F>
+            </div>
+          )}
+          {!cert && <><input type="hidden" name="grade_issued_on" value={v.gradeIssuedOn} /><input type="hidden" name="grade_issued_place" value={v.gradeIssuedPlace} /></>}
+          <F label="VKF member number (optional)" hint="Vietnam Kendo Federation, so the board can update VKF records."><input className="input" name="vkf_number" defaultValue={v.vkfNumber} maxLength={40} /></F>
           <F label="Style"><select className="input" name="style" defaultValue={v.style}><option value="">Ittō (one sword)</option><option value="nito">Nitō (two swords)</option><option value="jodan">Jōdan</option></select></F>
           <F label="Previous dojo"><input className="input" name="previous_dojo" defaultValue={v.previousDojo} /></F>
           <F label="Height (cm)"><input className="input" name="height_cm" type="number" step="any" min={0} defaultValue={v.heightCm} /></F>
@@ -47,7 +62,7 @@ export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileVal
           <F label="Injuries or medical notes the instructors should know" wide><textarea className="input" name="medical_notes" rows={2} defaultValue={v.medicalNotes} /></F>
         </section>
       </fieldset>
-      <p className="text-xs text-ink-soft">Contact, ID, emergency and medical details are visible only to you, the board and coaches. Display name, grade, style and start date are public on the ladder.</p>
+      <p className="text-xs text-ink-soft">Contact, ID, VKF number, certificate, emergency and medical details are visible only to you and the board. Display name, grade, style and start date are public on the ladder.</p>
       {state?.error && <p className="text-sm font-medium text-shu">{state.error}</p>}
       {state?.ok && <p className="text-sm font-medium text-ok">Saved.</p>}
       <button className="btn btn-primary" disabled={disabled || pending} aria-busy={pending}>{pending ? "Saving…" : "Save profile"}</button>

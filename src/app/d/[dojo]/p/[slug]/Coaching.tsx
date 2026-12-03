@@ -6,7 +6,7 @@ import { addAssessment, addBodyMetrics } from "../../actions";
 /** Coach assessments (radar + remarks) and physical stats. Private to the
  *  member and to coaches/admins. */
 export function Coaching({ d, memberId, dojo }: { d: DojoData; memberId: string; dojo: string }) {
-  const coach = isCoach(d.me?.role);
+  const coach = isCoach(d.me);
   const self = d.me?.memberId === memberId;
   if (!coach && !self) return null;
   const dims = d.rules.coaching.dimensions;

@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { createChallenge, placeBet } from "../actions";
+import { createChallenge, placeBet, scheduleBout } from "../actions";
 
 export function ChallengeForm({ dojo, players, currency, balance, disabled }: { dojo: string; players: { id: string; name: string; rating: number }[]; currency: string; balance: number; disabled?: boolean }) {
   const [state, action, pending] = useActionState(createChallenge, {} as { error?: string; ok?: boolean });
@@ -51,6 +51,30 @@ export function BetForm({ dojo, challenge, redName, whiteName, odds, currency, m
       </div>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+/** Court admin: open any bout for betting without a challenge. */
+export function ScheduleForm({ dojo, players, currency }: { dojo: string; players: { id: string; name: string }[]; currency: string }) {
+  const [state, action, pending] = useActionState(scheduleBout, {} as { error?: string; ok?: string });
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-5">
+      <input type="hidden" name="dojo" value={dojo} />
+      {(["red", "white"] as const).map((s) => (
+        <label key={s} className="text-sm sm:col-span-2">{s === "red" ? "Aka" : "Shiro"}
+          <select name={s} className="input mt-1" required defaultValue="">
+            <option value="" disabled>Choose player</option>
+            {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      ))}
+      <label className="text-sm">Stake ({currency})<input name="stake" type="number" min={0} step={1} defaultValue={0} className="input mt-1" /></label>
+      <input name="message" className="input sm:col-span-3" maxLength={280} placeholder="Note (optional), e.g. Saturday practice, court 1" />
+      <input name="proposed_for" type="date" className="input" aria-label="Date" />
+      <button className="btn btn-primary justify-center" disabled={pending} aria-busy={pending}>{pending ? "Opening…" : "Open for betting"}</button>
+      {state.error && <p className="text-sm text-shu sm:col-span-5">{state.error}</p>}
+      {state.ok && <p className="text-sm text-ok sm:col-span-5">{state.ok}</p>}
     </form>
   );
 }

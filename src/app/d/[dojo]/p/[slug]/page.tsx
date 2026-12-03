@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { balances, loadDojo, standings } from "@/lib/data";
 import { Delta, PlayerLink, Sparkline, Stat, TierBadge } from "@/components/ui";
-import { isCoach } from "@/lib/data";
+import { can, isCoach, levelLabel } from "@/lib/data";
+import { gradeLabel } from "@/lib/engine/access";
+import { supabaseService } from "@/lib/supabase/server";
 import { Coaching } from "./Coaching";
 import { Radar } from "@/components/Radar";
 
@@ -14,6 +16,14 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   const s = standings(d).get(member.id)!;
   const bal = balances(d).get(member.id) ?? 0;
   const byId = new Map(d.members.map((m) => [m.id, m]));
+  // Board members (and the member) see VKF number and certificate.
+  const det = d.details.find((x) => x.memberId === member.id);
+  const privateView = d.mode === "live" && (can(d.me, "manage") || d.me?.memberId === member.id);
+  let certUrl: string | null = null;
+  if (privateView && det?.certificatePath) {
+    const { data } = await supabaseService().storage.from("certificates").createSignedUrl(det.certificatePath, 600);
+    certUrl = data?.signedUrl ?? null;
+  }
   const points = [s.history[0]?.ratingBefore ?? s.rating, ...s.history.map((h) => h.ratingAfter)];
 
   // Head-to-head
@@ -36,9 +46,17 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
           {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <TierBadge tier={s.tier} />
-            {member.dan != null && <span>{member.dan > 0 ? `${member.dan}-dan` : "Mudansha"}</span>}
+            <span>{gradeLabel(member.grade ?? (member.dan ? `${member.dan}dan` : null))}</span>
+            <span>· {levelLabel(member.role)}{member.bogu ? " · bogu" : ""}</span>
             {years != null && <span>· {years.toFixed(1)} years of kendo</span>}
           </div>
+          {privateView && (det?.vkfNumber || det?.certificatePath) && (
+            <div className="mt-2 flex flex-wrap gap-3 text-xs text-ink-soft">
+              {det?.vkfNumber && <span>VKF no. <b className="text-ink">{det.vkfNumber}</b></span>}
+              {det?.certificatePath && <span>Certificate: {det.gradeIssuedOn ?? "?"}, {det.gradeIssuedPlace ?? "?"}{certUrl && <> · <a className="underline" href={certUrl} target="_blank" rel="noreferrer">view</a></>}</span>}
+              <span>(visible to you and the board)</span>
+            </div>
+          )}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -99,7 +117,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
           ]} />
         </div>
       ) : (
-        (isCoach(d.me?.role) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} />
+        (isCoach(d.me) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} />
       )}
 
       <section className="card overflow-x-auto">

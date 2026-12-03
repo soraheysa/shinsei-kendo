@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadDojo, standings } from "@/lib/data";
+import { isRecorder, loadDojo, standings } from "@/lib/data";
 import { countIppons, decideOutcome } from "@/lib/engine/ippon";
 import { Delta, Marks, PlayerLink } from "@/components/ui";
 import { confirmMatch, voidMatch } from "../actions";
@@ -15,7 +15,7 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
   for (const s of table.values()) for (const h of s.history) if (h.side === "red") deltas.set(h.matchId, h.ratingAfter - h.ratingBefore);
   const name = (id: string) => byId.get(id)?.name ?? id;
   const slug = (id: string) => byId.get(id)?.slug ?? id;
-  const isOfficial = d.me?.role && ["owner", "admin", "recorder"].includes(d.me.role);
+  const isOfficial = isRecorder(d.me);
   const days = new Map<string, typeof d.matches>();
   for (const m of [...d.matches].reverse()) {
     const list = days.get(m.playedOn) ?? [];

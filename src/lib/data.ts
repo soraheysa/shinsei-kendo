@@ -12,14 +12,53 @@ import type { AppliedModifier } from "./engine/modifiers";
 import { LEGACY_PSV } from "./demo/legacyPsv";
 import { supabaseConfigured, supabaseServer } from "./supabase/server";
 
-export type Role = "owner" | "admin" | "recorder" | "coach" | "emb" | "member";
+/** Access levels: owner (1), admin (2), board (3: EMB / BoA / BoT), shiaisha (4), non_shiaisha (5).
+ *  recorder / coach / emb / member are legacy values kept for old rows. */
+export type Role = "owner" | "admin" | "board" | "shiaisha" | "non_shiaisha" | "recorder" | "coach" | "emb" | "member";
+export type Board = "emb" | "boa" | "bot";
+export type BoardPosition = "head" | "deputy" | "member";
+export interface BoardSeat { memberId: string; board: Board; position: BoardPosition }
 
-export const isRecorder = (r?: Role | null) => r === "owner" || r === "admin" || r === "recorder";
-export const isCoach = (r?: Role | null) => r === "owner" || r === "admin" || r === "coach";
-export const isAdmin = (r?: Role | null) => r === "owner" || r === "admin";
-/** EMB = membership board: confirms fee transfers and approves new members. */
-export const isEmb = (r?: Role | null) => r === "owner" || r === "admin" || r === "emb";
-export const isOfficial = (r?: Role | null) => isRecorder(r) || isCoach(r) || isEmb(r);
+export const LEVELS: { role: Role; label: string; level: number; hint: string }[] = [
+  { role: "owner", label: "Owner", level: 1, hint: "Full access and ownership" },
+  { role: "admin", label: "Admin", level: 2, hint: "Full access" },
+  { role: "board", label: "Board of Management", level: 3, hint: "Access depends on their board" },
+  { role: "shiaisha", label: "Shiaisha", level: 4, hint: "Can challenge other bogu and bet" },
+  { role: "non_shiaisha", label: "Non-shiaisha", level: 5, hint: "Can bet on bouts" },
+];
+export const BOARDS: { key: Board; label: string; hint: string }[] = [
+  { key: "emb", label: "EMB", hint: "Full access except Elo adjustment; approves members. Can't join another board." },
+  { key: "boa", label: "BoA", hint: "Full access except member approval and Elo adjustment; disciplinary actions." },
+  { key: "bot", label: "BoT", hint: "Full access except member approval and SHC granting; Elo changes need Admin approval." },
+];
+export const levelLabel = (r: Role | null | undefined) =>
+  LEVELS.find((l) => l.role === r)?.label ?? (r === "member" ? "Shiaisha" : r ? `${r[0].toUpperCase()}${r.slice(1)} (legacy)` : "—");
+
+export type Perm = "manage" | "approve_members" | "grant_shc" | "adjust_elo" | "propose_elo" | "discipline";
+type Who = { role: Role | null; boards?: Board[] } | null | undefined;
+
+/** Mirrors public.can() in the database (migration 0009). */
+export function can(who: Who, perm: Perm): boolean {
+  if (!who?.role) return false;
+  const r = who.role, b = who.boards ?? [];
+  if (r === "owner" || r === "admin") return true;
+  const board = r === "board";
+  switch (perm) {
+    case "manage": return ["recorder", "coach", "emb"].includes(r) || (board && b.length > 0);
+    case "approve_members": return r === "emb" || (board && b.includes("emb"));
+    case "grant_shc": return r === "emb" || (board && (b.includes("emb") || b.includes("boa")));
+    case "propose_elo": return board && b.includes("bot");
+    case "discipline": return board && b.includes("boa");
+    default: return false;
+  }
+}
+/** Court admin: can log bouts and start challenges. */
+export const isRecorder = (w: Who) => can(w, "manage");
+export const isCoach = (w: Who) => can(w, "manage");
+export const isAdmin = (w: Who) => w?.role === "owner" || w?.role === "admin";
+/** Approves new members (EMB). */
+export const isEmb = (w: Who) => can(w, "approve_members");
+export const isOfficial = (w: Who) => can(w, "manage");
 
 export interface Member {
   id: string;
@@ -34,6 +73,9 @@ export interface Member {
   membershipNo?: number | null;
   referralCode?: string | null;
   referredBy?: string | null;
+  bogu?: boolean;
+  /** "3kyu", "1dan" … */
+  grade?: string | null;
 }
 
 export interface Notification {
@@ -133,6 +175,10 @@ export interface MemberDetails {
   emergencyName: string | null;
   emergencyPhone: string | null;
   medicalNotes: string | null;
+  gradeIssuedOn?: string | null;
+  gradeIssuedPlace?: string | null;
+  certificatePath?: string | null;
+  vkfNumber?: string | null;
 }
 
 export interface PendingMatch extends MatchRecord {
@@ -211,7 +257,10 @@ export interface DojoData {
   ratingAdjustments: RatingAdjustment[];
   /** Full event logs of live-recorded bouts, by match id. */
   events: Record<string, unknown[]>;
-  me: { profileId: string; memberId: string | null; role: Role | null; email: string | null } | null;
+  boards: BoardSeat[];
+  /** Elo changes proposed by BoT, waiting for owner/admin approval. */
+  pendingAdjustments: { id: string; member: string; delta: number; reason: string; createdAt: string }[];
+  me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean } | null;
 }
 
 export const DEFAULT_SHOP: Omit<ShopItem, "id">[] = [
@@ -279,6 +328,8 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
+    boards: [],
+    pendingAdjustments: [],
     events: {},
     me: null,
   };
@@ -290,7 +341,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -307,7 +358,9 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("challenges").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(200),
     sb.from("bets").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(1000),
     sb.from("rating_adjustments").select("*").eq("dojo_id", dojo.id).order("played_on").order("seq"),
+    sb.from("board_memberships").select("*").eq("dojo_id", dojo.id),
   ]);
+  const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
     ((season.data?.season_entries as { member_id: string; start_rating: number | null }[] | undefined) ?? []).map((e) => [e.member_id, e.start_rating]),
   );
@@ -330,6 +383,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
+    bogu: Boolean(m.bogu), grade: m.grade ?? null,
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id) : undefined;
   return {
@@ -354,6 +408,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     details: (details.data ?? []).map((x) => ({
       memberId: x.member_id, fullName: x.full_name, phone: x.phone, dateOfBirth: x.date_of_birth, studentId: x.student_id,
       previousDojo: x.previous_dojo, emergencyName: x.emergency_name, emergencyPhone: x.emergency_phone, medicalNotes: x.medical_notes,
+      gradeIssuedOn: x.grade_issued_on ?? null, gradeIssuedPlace: x.grade_issued_place ?? null, certificatePath: x.certificate_path ?? null, vkfNumber: x.vkf_number ?? null,
     })),
     notifications: (notes.data ?? []).map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at })),
     // Missing table (migration 0006 not run yet) just means no team matches.
@@ -370,9 +425,16 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       id: b.id, challengeId: b.challenge_id, memberId: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds),
       status: b.status, payout: b.payout, createdAt: b.created_at,
     })),
-    ratingAdjustments: (adjustments.data ?? []).map((a) => ({ id: a.id, member: a.member_id, delta: Number(a.delta), playedOn: a.played_on, seq: a.seq ?? 0 })),
+    ratingAdjustments: (adjustments.data ?? []).filter((a) => (a.status ?? "approved") === "approved")
+      .map((a) => ({ id: a.id, member: a.member_id, delta: Number(a.delta), playedOn: a.played_on, seq: a.seq ?? 0 })),
+    pendingAdjustments: (adjustments.data ?? []).filter((a) => a.status === "pending")
+      .map((a) => ({ id: a.id, member: a.member_id, delta: Number(a.delta), reason: a.reason, createdAt: a.created_at })),
+    boards: boardRows,
     events,
-    me: auth.user ? { profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null } : null,
+    me: auth.user ? {
+      profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null,
+      boards: meRow ? boardRows.filter((b) => b.memberId === meRow.id).map((b) => b.board) : [], bogu: Boolean(meRow?.bogu),
+    } : null,
   };
 });
 
@@ -386,6 +448,7 @@ function mergeRules(r: Partial<RuleSet> | null): RuleSet {
     recorder: { ...SHINSEI_RULES.recorder, ...x.recorder },
     registration: { ...SHINSEI_RULES.registration, ...x.registration },
     betting: { ...SHINSEI_RULES.betting, ...x.betting },
+    extras: { ...x.extras },
   };
 }
 

@@ -5,7 +5,8 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { balances, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, standings } from "@/lib/data";
+import { LEVELS, balances, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, standings } from "@/lib/data";
+import { GRADES, needsCertificate, validateAccess, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, resolveRules, type AppliedModifier } from "@/lib/engine/modifiers";
 import { expectedScore } from "@/lib/engine/elo";
@@ -31,7 +32,7 @@ export async function signOut() {
 export async function recordMatch(_: unknown, f: FormData): Promise<{ error?: string }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
   const red = str(f, "red"), white = str(f, "white");
   if (!red || !white || red === white) return { error: "Pick two different players." };
   const redMarks = JSON.parse(str(f, "redMarks") || "[]") as string[];
@@ -68,7 +69,7 @@ export async function commitLiveMatch(input: {
   modifiers?: AppliedModifier[]; teamMatchId?: string | null; teamPosition?: string | null; challengeId?: string | null;
 }): Promise<{ error?: string; outcome?: Outcome; ippons?: Record<"red" | "white", number> }> {
   const d = await loadDojo(input.dojo);
-  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
   if (!input.red || !input.white || input.red === input.white) return { error: "Pick two different players." };
   const known = new Set(d.members.map((m) => m.id));
   if (!known.has(input.red) || !known.has(input.white)) return { error: "Both players must be members of this dojo." };
@@ -144,7 +145,7 @@ export async function createTeamMatch(input: {
   daihyosen: boolean; regulationSec: number; playedOn: string;
 }): Promise<{ error?: string; id?: string }> {
   const d = await loadDojo(input.dojo);
-  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
   if (input.format !== "positional" && input.format !== "kachinuki") return { error: "Pick a team format." };
   const known = new Set(d.members.filter((m) => !m.isBank).map((m) => m.id));
   const red = (input.red ?? []).filter(Boolean), white = (input.white ?? []).filter(Boolean);
@@ -168,7 +169,7 @@ export async function createTeamMatch(input: {
 /** Close a team match. The server recomputes the team result from the saved bouts. */
 export async function finishTeamMatch(input: { dojo: string; id: string; abandon?: boolean }): Promise<{ error?: string; winner?: Outcome | null }> {
   const d = await loadDojo(input.dojo);
-  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
   const sb = await supabaseServer();
   const { data: tm } = await sb.from("team_matches").select("*").eq("id", input.id).maybeSingle();
   if (!tm || tm.dojo_id !== d.dojo.id) return { error: "Team match not found." };
@@ -284,7 +285,7 @@ export async function decideOrder(f: FormData) {
 export async function grantShc(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me) throw new Error("Not signed in");
+  if (!d?.me || !can(d.me, "grant_shc")) throw new Error("Your role can't grant or charge credit.");
   const amount = Number(str(f, "amount"));
   const member = str(f, "member");
   const direction = str(f, "direction"); // grant | charge
@@ -304,7 +305,7 @@ export async function grantShc(f: FormData) {
 export async function addAssessment(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isCoach(d.me.role)) throw new Error("Coaches only");
+  if (!d?.me || !isCoach(d.me)) throw new Error("Coaches only");
   const scores: Record<string, number> = {};
   for (const dim of d.rules.coaching.dimensions) {
     const v = Number(f.get(`score:${dim}`));
@@ -324,7 +325,7 @@ export async function addBodyMetrics(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   const member = str(f, "member");
-  if (!d?.me || !(isCoach(d.me.role) || d.me.memberId === member)) throw new Error("Not allowed");
+  if (!d?.me || !(isCoach(d.me) || d.me.memberId === member)) throw new Error("Not allowed");
   const metrics: Record<string, number> = {};
   for (const m of d.rules.coaching.bodyMetrics) {
     const raw = str(f, m.key);
@@ -343,7 +344,7 @@ export async function addBodyMetrics(f: FormData) {
 export async function paySemesterIncome(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
+  if (!d?.me || !isAdmin(d.me)) throw new Error("Admins only");
   const amount = Number(str(f, "amount")) || d.rules.shc.semesterIncome;
   const label = str(f, "label") || "Semester income";
   const bank = d.members.find((m) => m.isBank);
@@ -358,7 +359,7 @@ export async function paySemesterIncome(f: FormData) {
 export async function runDecay(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
+  if (!d?.me || !isAdmin(d.me)) throw new Error("Admins only");
   const bank = d.members.find((m) => m.isBank);
   const bal = balances(d);
   const active = lastActive(d);
@@ -396,7 +397,7 @@ export async function requestBuyBack(f: FormData) {
 export async function decideBuyBack(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
+  if (!d?.me || !isAdmin(d.me)) throw new Error("Admins only");
   const b = d.buyBacks.find((x) => x.id === id);
   if (!b) throw new Error("Not found");
   const sb = await supabaseServer();
@@ -412,10 +413,21 @@ export async function decideBuyBack(f: FormData) {
 // ───────────── registration & roster ─────────────
 
 /** Tell every EMB member (owner/admin/emb) about something waiting for them. */
+/** Tell owners and admins (e.g. an Elo change waiting for approval). */
+async function notifyAdmins(dojoId: string, title: string, body: string, link: string) {
+  const svc = supabaseService();
+  const { data: board } = await svc.from("members").select("profile_id").eq("dojo_id", dojoId).in("role", ["owner", "admin"]).not("profile_id", "is", null);
+  const rows = (board ?? []).map((b) => ({ dojo_id: dojoId, profile_id: b.profile_id, title, body, link }));
+  if (rows.length) await svc.from("notifications").insert(rows);
+}
+
 async function notifyEmb(dojoId: string, title: string, body: string, link: string) {
   const svc = supabaseService();
-  const { data: board } = await svc.from("members").select("profile_id").eq("dojo_id", dojoId).in("role", ["owner", "admin", "emb"]).not("profile_id", "is", null);
-  const rows = (board ?? []).map((b) => ({ dojo_id: dojoId, profile_id: b.profile_id, title, body, link }));
+  const { data: seats } = await svc.from("board_memberships").select("member_id").eq("dojo_id", dojoId).eq("board", "emb");
+  const embIds = (seats ?? []).map((x) => x.member_id);
+  const { data: board } = await svc.from("members").select("id, profile_id, role").eq("dojo_id", dojoId).not("profile_id", "is", null);
+  const rows = (board ?? []).filter((b) => ["owner", "admin", "emb"].includes(b.role) || embIds.includes(b.id))
+    .map((b) => ({ dojo_id: dojoId, profile_id: b.profile_id, title, body, link }));
   if (rows.length) await svc.from("notifications").insert(rows);
 }
 
@@ -500,7 +512,7 @@ export async function withdrawApplication(f: FormData) {
 export async function decideRegistration(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isEmb(d.me.role)) throw new Error("EMB team only");
+  if (!d?.me || !isEmb(d.me)) throw new Error("EMB team only");
   const r = d.registrations.find((x) => x.id === id);
   if (!r || !OPEN_STATUSES.includes(r.status as never)) throw new Error("Application is not open");
   const svc = supabaseService();
@@ -516,7 +528,8 @@ export async function decideRegistration(f: FormData) {
     const referralCode = makeReferralCode(display, (codes ?? []).map((c) => c.referral_code).filter(Boolean));
     const membershipNo = nextMembershipNo((codes ?? []).map((c) => c.membership_no));
     const { data: member, error } = await svc.from("members").insert({
-      dojo_id: d.dojo.id, profile_id: r.profileId, invite_email: r.email, slug, display_name: display, role: "member",
+      dojo_id: d.dojo.id, profile_id: r.profileId, invite_email: r.email, slug, display_name: display,
+      role: str(f, "level") === "shiaisha" ? "shiaisha" : "non_shiaisha", bogu: str(f, "level") === "shiaisha",
       registration_id: r.id,
       member_type: r.memberType, membership_no: membershipNo, referral_code: referralCode, referred_by: r.referredBy,
     }).select("id").single();
@@ -560,11 +573,27 @@ export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?
   const n = (k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
   const displayName = str(f, "display_name");
   if (!displayName) return { error: "Display name can't be empty." };
-  const dan = n("dan");
-  if (dan != null && (!Number.isInteger(dan) || dan < 0 || dan > 8)) return { error: "Grade must be 0–8 dan." };
+  const grade = str(f, "grade") || null;
+  if (grade && !GRADES.includes(grade)) return { error: "Pick a grade from the list." };
+  const prevDetails = d.details.find((x) => x.memberId === memberId);
+  const issuedOn = t("grade_issued_on"), issuedPlace = t("grade_issued_place");
+  let certificatePath = prevDetails?.certificatePath ?? null;
+  const file = f.get("certificate");
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 5 * 1024 * 1024) return { error: "Certificate image must be 5 MB or smaller." };
+    if (!/^image\/|^application\/pdf$/.test(file.type)) return { error: "Certificate must be an image (JPG, PNG…) or a PDF." };
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
+    const path = `${d.dojo.id}/${memberId}/certificate-${Date.now()}.${ext}`;
+    const { error: ue } = await supabaseService().storage.from("certificates").upload(path, file, { contentType: file.type, upsert: false });
+    if (ue) return { error: `Upload failed: ${ue.message}` };
+    certificatePath = path;
+  }
+  if (needsCertificate(grade) && (!certificatePath || !issuedOn || !issuedPlace))
+    return { error: "For 2 kyu and above, add the certificate image, the date it was issued and where it was issued." };
+  const danNum = grade?.endsWith("dan") ? Number(grade.replace("dan", "")) : 0;
   // members is board-managed under RLS; the service key writes only these columns of the caller's own row.
   const { error: me } = await supabaseService().from("members").update({
-    display_name: displayName, dan, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
+    display_name: displayName, grade, dan: danNum, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
   }).eq("id", memberId).eq("dojo_id", d.dojo.id);
   if (me) return { error: me.message };
   const sb = await supabaseServer();
@@ -572,6 +601,8 @@ export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?
     member_id: memberId, dojo_id: d.dojo.id, full_name: t("full_name"), phone: t("phone"), date_of_birth: t("date_of_birth"),
     student_id: t("student_id"), previous_dojo: t("previous_dojo"), emergency_name: t("emergency_name"),
     emergency_phone: t("emergency_phone"), medical_notes: t("medical_notes"), updated_at: new Date().toISOString(),
+    grade_issued_on: issuedOn, grade_issued_place: issuedPlace, certificate_path: certificatePath,
+    vkf_number: (t("vkf_number") ?? "")?.slice(0, 40) || null,
   });
   if (de) return { error: de.message };
   const metrics: Record<string, number> = {};
@@ -594,14 +625,65 @@ export async function markNotificationsRead(f: FormData) {
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
-export async function setMemberRole(f: FormData) {
+/** Owner/admin: set a member's access level, bogu status and board seats. */
+export async function setMemberAccess(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
-  const role = str(f, "role");
-  if (role === "owner" && d.me.role !== "owner") throw new Error("Only the owner can make owners");
+  if (!d || d.mode !== "live" || !d.me || !isAdmin(d.me)) return { error: "Only owners and admins can change access." };
+  const memberId = str(f, "member");
+  const m = d.members.find((x) => x.id === memberId && !x.isBank);
+  if (!m) return { error: "Member not found." };
+  const level = str(f, "level");
+  if (!LEVELS.some((l) => l.role === level)) return { error: "Pick a level." };
+  if ((level === "owner" || m.role === "owner") && d.me.role !== "owner") return { error: "Only the owner can give or change Owner." };
+  const seats: Seat[] = [];
+  for (const b of ["emb", "boa", "bot"] as const) {
+    const pos = str(f, `board_${b}`);
+    if (pos === "head" || pos === "deputy" || pos === "member") seats.push({ board: b, position: pos });
+  }
+  const problem = validateAccess(level, seats);
+  if (problem) return { error: problem };
+  const bogu = level === "shiaisha" ? true : level === "non_shiaisha" ? false : f.get("bogu") === "on";
   const sb = await supabaseServer();
-  const { error } = await sb.from("members").update({ role }).eq("id", str(f, "member"));
+  const { error } = await sb.from("members").update({ role: level, bogu }).eq("id", memberId);
+  if (error) return { error: error.message };
+  const { error: de } = await sb.from("board_memberships").delete().eq("member_id", memberId);
+  if (de) return { error: de.message };
+  if (seats.length) {
+    const { error: ie } = await sb.from("board_memberships").insert(seats.map((s) => ({ dojo_id: d.dojo.id, member_id: memberId, board: s.board, position: s.position })));
+    if (ie) return { error: ie.message };
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Saved" };
+}
+
+/** Owner/admin: link for the Kendo Game section (stored in the dojo's rules). */
+export async function setGameLink(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only owners and admins can change this." };
+  const url = str(f, "url");
+  if (url && !/^https:\/\/[^\s]+$/.test(url)) return { error: "Use a full https:// link." };
+  const sb = await supabaseServer();
+  const { data: row } = await sb.from("dojos").select("rules").eq("id", d.dojo.id).single();
+  const rules = { ...(row?.rules ?? {}), extras: { ...((row?.rules ?? {}).extras ?? {}), kendoGameUrl: url || null, kendoGameNote: str(f, "note").slice(0, 280) || null } };
+  const { error } = await sb.from("dojos").update({ rules }).eq("id", d.dojo.id);
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: url ? "Link saved." : "Link removed." };
+}
+
+/** Owner/admin: approve or reject an Elo change proposed by BoT. */
+export async function decideAdjustment(f: FormData) {
+  const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
+  const d = await loadDojo(dojo);
+  if (!d || !can(d.me, "adjust_elo")) throw new Error("Only owners and admins approve Elo changes.");
+  const sb = await supabaseServer();
+  const { error } = await sb.from("rating_adjustments").update({
+    status: decision === "approve" ? "approved" : "rejected", approved_by: d.me!.profileId, approved_at: new Date().toISOString(),
+    // Approved changes take effect now, after the bouts played since the proposal.
+    ...(decision === "approve" ? { played_on: new Date().toISOString().slice(0, 10), seq: Date.now() % 2_000_000_000 } : {}),
+  }).eq("id", id).eq("status", "pending");
   if (error) throw new Error(error.message);
   revalidatePath(`/d/${dojo}`, "layout");
 }
@@ -609,12 +691,12 @@ export async function setMemberRole(f: FormData) {
 export async function addMember(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
+  if (!d?.me || !isAdmin(d.me)) throw new Error("Admins only");
   const name = str(f, "name");
   let slug = slugify(name) || "member";
   if (d.members.some((m) => m.slug === slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
   const sb = await supabaseServer();
-  const { error } = await sb.from("members").insert({ dojo_id: d.dojo.id, slug, display_name: name, invite_email: str(f, "email") || null, role: "member" });
+  const { error } = await sb.from("members").insert({ dojo_id: d.dojo.id, slug, display_name: name, invite_email: str(f, "email") || null, role: str(f, "level") === "shiaisha" ? "shiaisha" : "non_shiaisha", bogu: str(f, "level") === "shiaisha" });
   if (error) throw new Error(error.message);
   revalidatePath(`/d/${dojo}`, "layout");
 }
@@ -626,7 +708,9 @@ export async function addMember(f: FormData) {
 export async function recalibrate(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d || d.mode !== "live" || !isAdmin(d.me?.role)) return { error: "Only owners and admins can recalibrate." };
+  if (!d || d.mode !== "live" || !d.me) return { error: "Please sign in." };
+  const eloDirect = can(d.me, "adjust_elo"), eloPropose = !eloDirect && can(d.me, "propose_elo"), shcOk = can(d.me, "grant_shc");
+  if (!eloDirect && !eloPropose && !shcOk) return { error: "You don't have permission to recalibrate." };
   const reason = str(f, "reason");
   if (reason.length < 3) return { error: "Give a reason (it is shown in the history)." };
   const table = standings(d);
@@ -638,11 +722,13 @@ export async function recalibrate(_: unknown, f: FormData): Promise<{ error?: st
   const ledgerRows: Record<string, unknown>[] = [];
   for (const m of d.members.filter((x) => !x.isBank)) {
     const eloIn = str(f, `elo_${m.id}`), shcIn = str(f, `shc_${m.id}`);
+    if (eloIn !== "" && !eloDirect && !eloPropose) return { error: "Your board can't change Elo." };
+    if (shcIn !== "" && !shcOk) return { error: `Your board can't change ${d.dojo.currency} balances.` };
     if (eloIn !== "") {
       const target = Number(eloIn);
       if (!Number.isFinite(target) || target < 0 || target > 4000) return { error: `Elo for ${m.name} must be a number between 0 and 4000.` };
       const delta = Math.round((target - (table.get(m.id)?.rating ?? d.rules.elo.defaultRating)) * 100) / 100;
-      if (Math.abs(delta) >= 0.5) ratingRows.push({ dojo_id: d.dojo.id, member_id: m.id, delta, reason, played_on: today, seq, created_by: d.me!.profileId });
+      if (Math.abs(delta) >= 0.5) ratingRows.push({ dojo_id: d.dojo.id, member_id: m.id, delta, reason, played_on: today, seq, created_by: d.me!.profileId, status: eloDirect ? "approved" : "pending" });
     }
     if (shcIn !== "") {
       const target = Number(shcIn);
@@ -659,7 +745,9 @@ export async function recalibrate(_: unknown, f: FormData): Promise<{ error?: st
   const sb = await supabaseServer();
   if (ratingRows.length) { const { error } = await sb.from("rating_adjustments").insert(ratingRows); if (error) return { error: error.message }; }
   if (ledgerRows.length) { const { error } = await sb.from("ledger").insert(ledgerRows); if (error) return { error: error.message }; }
+  if (eloPropose && ratingRows.length) await notifyAdmins(d.dojo.id, "Elo changes waiting for approval", `${ratingRows.length} change(s) proposed: ${reason}`, `/d/${dojo}/admin#recalibrate`);
   revalidatePath(`/d/${dojo}`, "layout");
+  if (eloPropose && ratingRows.length) return { ok: `Sent ${ratingRows.length} Elo change(s) to Admin for approval${ledgerRows.length ? ` and saved ${ledgerRows.length} ${d.dojo.currency} change(s)` : ""}.` };
   return { ok: `Saved ${ratingRows.length} Elo and ${ledgerRows.length} ${d.dojo.currency} change${ratingRows.length + ledgerRows.length === 1 ? "" : "s"}.` };
 }
 
@@ -673,8 +761,10 @@ export async function createChallenge(_: unknown, f: FormData): Promise<{ error?
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "You need to be a signed-in member." };
   const me = d.me.memberId;
   const opponent = str(f, "opponent");
+  if (!d.me.bogu) return { error: "Only bogu members (shiaisha) can challenge. You can still bet on bouts." };
   const opp = d.members.find((m) => m.id === opponent && !m.isBank);
   if (!opp || opponent === me) return { error: "Pick someone else to challenge." };
+  if (!opp.bogu) return { error: `${opp.name} isn't a bogu member, so they can't be challenged.` };
   const stake = Number(str(f, "stake") || 0);
   if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
   if (stake > (balances(d).get(me) ?? 0)) return { error: `You don't have ${stake} ${d.dojo.currency} to stake.` };
@@ -693,6 +783,29 @@ export async function createChallenge(_: unknown, f: FormData): Promise<{ error?
   return { ok: true };
 }
 
+/** Court admin: put any two players on the upcoming list so members can bet before it starts. */
+export async function scheduleBout(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only court admins can schedule a bout." };
+  const red = str(f, "red"), white = str(f, "white");
+  const known = new Set(d.members.filter((m) => !m.isBank).map((m) => m.id));
+  if (!known.has(red) || !known.has(white) || red === white) return { error: "Pick two different players." };
+  if (d.challenges.some((c) => ["accepted", "live"].includes(c.status) && [c.challenger, c.opponent].sort().join() === [red, white].sort().join()))
+    return { error: "Those two already have a bout on the upcoming list." };
+  const stake = Number(str(f, "stake") || 0);
+  if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
+  const bal = balances(d);
+  if (stake > 0 && (stake > (bal.get(red) ?? 0) || stake > (bal.get(white) ?? 0))) return { error: `Both players need ${stake} ${d.dojo.currency} for that stake.` };
+  const { error } = await supabaseService().from("challenges").insert({
+    dojo_id: d.dojo.id, challenger_id: red, opponent_id: white, stake, status: "accepted", responded_at: new Date().toISOString(),
+    message: str(f, "message").slice(0, 280) || "Scheduled by a court admin", proposed_for: str(f, "proposed_for") || null, created_by: d.me!.profileId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Bout scheduled. Betting is open." };
+}
+
 /** accept | decline (opponent), cancel (challenger, before the bout starts), void (officials). */
 export async function respondChallenge(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), action = str(f, "action");
@@ -701,7 +814,7 @@ export async function respondChallenge(f: FormData) {
   const c = d.challenges.find((x) => x.id === id);
   if (!c) throw new Error("Challenge not found");
   const me = d.me.memberId;
-  const official = isRecorder(d.me.role);
+  const official = isRecorder(d.me);
   let status: string;
   if (action === "accept" || action === "decline") {
     if (me !== c.opponent || c.status !== "pending") throw new Error("Only the challenged player can answer a pending challenge.");
@@ -735,7 +848,7 @@ export async function respondChallenge(f: FormData) {
 export async function startChallenge(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id");
   const d = await loadDojo(dojo);
-  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) throw new Error("Only court admins can start a bout.");
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) throw new Error("Only court admins can start a bout.");
   const c = d.challenges.find((x) => x.id === id);
   if (!c || !["accepted", "live"].includes(c.status)) throw new Error("This challenge isn't ready to start.");
   if (c.status === "accepted") {

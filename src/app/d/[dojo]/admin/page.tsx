@@ -1,21 +1,24 @@
 import { notFound } from "next/navigation";
-import { balances, isEmb, isOfficial, lastActive, loadDojo, standings } from "@/lib/data";
+import { LEVELS, balances, can, isEmb, isOfficial, lastActive, levelLabel, loadDojo, standings } from "@/lib/data";
 import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
-import { addMember, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay, setMemberRole } from "../actions";
+import { addMember, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
+import { AccessRow, GameLinkForm } from "./AccessRow";
+import { gradeLabel } from "@/lib/engine/access";
 
 export default async function Admin({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
   const d = await loadDojo(dojo);
   if (!d) notFound();
-  if (!isOfficial(d.me?.role)) return <Notice tone="warn">Admins only.</Notice>;
-  const emb = isEmb(d.me!.role);
+  if (!isOfficial(d.me)) return <Notice tone="warn">Admins only.</Notice>;
+  const emb = isEmb(d.me);
   const byId = new Map(d.members.map((m) => [m.id, m]));
   const bal = balances(d);
   const pendingOrders = d.orders.filter((o) => o.status === "pending");
   const isAdmin = ["owner", "admin"].includes(d.me!.role!);
+  const canShc = can(d.me, "grant_shc"), canElo = can(d.me, "adjust_elo") || can(d.me, "propose_elo");
   const now = new Date();
   const active = lastActive(d);
   const decayRows = d.members.filter((m) => !m.isBank).map((m) => ({
@@ -57,6 +60,9 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                   )}
                   <form action={decideRegistration} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={r.id} />
+                    <select name="level" className="input w-auto" defaultValue="non_shiaisha" aria-label="Level">
+                      <option value="shiaisha">L4 · Shiaisha (bogu)</option><option value="non_shiaisha">L5 · Non-shiaisha</option>
+                    </select>
                     <label className="text-sm">Welcome {d.dojo.currency} <input name="welcome" type="number" min={0} className="input inline w-24" defaultValue={d.rules.shc.semesterIncome} /></label>
                     <input name="note" className="input max-w-xs" placeholder="Note to applicant (optional)" />
                     <button name="decision" value="approve" className="btn btn-primary">{r.feeDue > 0 ? "Payment received: confirm" : "Confirm"}</button>
@@ -81,24 +87,19 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
       {isAdmin && (
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <section className="card overflow-x-auto">
-            <h2 className="h-display px-4 pt-4 text-xl font-semibold">Roster &amp; roles</h2>
-            <p className="px-4 text-xs text-ink-soft">Recorders log shiai results. Coaches write assessments. EMB confirms membership payments. Admins do all of that plus orders and SHC.</p>
-            <table className="tbl mt-2"><tbody>
+            <h2 className="h-display px-4 pt-4 text-xl font-semibold">Members, access levels &amp; boards</h2>
+            <p className="px-4 pb-2 text-xs text-ink-soft">
+              L1 Owner · L2 Admin · L3 Board (EMB: approves members, no Elo changes · BoA: discipline, no approvals or Elo · BoT: proposes Elo changes for Admin approval, no approvals or {d.dojo.currency} grants) · L4 Shiaisha: challenge and bet · L5 Non-shiaisha: bet.
+              Admins and board members need at least one board. EMB can&apos;t join another board. BoT and BoA can&apos;t be Head or Deputy of each other.
+            </p>
+            <div className="border-t border-line">
               {d.members.filter((m) => !m.isBank).map((m) => (
-                <tr key={m.id}>
-                  <td>{m.membershipNo ? <span className="num text-ink-soft">#{m.membershipNo} </span> : null}{m.name}{m.referralCode && <span className="ml-2 text-xs text-ink-soft">{m.referralCode}</span>}</td>
-                  <td className="text-right">
-                    <form action={setMemberRole} className="inline-flex gap-1">
-                      <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="member" value={m.id} />
-                      <select name="role" defaultValue={m.role} className="input py-1 text-sm">
-                        {["member", "recorder", "coach", "emb", "admin", "owner"].map((r) => <option key={r} value={r}>{r}</option>)}
-                      </select>
-                      <button className="btn py-1 text-xs">Set</button>
-                    </form>
-                  </td>
-                </tr>
+                <AccessRow key={m.id} dojo={dojo} canOwner={d.me!.role === "owner"}
+                  member={{ id: m.id, name: m.name, role: m.role, bogu: Boolean(m.bogu), no: m.membershipNo, grade: `${levelLabel(m.role)} · ${gradeLabel(m.grade)}` }}
+                  levels={LEVELS.map(({ role, label, level }) => ({ role, label, level }))}
+                  seats={Object.fromEntries(d.boards.filter((b) => b.memberId === m.id).map((b) => [b.board, b.position]))} />
               ))}
-            </tbody></table>
+            </div>
           </section>
           <div className="space-y-6">
             <section className="card p-4">
@@ -107,8 +108,14 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                 <input type="hidden" name="dojo" value={dojo} />
                 <input name="name" className="input" placeholder="Name on the ladder" required />
                 <input name="email" type="email" className="input" placeholder="Email (links on first sign-in)" />
+                <select name="level" className="input" defaultValue="shiaisha"><option value="shiaisha">L4 · Shiaisha (bogu)</option><option value="non_shiaisha">L5 · Non-shiaisha</option></select>
                 <button className="btn btn-primary">Add</button>
               </form>
+            </section>
+            <section className="card p-4">
+              <h2 className="h-display text-xl font-semibold">Kendo Game link</h2>
+              <p className="text-xs text-ink-soft">Shown on the Kendo Game page.</p>
+              <GameLinkForm dojo={dojo} url={d.rules.extras?.kendoGameUrl ?? ""} note={d.rules.extras?.kendoGameNote ?? ""} />
             </section>
           </div>
         </div>
@@ -185,7 +192,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         </section>
       )}
 
-      {isAdmin && (() => {
+      {(canShc || canElo) && (() => {
         const t = standings(d);
         const rows = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, rating: t.get(m.id)?.rating ?? d.rules.elo.defaultRating, tier: t.get(m.id)?.tier.name ?? "", balance: bal.get(m.id) ?? 0 })).sort((a, b) => b.rating - a.rating);
         return (
@@ -194,12 +201,31 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
               <h2 className="h-display text-xl font-semibold">Recalibrate Elo and {d.dojo.currency}</h2>
               <p className="text-sm text-ink-soft">Type the new value next to any player and leave the rest blank. Each change is saved as a logged adjustment with your reason, so bout history stays intact.</p>
             </div>
-            <RecalibrateForm dojo={dojo} rows={rows} currency={d.dojo.currency} disabled={d.mode !== "live"} />
+            {d.pendingAdjustments.length > 0 && (
+              <div className="mx-4 mb-3 rounded-xl border border-line p-3 text-sm">
+                <div className="font-semibold">Elo changes proposed by BoT ({d.pendingAdjustments.length})</div>
+                <ul className="mt-2 space-y-2">
+                  {d.pendingAdjustments.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-center gap-2">
+                      <span className="flex-1">{byId.get(a.member)?.name ?? "—"} <b className="num">{a.delta > 0 ? "+" : ""}{Math.round(a.delta)}</b> · {a.reason} <span className="text-xs text-ink-soft">{a.createdAt.slice(0, 10)}</span></span>
+                      {can(d.me, "adjust_elo") ? (
+                        <form action={decideAdjustment} className="flex gap-1">
+                          <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={a.id} />
+                          <button name="decision" value="reject" className="btn py-1 text-xs">Reject</button>
+                          <button name="decision" value="approve" className="btn btn-primary py-1 text-xs">Approve</button>
+                        </form>
+                      ) : <span className="text-xs text-ink-soft">Waiting for Admin</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <RecalibrateForm dojo={dojo} rows={rows} currency={d.dojo.currency} disabled={d.mode !== "live"} showElo={canElo} showShc={canShc} eloNeedsApproval={!can(d.me, "adjust_elo")} />
           </section>
         );
       })()}
 
-      {isAdmin && (
+      {canShc && (
         <section className="card p-4">
           <h2 className="h-display text-xl font-semibold">Grant or charge {d.dojo.currency}</h2>
           <p className="text-sm text-ink-soft">For hayasuburi rewards, attendance, buy-ins or corrections. Every entry is logged with your name.</p>

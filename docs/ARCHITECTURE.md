@@ -109,6 +109,15 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 - **Challenges** (`challenges`): pending → accepted → live → done (or declined / cancelled / void). The opponent is notified; accepted bouts are listed as upcoming; a court admin starts one, which opens the recorder pre-filled and closes betting. Committing links the bout (`matches.challenge_id`).
 - **Betting** (`bets`, `engine/betting.ts`): any member except the fighters, up to `betting.maxStake` per bout; stakes go to the bank. Pool first (winners split the losing pot pro rata, no edge); if nobody backed the loser, the house pays the odds quoted at bet time ((1 − edge)/p, capped). Draw / cancel / void refunds.
 
+## 7d. Access levels, boards, grades (2026-12-03)
+
+- Levels: owner (1) · admin (2) · board (3) · shiaisha (4, bogu: challenge + bet) · non_shiaisha (5: bet). Board seats in `board_memberships` (emb / boa / bot, head / deputy / member). Rules: admin and board need ≥ 1 board; EMB exclusive; BoT and BoA can't lead each other (DB trigger + `engine/access.ts`).
+- Permissions: `public.can(dojo, perm)` and `can()` in `lib/data.ts` (manage, approve_members, grant_shc, adjust_elo, propose_elo, discipline). `has_role` treats any board member as legacy recorder/coach and EMB as emb, so older policies keep working.
+- BoT Elo changes are `rating_adjustments` with status `pending` until an owner/admin approves; only approved rows are replayed.
+- Grades `members.grade` (9kyu … 8dan). 2 kyu and above require certificate (private `certificates` storage bucket), issue date and place in `member_details`, plus optional VKF number.
+- Kendo Game page; link stored in `dojos.rules.extras.kendoGameUrl`.
+- Phase 2 (not built): kyu/bogu exams and approvals by Head of BoT, disciplinary bogu revocation, test registration, board hierarchy.
+
 ## 8. Open questions
 
 1. Market prices: the Tally form hides its item list behind logic, so the catalogue is loaded without prices. Send the price list when ready.

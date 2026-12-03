@@ -1,12 +1,12 @@
 import { notFound, redirect } from "next/navigation";
-import { balances, loadDojo } from "@/lib/data";
+import { balances, isRecorder, loadDojo } from "@/lib/data";
 import { RecordForm } from "./RecordForm";
 
 export default async function NewShiai({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
   const d = await loadDojo(dojo);
   if (!d) notFound();
-  if (d.mode !== "live" || !d.me || !["owner", "admin", "recorder"].includes(d.me.role ?? "")) redirect(`/d/${dojo}/shiai`);
+  if (d.mode !== "live" || !d.me || !isRecorder(d.me)) redirect(`/d/${dojo}/shiai`);
   const bal = balances(d);
   const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, balance: bal.get(m.id) ?? 0 }));
   return (
