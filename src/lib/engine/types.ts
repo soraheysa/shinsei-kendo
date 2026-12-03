@@ -105,7 +105,10 @@ export interface CoachingParams {
 export interface RecorderParams {
   hansokuReasons: string[];
   cancelReasons: string[];
+  /** Old flat list, kept for stored rules. The recorder uses techniquesByTarget. */
   techniques: string[];
+  /** Waza offered for each ippon target: M, K, D, T. */
+  techniquesByTarget?: Record<string, string[]>;
   /** Bout lengths the recorder can choose from, seconds. */
   boutLengths: number[];
 }

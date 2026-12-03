@@ -54,7 +54,7 @@ const fresh = (cfg: RecorderParams): Flow => ({
 });
 const resize = (a: string[], n: number) => Array.from({ length: n }, (_, i) => a[i] ?? "");
 
-export interface ChallengeStart { id: string; red: string; white: string; stake: number }
+export interface ChallengeStart { id: string; red: string; white: string; stake: number; team?: TeamPlan | null }
 
 export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge }: {
   dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stake: { scale: number; flat: boolean; winTax: number };
@@ -74,7 +74,15 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
       if (raw) { const v = JSON.parse(raw); if (v?.v === 2) saved = v; }
     } catch { /* storage unavailable */ }
     // Opened from "Start in recorder" on a challenge: set the bout up, unless it's already in progress here.
-    if (challenge && saved?.challengeId !== challenge.id) {
+    if (challenge && saved?.challengeId !== challenge.id && challenge.team) {
+      // A scheduled team match: fill the teams in, then the recorder confirms the lineup.
+      const t = challenge.team;
+      saved = {
+        ...fresh(cfg), kind: "team", step: "lineup", format: t.format, daihyosen: t.daihyosen,
+        redName: t.red.name, whiteName: t.white.name, redSize: t.red.players.length, whiteSize: t.white.players.length,
+        redLineup: [...t.red.players], whiteLineup: [...t.white.players], challengeId: challenge.id,
+      };
+    } else if (challenge && saved?.challengeId !== challenge.id) {
       saved = {
         ...fresh(cfg), kind: "individual", step: "prebout", redLineup: [challenge.red], whiteLineup: [challenge.white], bet: challenge.stake,
         challengeId: challenge.id, bout: { red: challenge.red, white: challenge.white, label: "", daihyosen: false, modifiers: [], events: [] },
@@ -182,7 +190,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
       startTransition(async () => {
         const res = await createTeamMatch({
           dojo, format: flow.format, redName: flow.redName, whiteName: flow.whiteName, red: flow.redLineup, white: flow.whiteLineup,
-          daihyosen: flow.daihyosen, regulationSec: flow.regulationSec, playedOn: flow.playedOn,
+          daihyosen: flow.daihyosen, regulationSec: flow.regulationSec, playedOn: flow.playedOn, challengeId: flow.challengeId ?? null,
         });
         if (res.error) setError(res.error);
         else set({ step: "team", teamMatchId: res.id!, teamResults: [] });

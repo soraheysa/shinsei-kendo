@@ -6,7 +6,9 @@
  *    draws are refunded), capped at maxOdds.
  *  - A winning bet gets its stake back plus the winnings, minus winTax (16%)
  *    of the winnings, which stays with the house.
- *  - Losing stakes stay with the house. Draw or void: every bet is refunded.
+ *  - Losing stakes stay with the house. Void: every bet is refunded.
+ *  - Draw bets (Sò, 2026-12-03): priced from the draw chance. On a draw, draw
+ *    bets win and red/white bets are refunded; otherwise draw bets lose.
  */
 import type { Side } from "./live";
 import type { Outcome } from "./types";
@@ -22,7 +24,8 @@ export interface BettingParams {
   maxOdds: number;
 }
 
-export interface PlacedBet { id: string; member: string; side: Side; amount: number; odds: number }
+export type BetSide = Side | "draw";
+export interface PlacedBet { id: string; member: string; side: BetSide; amount: number; odds: number }
 export interface BetSettlement { id: string; member: string; payout: number; tax: number; status: "won" | "lost" | "refunded" }
 
 /** Decimal odds for a side with win probability p (draws refund). */
@@ -44,16 +47,22 @@ export function decisiveShares(f: { red: number; white: number }): Record<Side, 
   return { red: f.red / t, white: f.white / t };
 }
 
-export function poolTotals(bets: PlacedBet[]): Record<Side, number> {
-  const t = { red: 0, white: 0 };
+/** Chances used for odds: red/white given a decided bout (draws refund them), draw as is. */
+export function betChances(f: { red: number; draw: number; white: number }): Record<BetSide, number> {
+  return { ...decisiveShares(f), draw: f.draw };
+}
+
+export function poolTotals(bets: PlacedBet[]): Record<BetSide, number> {
+  const t = { red: 0, white: 0, draw: 0 };
   for (const b of bets) t[b.side] += b.amount;
   return t;
 }
 
 export function settleBets(bets: PlacedBet[], outcome: Outcome | "void", winTax: number): BetSettlement[] {
-  if (outcome === "draw" || outcome === "void")
+  if (outcome === "void")
     return bets.map((b) => ({ id: b.id, member: b.member, payout: b.amount, tax: 0, status: "refunded" }));
   return bets.map((b) => {
+    if (outcome === "draw" && b.side !== "draw") return { id: b.id, member: b.member, payout: b.amount, tax: 0, status: "refunded" };
     if (b.side !== outcome) return { id: b.id, member: b.member, payout: 0, tax: 0, status: "lost" };
     const r = betReturn(b.amount, b.odds, winTax);
     return { id: b.id, member: b.member, payout: r.payout, tax: r.tax, status: "won" };

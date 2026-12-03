@@ -81,6 +81,13 @@ export const SHINSEI_RULES: RuleSet = {
       "Men kaeshi dō", "Kote kaeshi men", "Men suriage men", "Kote suriage men", "Men nuki dō", "Men uchi otoshi",
       "Katate waza", "Jōdan", "Nitō", "Aiuchi decision",
     ],
+    // Waza by the target that scored (Sò: the list must follow the ippon; stances are not waza).
+    techniquesByTarget: {
+      M: ["Tobikomi men", "Debana men", "Harai men", "Kote-men", "Hiki men", "Men suriage men", "Kote suriage men", "Kote kaeshi men", "Kote nuki men", "Katate men", "Nidan / sandan waza", "Aiuchi decision"],
+      K: ["Kote", "Debana kote", "Harai kote", "Hiki kote", "Men suriage kote", "Kote suriage kote", "Katate kote", "Nidan / sandan waza", "Aiuchi decision"],
+      D: ["Dō", "Hiki dō", "Men kaeshi dō", "Men nuki dō", "Gyaku dō", "Katate dō", "Nidan / sandan waza", "Aiuchi decision"],
+      T: ["Morote tsuki", "Katate tsuki", "Debana tsuki", "Men suriage tsuki", "Nidan / sandan waza"],
+    },
     boutLengths: [90, 120, 180, 300],
   },
   registration: {

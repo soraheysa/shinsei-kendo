@@ -172,7 +172,7 @@ export function reduceLive(events: LiveEvent[], now = Date.now(), rulesOrTarget:
       }
       case "annotate": {
         const target = st.ippons.find((i) => i.id === e.ref);
-        if (target) { if (e.technique !== undefined) target.technique = e.technique; if (e.note !== undefined) target.note = e.note; }
+        if (target) { if (e.technique !== undefined) target.technique = e.technique || undefined; if (e.note !== undefined) target.note = e.note || undefined; }
         break;
       }
     }

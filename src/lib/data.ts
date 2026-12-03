@@ -4,6 +4,7 @@
  * imported Google Sheet history so the site can be previewed anywhere.
  */
 import { applySemester, clubToday } from "@/lib/engine/semester";
+import type { TeamPlan } from "@/lib/engine/team";
 import { cache } from "react";
 import { SHINSEI_RULES, seedRatingFromLegacy } from "./engine/defaults";
 import { LEGACY_ROSTER, parseLegacyPsv, slugify } from "./engine/legacyImport";
@@ -206,13 +207,15 @@ export interface Challenge {
   matchId: string | null;
   createdAt: string;
   respondedAt: string | null;
+  /** Set for a team bout on the upcoming list. */
+  team?: TeamPlan | null;
 }
 
 export interface BetRow {
   id: string;
   challengeId: string;
   memberId: string;
-  side: "red" | "white";
+  side: "red" | "white" | "draw";
   amount: number;
   odds: number;
   status: string;
@@ -425,7 +428,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     })),
     challenges: (challenges.data ?? []).map((c) => ({
       id: c.id, challenger: c.challenger_id, opponent: c.opponent_id, stake: c.stake ?? 0, message: c.message, proposedFor: c.proposed_for,
-      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at,
+      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at, team: (c.team as TeamPlan | null) ?? null,
     })),
     bets: (bets.data ?? []).map((b) => ({
       id: b.id, challengeId: b.challenge_id, memberId: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds),
@@ -478,4 +481,14 @@ export function balances(d: DojoData): Map<string, number> {
 export function standings(d: DojoData): Map<string, Standing> {
   const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, startShc: 0, startRating: m.startRating ?? undefined }));
   return replay(players, d.matches, d.rules, d.ratingAdjustments);
+}
+
+/** Everyone fighting in a challenge (both players, or both team lineups). */
+export function challengeFighters(c: Challenge): string[] {
+  return c.team ? [...c.team.red.players, ...c.team.white.players].filter(Boolean) : [c.challenger, c.opponent];
+}
+
+/** Display names for the two sides of a challenge. */
+export function challengeSides(c: Challenge, name: (id: string) => string): { red: string; white: string } {
+  return c.team ? { red: c.team.red.name, white: c.team.white.name } : { red: name(c.challenger), white: name(c.opponent) };
 }
