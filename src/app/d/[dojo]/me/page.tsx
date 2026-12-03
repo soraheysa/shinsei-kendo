@@ -22,7 +22,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
   const s = (x: unknown) => (x == null ? "" : String(x));
   const v: ProfileValues = {
     displayName: m.name, fullName: s(det?.fullName), phone: s(det?.phone), dateOfBirth: s(det?.dateOfBirth), studentId: s(det?.studentId),
-    kendoSince: s(m.kendoSince).slice(0, 7), dan: s(m.dan), style: s(m.style), previousDojo: s(det?.previousDojo),
+    kendoSince: s(m.kendoSince).slice(0, 7), grade: s(m.grade), gradeIssuedOn: s(det?.gradeIssuedOn), gradeIssuedPlace: s(det?.gradeIssuedPlace), hasCertificate: Boolean(det?.certificatePath), vkfNumber: s(det?.vkfNumber), style: s(m.style), previousDojo: s(det?.previousDojo),
     heightCm: s(last("height_cm")), weightKg: s(last("weight_kg")),
     emergencyName: s(det?.emergencyName), emergencyPhone: s(det?.emergencyPhone), medicalNotes: s(det?.medicalNotes),
   };

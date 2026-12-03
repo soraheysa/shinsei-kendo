@@ -129,4 +129,6 @@ export interface RuleSet {
   recorder: RecorderParams;
   registration: RegistrationParams;
   betting: BettingParams;
+  /** Links and small extras edited from the admin desk. */
+  extras?: { kendoGameUrl?: string | null; kendoGameNote?: string | null };
 }

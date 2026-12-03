@@ -10,16 +10,17 @@ export default async function DojoLayout({ children, params }: { children: React
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const me = d.me;
-  const official = isOfficial(me?.role);
-  const toConfirm = isEmb(me?.role) ? d.registrations.filter((r) => r.status === "payment_submitted").length : 0;
+  const official = isOfficial(me);
+  const toConfirm = isEmb(me) ? d.registrations.filter((r) => r.status === "payment_submitted").length : 0;
   const unread = d.notifications.filter((n) => !n.readAt).length;
   const nav: [string, string, number?][] = [
     ["Ladder", `/d/${dojo}`],
     ["Shiai", `/d/${dojo}/shiai`],
-    ["Challenges", `/d/${dojo}/challenges`, me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0],
+    ["Challenges & bets", `/d/${dojo}/challenges`, me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0],
     ["Wallet", `/d/${dojo}/wallet`],
     ["Market", `/d/${dojo}/shop`],
     ["Research", `/d/${dojo}/research`],
+    ["Kendo Game", `/d/${dojo}/game`],
     ...(!me?.memberId ? [["Join", `/d/${dojo}/join`] as [string, string]] : [["My profile", `/d/${dojo}/me`] as [string, string]]),
     ...(official ? [["Admin", `/d/${dojo}/admin`, toConfirm] as [string, string, number]] : []),
     ...(me && d.mode === "live" ? [["Inbox", `/d/${dojo}/inbox`, unread] as [string, string, number]] : []),

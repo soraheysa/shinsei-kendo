@@ -9,7 +9,7 @@ export default async function LivePage({ params, searchParams }: { params: Promi
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const practice = d.mode === "demo";
-  if (!practice && !isRecorder(d.me?.role)) return <Notice tone="warn">Only designated personnel (recorders, admins) can log shiai results.</Notice>;
+  if (!practice && !isRecorder(d.me)) return <Notice tone="warn">Only designated personnel (recorders, admins) can log shiai results.</Notice>;
   const bal = balances(d);
   const table = standings(d);
   return (

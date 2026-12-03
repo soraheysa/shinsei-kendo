@@ -5,7 +5,7 @@ import { recalibrate } from "../actions";
 export interface RecalRow { id: string; name: string; rating: number; tier: string; balance: number }
 
 /** Bulk set Elo and SHC. Blank = unchanged. Saved as logged adjustments. */
-export function RecalibrateForm({ dojo, rows, currency, disabled }: { dojo: string; rows: RecalRow[]; currency: string; disabled?: boolean }) {
+export function RecalibrateForm({ dojo, rows, currency, disabled, showElo = true, showShc = true, eloNeedsApproval = false }: { dojo: string; rows: RecalRow[]; currency: string; disabled?: boolean; showElo?: boolean; showShc?: boolean; eloNeedsApproval?: boolean }) {
   const [state, action, pending] = useActionState(recalibrate, {} as { error?: string; ok?: string });
   const [q, setQ] = useState("");
   const shown = rows.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()));
@@ -17,15 +17,15 @@ export function RecalibrateForm({ dojo, rows, currency, disabled }: { dojo: stri
       </div>
       <div className="max-h-[28rem] overflow-auto">
         <table className="tbl">
-          <thead><tr><th>Player</th><th className="text-right">Elo now</th><th>New Elo</th><th className="text-right">{currency} now</th><th>New {currency}</th></tr></thead>
+          <thead><tr><th>Player</th><th className="text-right">Elo now</th>{showElo && <th>New Elo{eloNeedsApproval ? " (needs Admin approval)" : ""}</th>}<th className="text-right">{currency} now</th>{showShc && <th>New {currency}</th>}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className={shown.includes(r) ? "" : "hidden"}>
                 <td>{r.name} <span className="text-xs text-ink-soft">{r.tier}</span></td>
                 <td className="num text-right">{Math.round(r.rating)}</td>
-                <td><input name={`elo_${r.id}`} type="number" step="1" min={0} max={4000} className="input w-28 py-1" placeholder={String(Math.round(r.rating))} aria-label={`New Elo for ${r.name}`} /></td>
+                {showElo && <td><input name={`elo_${r.id}`} type="number" step="1" min={0} max={4000} className="input w-28 py-1" placeholder={String(Math.round(r.rating))} aria-label={`New Elo for ${r.name}`} /></td>}
                 <td className="num text-right">{r.balance}</td>
-                <td><input name={`shc_${r.id}`} type="number" step="1" min={0} className="input w-28 py-1" placeholder={String(r.balance)} aria-label={`New ${currency} for ${r.name}`} /></td>
+                {showShc && <td><input name={`shc_${r.id}`} type="number" step="1" min={0} className="input w-28 py-1" placeholder={String(r.balance)} aria-label={`New ${currency} for ${r.name}`} /></td>}
               </tr>
             ))}
           </tbody>
