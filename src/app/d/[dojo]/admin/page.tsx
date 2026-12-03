@@ -53,10 +53,11 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="h-display text-4xl font-semibold">Admin desk</h1>
-        {isAdmin && (
+        {(isAdmin || canShc) && (
           <div className="flex flex-wrap gap-2">
-            <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>
-            <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a>
+            {canShc && <a className="btn" href={`/d/${dojo}/admin/market`}>Market prices</a>}
+            {isAdmin && <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>}
+            {isAdmin && <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a>}
           </div>
         )}
       </div>

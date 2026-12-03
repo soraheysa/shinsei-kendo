@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { balances, loadDojo, isListed } from "@/lib/data";
+import { balances, can, loadDojo, isListed } from "@/lib/data";
+import Link from "next/link";
 import { ShopClient } from "./ShopClient";
 
 export default async function Shop({ params }: { params: Promise<{ dojo: string }> }) {
@@ -12,7 +13,7 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Challenger Market</h1>
-        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals. An admin approves each order before credit is taken.</p>
+        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals. An admin approves each order before credit is taken.{can(d.me, "grant_shc") && <> <Link className="underline" href={`/d/${dojo}/admin/market`}>Edit items &amp; prices</Link></>}</p>
       </div>
       <ShopClient
         dojo={dojo}
