@@ -45,8 +45,10 @@ export function eloUpdate(
   actual: 0 | 0.5 | 1,
   multiplier: number,
   p: EloParams,
+  /** Expected score adjusted for buffs/nerfs; defaults to the plain Elo expectation. */
+  expectedOverride?: number,
 ): EloUpdate {
-  const expected = expectedScore(rating, opponent, p.scale);
+  const expected = expectedOverride ?? expectedScore(rating, opponent, p.scale);
   const k = kFactor(matchesPlayed, p);
   const delta = k * multiplier * (actual - expected);
   return { expected, k, multiplier, delta, after: rating + delta };
