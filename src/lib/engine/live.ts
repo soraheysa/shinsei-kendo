@@ -4,6 +4,7 @@
  * audit are trivial and the full log is stored with the match.
  */
 import { CIRCLED } from "./ippon";
+import { BASE_RULES, type BoutRules } from "./modifiers";
 
 export type Side = "red" | "white";
 export type Strike = "M" | "K" | "D" | "T";
@@ -43,26 +44,63 @@ export interface LiveState {
   ippons: IpponEntry[];
   hansoku: HansokuEntry[];
   cancelled: { ref: string; reason: string; at: number; what: string }[];
+  /** Points on the board: head start + ippon × ippon value. */
   score: Record<Side, number>;
+  /** Scoring rules per side after buffs/nerfs. */
+  rules: BoutRules;
   pendingHansoku: Record<Side, number>; // hansoku not yet converted (0 or 1)
   winner: Side | "draw" | null;
 }
 
 const other = (s: Side): Side => (s === "red" ? "white" : "red");
 
-/** Replay events. `now` (epoch ms) lets a running clock tick. */
-export function reduceLive(events: LiveEvent[], now = Date.now(), ipponToWin = 2): LiveState {
+const STRIKE_NAME: Record<Strike, string> = { M: "Men", K: "Kote", D: "Dō", T: "Tsuki" };
+
+/**
+ * Replay events. `now` (epoch ms) lets a running clock tick. The third argument
+ * is either the plain ippon target (sanbon = 2) or per-side rules from buffs/nerfs.
+ */
+export function reduceLive(events: LiveEvent[], now = Date.now(), rulesOrTarget: number | BoutRules = 2): LiveState {
+  const rules: BoutRules = typeof rulesOrTarget === "number"
+    ? { red: { ...BASE_RULES, ipponToWin: rulesOrTarget }, white: { ...BASE_RULES, ipponToWin: rulesOrTarget } }
+    : rulesOrTarget;
   const st: LiveState = {
     status: "idle", elapsedMs: 0, encho: false, ippons: [], hansoku: [], cancelled: [],
-    score: { red: 0, white: 0 }, pendingHansoku: { red: 0, white: 0 }, winner: null,
+    score: { red: rules.red.headStart, white: rules.white.headStart }, rules, pendingHansoku: { red: 0, white: 0 }, winner: null,
   };
+  const toriLeft: Record<Side, number> = { red: rules.red.toriketsu, white: rules.white.toriketsu };
   const cancelledRefs = new Set(events.filter((e) => e.kind === "cancel").map((e) => (e as { ref: string }).ref));
   let runningSince: number | null = null;
 
   const tally = () => {
-    st.score.red = st.ippons.filter((i) => i.side === "red").length;
-    st.score.white = st.ippons.filter((i) => i.side === "white").length;
+    for (const side of ["red", "white"] as const)
+      st.score[side] = rules[side].headStart + st.ippons.filter((i) => i.side === side).length * rules[side].ipponValue;
+    // The first side to reach its target wins; later events can't change that.
+    if (st.winner == null) {
+      if (st.score.red >= rules.red.ipponToWin) st.winner = "red";
+      else if (st.score.white >= rules.white.ipponToWin) st.winner = "white";
+      // Encho is sudden death: the first point decides.
+      else if (st.encho && st.score.red !== st.score.white) st.winner = st.score.red > st.score.white ? "red" : "white";
+    }
   };
+
+  const addHansoku = (side: Side, h: HansokuEntry, hId: string) => {
+    st.hansoku.push(h);
+    st.pendingHansoku[side] += 1;
+    if (st.pendingHansoku[side] >= 2) {
+      // Second hansoku: one ippon to the opponent.
+      st.pendingHansoku[side] = 0;
+      st.hansoku.filter((x) => x.side === side && !x.cleared).forEach((x) => (x.cleared = "awarded"));
+      if (!cancelledRefs.has(hId)) st.ippons.push({ id: hId, side: other(side), target: "H", at: h.at, auto: true });
+    }
+  };
+  // Nerf: hansoku already standing at Hajime.
+  for (const side of ["red", "white"] as const)
+    for (let i = 0; i < rules[side].startHansoku; i++) {
+      const id = `pre:${side}:${i}`;
+      if (!cancelledRefs.has(id)) addHansoku(side, { id, side, at: 0, reason: "Starting hansoku (nerf)" }, id + ":H");
+    }
+  tally();
 
   for (const e of events) {
     switch (e.kind) {
@@ -82,19 +120,20 @@ export function reduceLive(events: LiveEvent[], now = Date.now(), ipponToWin = 2
         break;
       case "ippon":
         if (cancelledRefs.has(e.id)) break;
+        if (rules[e.side].bannedTargets.includes(e.target)) {
+          st.cancelled.push({ ref: e.id, reason: `${STRIKE_NAME[e.target]} doesn't count (nerf)`, at: e.at, what: `${e.side} ${e.target} ippon` });
+          break;
+        }
+        if (toriLeft[e.side] > 0) {
+          toriLeft[e.side] -= 1;
+          st.cancelled.push({ ref: e.id, reason: "Toriketsu (nerf)", at: e.at, what: `${e.side} ${e.target} ippon` });
+          break;
+        }
         st.ippons.push({ id: e.id, side: e.side, target: e.target, at: e.at, technique: e.technique, note: e.note, auto: false });
         break;
       case "hansoku": {
         if (cancelledRefs.has(e.id)) break;
-        const h: HansokuEntry = { id: e.id, side: e.side, at: e.at, reason: e.reason, note: e.note };
-        st.hansoku.push(h);
-        st.pendingHansoku[e.side] += 1;
-        if (st.pendingHansoku[e.side] >= 2) {
-          // Second hansoku: one ippon to the opponent.
-          st.pendingHansoku[e.side] = 0;
-          st.hansoku.filter((x) => x.side === e.side && !x.cleared).forEach((x) => (x.cleared = "awarded"));
-          if (!cancelledRefs.has(e.id + ":H")) st.ippons.push({ id: e.id + ":H", side: other(e.side), target: "H", at: e.at, auto: true });
-        }
+        addHansoku(e.side, { id: e.id, side: e.side, at: e.at, reason: e.reason, note: e.note }, e.id + ":H");
         break;
       }
       case "hansoku_both": {
@@ -141,10 +180,15 @@ export function reduceLive(events: LiveEvent[], now = Date.now(), ipponToWin = 2
   }
   if (st.status === "running" && runningSince != null) st.elapsedMs += now - runningSince;
   st.ippons.sort((a, b) => a.at - b.at);
-  if (st.score.red >= ipponToWin) st.winner = "red";
-  else if (st.score.white >= ipponToWin) st.winner = "white";
-  else if (st.status === "ended") st.winner = st.score.red > st.score.white ? "red" : st.score.white > st.score.red ? "white" : "draw";
+  if (st.winner == null && st.status === "ended") st.winner = timeUpResult(st.score, rules);
   return st;
+}
+
+/** Result when time runs out with nobody at their target. A ½-ippon head start breaks a level score. */
+export function timeUpResult(score: Record<Side, number>, rules: BoutRules): Side | "draw" {
+  if (score.red !== score.white) return score.red > score.white ? "red" : "white";
+  if (rules.red.halfPoint !== rules.white.halfPoint) return rules.red.halfPoint ? "red" : "white";
+  return "draw";
 }
 
 /** Scoresheet marks: ippon letters in order (first one circled), then ▲ per

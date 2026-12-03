@@ -4,7 +4,9 @@
  * the whole ladder is recomputed. Ideal for audits and for research.
  */
 import { countIppons, decideOutcome, markTarget } from "./ippon";
-import { eloUpdate, ipponFactor, timeFactor } from "./elo";
+import { eloUpdate, expectedScore, ipponFactor, timeFactor } from "./elo";
+import { adjustedExpected } from "./forecast";
+import { isPlainRules, resolveRules } from "./modifiers";
 import { tierFor } from "./tiers";
 import { roundHalfAway } from "./round";
 import type { MatchRecord, RuleSet, Tier } from "./types";
@@ -81,7 +83,7 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
     const white = ensure(m.white);
     const ri = countIppons(m.redMarks);
     const wi = countIppons(m.whiteMarks);
-    const outcome = decideOutcome(ri, wi);
+    const outcome = m.outcome ?? decideOutcome(ri, wi);
     const draw = outcome === "draw";
     const winnerIppons = outcome === "white" ? wi : ri;
     const loserIppons = outcome === "white" ? ri : wi;
@@ -91,8 +93,13 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
 
     const sRed: 0 | 0.5 | 1 = outcome === "red" ? 1 : draw ? 0.5 : 0;
     const sWhite = (1 - sRed) as 0 | 0.5 | 1;
-    const uRed = eloUpdate(red.rating, white.rating, red.matches, sRed, M, rules.elo);
-    const uWhite = eloUpdate(white.rating, red.rating, white.matches, sWhite, M, rules.elo);
+    // Buffs/nerfs shift the expectation: a buffed win earns less, a nerfed loss costs less.
+    const boutRules = resolveRules(m.modifiers);
+    const eRed = isPlainRules(boutRules)
+      ? undefined
+      : adjustedExpected(expectedScore(red.rating, white.rating, rules.elo.scale), boutRules, m.regulationSec ?? rules.elo.regulationSec);
+    const uRed = eloUpdate(red.rating, white.rating, red.matches, sRed, M, rules.elo, eRed);
+    const uWhite = eloUpdate(white.rating, red.rating, white.matches, sWhite, M, rules.elo, eRed == null ? undefined : 1 - eRed);
 
     // Zero-sum SHC stake settled on the same surprise term as Elo.
     const shcRed = roundHalfAway(m.bet * rules.shc.stakeScale * M * (sRed - uRed.expected));

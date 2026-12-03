@@ -7,7 +7,8 @@ import { cache } from "react";
 import { SHINSEI_RULES, seedRatingFromLegacy } from "./engine/defaults";
 import { LEGACY_ROSTER, parseLegacyPsv, slugify } from "./engine/legacyImport";
 import { replay, type Standing } from "./engine/replay";
-import type { MatchRecord, RuleSet } from "./engine/types";
+import type { MatchRecord, Outcome, RuleSet } from "./engine/types";
+import type { AppliedModifier } from "./engine/modifiers";
 import { LEGACY_PSV } from "./demo/legacyPsv";
 import { supabaseConfigured, supabaseServer } from "./supabase/server";
 
@@ -137,6 +138,24 @@ export interface MemberDetails {
 export interface PendingMatch extends MatchRecord {
   status: string;
   recordedBy: string | null;
+  teamMatchId?: string | null;
+  teamPosition?: string | null;
+}
+
+/** A team shiai (X vs Y). Its bouts are ordinary matches linked by teamMatchId. */
+export interface TeamMatch {
+  id: string;
+  playedOn: string;
+  format: "positional" | "kachinuki";
+  redName: string;
+  whiteName: string;
+  redLineup: string[];
+  whiteLineup: string[];
+  daihyosen: boolean;
+  status: string;
+  winner: "red" | "white" | "draw" | null;
+  summary: { wins?: Record<"red" | "white", number>; ippons?: Record<"red" | "white", number>; reason?: string };
+  createdAt: string;
 }
 
 export interface DojoData {
@@ -158,6 +177,8 @@ export interface DojoData {
   details: MemberDetails[];
   /** My in-app notifications, newest first. */
   notifications: Notification[];
+  /** Team shiai, newest first. */
+  teamMatches: TeamMatch[];
   /** Full event logs of live-recorded bouts, by match id. */
   events: Record<string, unknown[]>;
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null } | null;
@@ -224,6 +245,7 @@ function demoData(slug: string): DojoData | null {
     registrations: [],
     details: [],
     notifications: [],
+    teamMatches: [],
     events: {},
     me: null,
   };
@@ -235,7 +257,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -248,6 +270,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("registrations").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
     sb.from("notifications").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(30),
     sb.from("member_details").select("*").eq("dojo_id", dojo.id),
+    sb.from("team_matches").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(50),
   ]);
   const startRatings = new Map<string, number | null>(
     ((season.data?.season_entries as { member_id: string; start_rating: number | null }[] | undefined) ?? []).map((e) => [e.member_id, e.start_rating]),
@@ -258,6 +281,11 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     redMarks: (m.red_marks as string[]) ?? [], whiteMarks: (m.white_marks as string[]) ?? [],
     durationSec: (m.duration_sec as number | null) ?? null, encho: Boolean(m.encho), bet: (m.bet as number) ?? 0,
     status: m.status as string, recordedBy: (m.recorded_by as string | null) ?? null,
+    modifiers: Array.isArray(m.modifiers) ? (m.modifiers as AppliedModifier[]) : [],
+    outcome: (m.outcome as Outcome | null) ?? null,
+    regulationSec: (m.regulation_sec as number | null) ?? null,
+    teamMatchId: (m.team_match_id as string | null) ?? null,
+    teamPosition: (m.team_position as string | null) ?? null,
   });
   const allMatches = (matches.data ?? []).map(toRecord);
   const events: Record<string, unknown[]> = {};
@@ -292,6 +320,12 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       previousDojo: x.previous_dojo, emergencyName: x.emergency_name, emergencyPhone: x.emergency_phone, medicalNotes: x.medical_notes,
     })),
     notifications: (notes.data ?? []).map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at })),
+    // Missing table (migration 0006 not run yet) just means no team matches.
+    teamMatches: (teams.data ?? []).map((t) => ({
+      id: t.id, playedOn: t.played_on, format: t.format, redName: t.red_name, whiteName: t.white_name,
+      redLineup: t.red_lineup ?? [], whiteLineup: t.white_lineup ?? [], daihyosen: t.daihyosen, status: t.status,
+      winner: t.winner, summary: t.summary ?? {}, createdAt: t.created_at,
+    })),
     events,
     me: auth.user ? { profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null } : null,
   };

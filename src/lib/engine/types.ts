@@ -27,6 +27,12 @@ export interface MatchRecord {
   encho: boolean;
   /** SHC each side stakes on the bout. 0 = friendly. */
   bet: number;
+  /** Buffs/nerfs used in the bout (Shinsei Challengers marketplace). */
+  modifiers?: { key: string; by: Side }[];
+  /** Official result when it can't be read from the marks alone (e.g. ½-ippon tiebreak, ippon ×2). */
+  outcome?: Outcome | null;
+  /** Bout length in seconds; used to weigh modifiers in the expectation. */
+  regulationSec?: number | null;
   /** Tier numbers written on the legacy sheet (used only for legacy parity). */
   legacyRedTier?: number | null;
   legacyWhiteTier?: number | null;
