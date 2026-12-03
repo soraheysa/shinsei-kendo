@@ -20,6 +20,7 @@ import { slugify } from "@/lib/engine/legacyImport";
 import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
 import { sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
+import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -750,6 +751,85 @@ export async function setGameLink(_: unknown, f: FormData): Promise<{ error?: st
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: url ? "Link saved." : "Link removed." };
+}
+
+// ───────────── tiers & achievements (owner/admin) ─────────────
+
+async function patchRules(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, patch: (raw: Record<string, unknown>) => Record<string, unknown>) {
+  const svc = supabaseService();
+  const { data: row } = await svc.from("dojos").select("rules").eq("id", d.dojo.id).single();
+  const raw = (row?.rules ?? {}) as Record<string, unknown>;
+  return svc.from("dojos").update({ rules: patch(raw) }).eq("id", d.dojo.id);
+}
+
+export async function saveTiers(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can change tiers." };
+  let list: { name: string; role: string; min: number; color?: string }[];
+  try { list = JSON.parse(str(f, "tiers")); } catch { return { error: "Couldn't read the tiers." }; }
+  if (!Array.isArray(list) || list.length < 1 || list.length > 20) return { error: "Keep between 1 and 20 tiers." };
+  const clean = list.map((t) => ({ name: String(t.name ?? "").trim().slice(0, 30), role: String(t.role ?? "").trim().slice(0, 40), min: Math.round(Number(t.min)), color: t.color || undefined }));
+  if (clean.some((t) => !t.name)) return { error: "Every tier needs a name." };
+  if (new Set(clean.map((t) => t.name.toLowerCase())).size !== clean.length) return { error: "Two tiers have the same name." };
+  if (clean.some((t) => !Number.isFinite(t.min) || t.min < 0)) return { error: "Minimum Elo must be 0 or more." };
+  const sorted = [...clean].sort((a, b) => b.min - a.min);
+  if (new Set(sorted.map((t) => t.min)).size !== sorted.length) return { error: "Two tiers start at the same Elo." };
+  sorted[sorted.length - 1].min = 0; // the bottom tier catches everyone
+  const tiers = sorted.map((t, i) => ({ ...t, rank: i + 1 }));
+  const { error } = await patchRules(d, (raw) => ({ ...raw, tiers }));
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Tiers saved. The ladder uses them right away." };
+}
+
+export async function resetAchievements(prev: unknown, f: FormData) { f.set("reset", "1"); return saveAchievements(prev, f); }
+
+export async function saveAchievements(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can change achievements." };
+  if (str(f, "reset")) {
+    const { error } = await patchRules(d, (raw) => { const r = { ...raw }; delete r.achievements; return r; });
+    if (error) return { error: error.message };
+    revalidatePath(`/d/${dojo}`, "layout");
+    return { ok: "Back to the default achievements." };
+  }
+  let list: AchievementDef[];
+  try { list = JSON.parse(str(f, "catalog")); } catch { return { error: "Couldn't read the achievements." }; }
+  if (!Array.isArray(list) || list.length > 100) return { error: "Too many achievements (100 max)." };
+  const clean: AchievementDef[] = list.map((a) => ({
+    key: String(a.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(a.name ?? "").trim().slice(0, 40), group: String(a.group ?? "Other").trim().slice(0, 30) || "Other",
+    metric: String(a.metric), levels: [0, 1, 2].map((i) => Number(a.levels?.[i] ?? 0)) as [number, number, number], enabled: a.enabled !== false,
+  }));
+  const problem = validateCatalog(clean);
+  if (problem) return { error: problem };
+  const { error } = await patchRules(d, (raw) => ({ ...raw, achievements: clean }));
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Achievements saved." };
+}
+
+export async function awardAchievement(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can award achievements." };
+  const key = str(f, "achievement"), member = str(f, "member"), level = Number(str(f, "level"));
+  const def = (d.rules.achievements ?? []).find((a) => a.key === key);
+  if (!def || def.metric !== "manual") return { error: "Pick a hand-awarded achievement." };
+  const m = d.members.find((x) => x.id === member && !x.isBank);
+  if (!m) return { error: "Pick a member." };
+  if (![0, 1, 2, 3].includes(level)) return { error: "Pick a medal." };
+  const { error } = await patchRules(d, (raw) => {
+    const awards = { ...((raw.achievementAwards as Record<string, Record<string, number>>) ?? {}) };
+    const byMember = { ...(awards[key] ?? {}) };
+    if (level) byMember[member] = level; else delete byMember[member];
+    awards[key] = byMember;
+    return { ...raw, achievementAwards: awards };
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: level ? `${def.name} given to ${m.name}.` : `${def.name} taken back from ${m.name}.` };
 }
 
 // ───────────── semesters ─────────────

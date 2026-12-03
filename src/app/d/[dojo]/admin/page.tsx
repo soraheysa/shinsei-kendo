@@ -43,7 +43,12 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="h-display text-4xl font-semibold">Admin desk</h1>
-        {isAdmin && <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>}
+        {isAdmin && (
+          <div className="flex flex-wrap gap-2">
+            <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>
+            <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a>
+          </div>
+        )}
       </div>
       <p className="text-ink-soft">Log bouts with the <a className="underline" href={`/d/${dojo}/shiai/live`}>live recorder</a>. Prices, roster, roles and rule numbers are edited in the Supabase dashboard for now.</p>
 

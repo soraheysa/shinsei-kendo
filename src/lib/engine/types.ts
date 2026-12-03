@@ -46,6 +46,8 @@ export interface Tier {
   role: string; // training role, e.g. Dai Senpai
   /** Inclusive lower bound of the rating band. */
   min: number;
+  /** Badge colour: challenger, diamond, platinum, gold, silver, bronze (defaults by name). */
+  color?: string;
 }
 
 export interface EloParams {
@@ -135,6 +137,10 @@ export interface RuleSet {
   recorder: RecorderParams;
   registration: RegistrationParams;
   betting: BettingParams;
+  /** Achievement catalog edited on the Admin desk (engine/achievements.ts). Missing = defaults. */
+  achievements?: { key: string; name: string; group: string; metric: string; levels: [number, number, number]; enabled?: boolean }[];
+  /** Medals given by hand for "manual" achievements: achievement key → member id → 1..3. */
+  achievementAwards?: Record<string, Record<string, number>>;
   /** Semester calendar set by the board (engine/semester.ts). */
   semesters?: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** Links and small extras edited from the admin desk. */

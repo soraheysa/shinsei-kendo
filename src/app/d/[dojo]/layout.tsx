@@ -51,7 +51,10 @@ export default async function DojoLayout({ children, params }: { children: React
                 <button className="btn py-1 text-xs">Sign out</button>
               </form>
             ) : (
-              <Link href={`/login?next=/d/${dojo}`} className="btn btn-primary py-1.5">Sign in</Link>
+              <div className="flex items-center gap-2">
+                <Link href={`/login?mode=join&next=/d/${dojo}/join`} className="btn py-1.5">Join the club</Link>
+                <Link href={`/login?next=/d/${dojo}`} className="btn btn-primary py-1.5">Sign in</Link>
+              </div>
             )}
           </div>
         </div>
