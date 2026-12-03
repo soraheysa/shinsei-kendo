@@ -1,0 +1,53 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { isAdmin, isListed, loadDojo } from "@/lib/data";
+import { DEFAULT_ACHIEVEMENTS, type AchievementDef } from "@/lib/engine/achievements";
+import { Notice } from "@/components/ui";
+import { AchievementEditor, AwardForm, TierEditor } from "./editors";
+
+export default async function RanksEditor({ params }: { params: Promise<{ dojo: string }> }) {
+  const { dojo } = await params;
+  const d = await loadDojo(dojo);
+  if (!d) notFound();
+  if (!isAdmin(d.me)) return <Notice tone="warn">Only the owner and admins can edit tiers and achievements.</Notice>;
+  const raw = d.rules.achievements as AchievementDef[] | undefined;
+  const catalog = raw?.length ? raw : DEFAULT_ACHIEVEMENTS;
+  const manual = catalog.filter((a) => a.metric === "manual" && a.enabled !== false);
+  const awards = d.rules.achievementAwards ?? {};
+  const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
+  const medal = ["", "Bronze", "Silver", "Gold"];
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin desk</Link>
+        <h1 className="h-display text-4xl font-semibold">Tiers &amp; achievements</h1>
+        <p className="text-ink-soft">Owner and admins only. Changes apply to the whole site right away; nothing is lost, everything is recalculated from bouts.</p>
+      </div>
+      {d.mode !== "live" && <Notice>Preview: saving works once the database is connected.</Notice>}
+      <section className="card p-4">
+        <h2 className="h-display mb-2 text-xl font-semibold">Rank tiers</h2>
+        <TierEditor key={JSON.stringify(d.rules.tiers)} dojo={dojo} initial={[...d.rules.tiers].sort((a, b) => a.rank - b.rank).map((t) => ({ name: t.name, role: t.role, min: t.min, color: t.color }))} />
+      </section>
+      <section className="card p-4">
+        <h2 className="h-display mb-2 text-xl font-semibold">Achievements</h2>
+        <AchievementEditor key={JSON.stringify(catalog)} dojo={dojo} initial={catalog} custom={Boolean(raw?.length)} />
+      </section>
+      <section className="card p-4">
+        <h2 className="h-display text-xl font-semibold">Give a hand-awarded achievement</h2>
+        {manual.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-soft">Create an achievement that counts “awarded by the board” above (for example “Camp finisher” or “Taikai medal”), save, then give it to members here.</p>
+        ) : (
+          <div className="mt-2 space-y-3">
+            <AwardForm dojo={dojo} achievements={manual.map((a) => ({ key: a.key, name: a.name }))} members={d.members.filter((m) => isListed(m) && !m.isBank).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name))} />
+            <ul className="text-sm">
+              {manual.map((a) => {
+                const given = Object.entries(awards[a.key] ?? {});
+                return <li key={a.key}><b>{a.name}:</b> {given.length ? given.map(([id, l]) => `${name(id)} (${medal[l]})`).join(", ") : <span className="text-ink-soft">nobody yet</span>}</li>;
+              })}
+            </ul>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

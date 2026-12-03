@@ -1,0 +1,118 @@
+"use client";
+import { useActionState, useState } from "react";
+import { awardAchievement, resetAchievements, saveAchievements, saveTiers } from "../../actions";
+import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
+import { TierBadge, TIER_COLORS } from "@/components/ui";
+
+type Res = { error?: string; ok?: string };
+type TierRow = { name: string; role: string; min: number; color?: string };
+
+export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[] }) {
+  const [rows, setRows] = useState<TierRow[]>(initial);
+  const [state, action, pending] = useActionState(saveTiers, {} as Res);
+  const set = (i: number, patch: Partial<TierRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const sorted = [...rows].map((r, i) => ({ r, i })).sort((a, b) => b.r.min - a.r.min);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="tiers" value={JSON.stringify(rows)} />
+      <div className="overflow-x-auto">
+        <table className="tbl min-w-[640px]">
+          <thead><tr><th>Badge</th><th>Tier name</th><th>Training role</th><th>From Elo</th><th>Colour</th><th /></tr></thead>
+          <tbody>
+            {sorted.map(({ r, i }, pos) => (
+              <tr key={i}>
+                <td><TierBadge tier={{ rank: pos + 1, name: r.name || "—", role: r.role, min: r.min, color: r.color }} small /></td>
+                <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} required maxLength={30} /></td>
+                <td><input className="input py-1 text-sm" value={r.role} onChange={(e) => set(i, { role: e.target.value })} maxLength={40} /></td>
+                <td>{pos === sorted.length - 1 ? <span className="text-xs text-ink-soft">0 (everyone below)</span>
+                  : <input className="input w-24 py-1 text-sm" type="number" min={1} value={r.min} onChange={(e) => set(i, { min: Number(e.target.value) })} />}</td>
+                <td>
+                  <select className="input py-1 text-sm" value={r.color ?? ""} onChange={(e) => set(i, { color: e.target.value || undefined })}>
+                    <option value="">By name</option>
+                    {TIER_COLORS.map((c) => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}
+                  </select>
+                </td>
+                <td><button type="button" className="btn py-1 text-xs" disabled={rows.length <= 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn" onClick={() => setRows([...rows, { name: "", role: "", min: Math.max(...rows.map((r) => r.min)) + 80 }])}>Add tier</button>
+        <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save tiers"}</button>
+      </div>
+      <p className="text-xs text-ink-soft">Tiers are ordered by their starting Elo; the lowest one always starts at 0. Changing bands re-tiers everyone immediately (Elo itself doesn&apos;t change).</p>
+      {state.error && <p className="text-sm text-shu">{state.error}</p>}
+      {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+export function AchievementEditor({ dojo, initial, custom }: { dojo: string; initial: AchievementDef[]; custom: boolean }) {
+  const [rows, setRows] = useState<AchievementDef[]>(initial.map((a) => ({ ...a, enabled: a.enabled !== false })));
+  const [saved, action, saving] = useActionState(saveAchievements, {} as Res);
+  const [reset, resetAction, resetting] = useActionState(resetAchievements, {} as Res);
+  const state = reset.ok || reset.error ? reset : saved;
+  const pending = saving || resetting;
+  const set = (i: number, patch: Partial<AchievementDef>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const setLevel = (i: number, l: number, v: number) => set(i, { levels: rows[i].levels.map((x, k) => (k === l ? v : x)) as [number, number, number] });
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="catalog" value={JSON.stringify(rows)} />
+      <div className="overflow-x-auto">
+        <table className="tbl min-w-[900px]">
+          <thead><tr><th>On</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const m = metricOf(r.metric);
+              return (
+                <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
+                  <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
+                  <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
+                  <td><input className="input w-28 py-1 text-sm" value={r.group} onChange={(e) => set(i, { group: e.target.value })} maxLength={30} list="ach-groups" /></td>
+                  <td>
+                    <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value })}>
+                      {METRICS.map((x) => <option key={x.key} value={x.key}>{x.unit}</option>)}
+                    </select>
+                  </td>
+                  {[0, 1, 2].map((l) => (
+                    <td key={l}>{m?.kind === "manual" ? <span className="text-xs text-ink-soft">by hand</span>
+                      : <input className="input w-20 py-1 text-sm" type="number" step="any" min={0} value={r.levels[l]} onChange={(e) => setLevel(i, l, Number(e.target.value))} />}</td>
+                  ))}
+                  <td><button type="button" className="btn py-1 text-xs" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Delete</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <datalist id="ach-groups">{[...new Set(rows.map((r) => r.group))].map((g) => <option key={g} value={g} />)}</datalist>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn" onClick={() => setRows([...rows, { key: `a${Date.now().toString(36)}`, name: "", group: "Shiai", metric: "wins", levels: [1, 5, 10], enabled: true }])}>Add achievement</button>
+        <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save achievements"}</button>
+        {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default achievements? Your edits will be lost.")) e.preventDefault(); }}>Reset to defaults</button>}
+      </div>
+      <p className="text-xs text-ink-soft">For “peak tier”, use tier numbers (1 = top tier), going down from bronze to gold. “Awarded by the board” achievements are given by hand below. Turning one off hides it without losing its settings.</p>
+      {state.error && <p className="text-sm text-shu">{state.error}</p>}
+      {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+export function AwardForm({ dojo, achievements, members }: { dojo: string; achievements: { key: string; name: string }[]; members: { id: string; name: string }[] }) {
+  const [state, action, pending] = useActionState(awardAchievement, {} as Res);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="dojo" value={dojo} />
+      <label className="text-xs text-ink-soft">Achievement<select name="achievement" className="input mt-1 text-sm" required>{achievements.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</select></label>
+      <label className="text-xs text-ink-soft">Member<select name="member" className="input mt-1 text-sm" required defaultValue=""><option value="" disabled>Choose</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+      <label className="text-xs text-ink-soft">Medal<select name="level" className="input mt-1 text-sm" defaultValue="1"><option value="1">Bronze</option><option value="2">Silver</option><option value="3">Gold</option><option value="0">Take back</option></select></label>
+      <button className="btn btn-primary" disabled={pending} aria-busy={pending}>Save</button>
+      {state.error && <p className="w-full text-sm text-shu">{state.error}</p>}
+      {state.ok && <p className="w-full text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}

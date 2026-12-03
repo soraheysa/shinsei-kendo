@@ -1,4 +1,4 @@
-import type { EarnedAchievement, Medal } from "@/lib/engine/achievements";
+import type { EarnedAchievement, Medal, MetricDef } from "@/lib/engine/achievements";
 import type { Tier } from "@/lib/engine/types";
 
 const MEDAL_STYLE: Record<Medal, string> = {
@@ -19,11 +19,21 @@ export function MedalDot({ medal, size = "md" }: { medal: Medal | null; size?: "
 
 const tierName = (tiers: Tier[], rank: number) => tiers.find((t) => t.rank === rank)?.name ?? `tier ${rank}`;
 
+/** What it takes to reach a threshold, in words. */
+export function needText(metric: MetricDef, lvl: number, tiers: Tier[]): string {
+  if (metric.kind === "tier") return `reach ${tierName(tiers, lvl)}`;
+  if (metric.kind === "odds") return `win a bet at ×${lvl}+`;
+  if (metric.kind === "manual") return "awarded by the board";
+  return `${lvl} ${metric.unit}`;
+}
+
 /** Text for the value and the next step. */
 function progressText(a: EarnedAchievement, tiers: Tier[]): string {
-  if (a.def.key === "climber") return a.next == null ? `Reached ${tierName(tiers, a.value)}` : `Best ${tierName(tiers, a.value)} · next: ${tierName(tiers, a.next)}`;
-  if (a.def.key === "longshot") return a.value ? `Best ×${a.value.toFixed(2)}${a.next ? ` · next ×${a.next}` : ""}` : `Win a bet at ×${a.next} or more`;
-  return a.next == null ? `${a.value} ${a.def.unit}` : `${a.value} / ${a.next} ${a.def.unit}`;
+  const m = a.metric;
+  if (m.kind === "manual") return a.medal ? "Awarded by the board" : "Awarded by the board";
+  if (m.kind === "tier") return a.next == null ? `Reached ${tierName(tiers, a.value)}` : `Best ${tierName(tiers, a.value)} · next: ${tierName(tiers, a.next)}`;
+  if (m.kind === "odds") return a.value ? `Best ×${a.value.toFixed(2)}${a.next ? ` · next ×${a.next}` : ""}` : `Win a bet at ×${a.next} or more`;
+  return a.next == null ? `${a.value} ${m.unit}` : `${a.value} / ${a.next} ${m.unit}`;
 }
 
 export function AchievementGrid({ items, tiers }: { items: EarnedAchievement[]; tiers: Tier[] }) {
@@ -31,7 +41,7 @@ export function AchievementGrid({ items, tiers }: { items: EarnedAchievement[]; 
   return (
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {sorted.map((a) => {
-        const ranked = a.def.key === "climber";
+        const ranked = a.metric.kind === "tier";
         const pct = a.next == null ? 100 : ranked ? (a.value ? Math.min(100, (a.next / a.value) * 100) : 0) : Math.min(100, (a.value / a.next) * 100);
         const lastDate = a.dates.filter(Boolean).at(-1);
         return (
@@ -40,7 +50,7 @@ export function AchievementGrid({ items, tiers }: { items: EarnedAchievement[]; 
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold">{a.def.name}{a.medal && <span className="ml-1 text-xs font-normal text-ink-soft">{MEDAL_LABEL[a.medal]}{lastDate ? ` · ${lastDate}` : ""}</span>}</div>
               <div className="text-xs text-ink-soft">{progressText(a, tiers)}</div>
-              {a.next != null && <div className="mt-1 h-1.5 rounded-full bg-line"><div className="h-1.5 rounded-full bg-ai" style={{ width: `${pct}%` }} /></div>}
+              {a.next != null && a.metric.kind !== "manual" && <div className="mt-1 h-1.5 rounded-full bg-line"><div className="h-1.5 rounded-full bg-ai" style={{ width: `${pct}%` }} /></div>}
             </div>
           </div>
         );

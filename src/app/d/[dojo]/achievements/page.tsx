@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { isListed, loadDojo, standings } from "@/lib/data";
-import { achievementsFor } from "@/lib/achievementsData";
-import { ACHIEVEMENTS, MEDALS, medalPoints } from "@/lib/engine/achievements";
-import { MedalDot } from "@/components/Achievements";
+import { achievementsFor, catalogOf } from "@/lib/achievementsData";
+import { MEDALS, medalPoints, metricOf, METRICS } from "@/lib/engine/achievements";
+import { MedalDot, needText } from "@/components/Achievements";
 import { PlayerLink } from "@/components/ui";
 
 export default async function Achievements({ params }: { params: Promise<{ dojo: string }> }) {
@@ -16,8 +16,8 @@ export default async function Achievements({ params }: { params: Promise<{ dojo:
     return { m, ach, pts: ach.reduce((s, a) => s + medalPoints(a.medal), 0), count: ach.filter((a) => a.medal).length };
   });
   const board = [...people].filter((p) => p.pts > 0).sort((a, b) => b.pts - a.pts || b.count - a.count || a.m.name.localeCompare(b.m.name));
-  const tierName = (rank: number) => d.rules.tiers.find((x) => x.rank === rank)?.name ?? rank;
-  const groups = [...new Set(ACHIEVEMENTS.map((a) => a.group))];
+  const catalog = catalogOf(d);
+  const groups = [...new Set(catalog.map((a) => a.group))];
   return (
     <div className="space-y-6">
       <div>
@@ -50,13 +50,13 @@ export default async function Achievements({ params }: { params: Promise<{ dojo:
             <section key={g} className="card p-4">
               <h2 className="h-display text-xl font-semibold">{g}</h2>
               <div className="mt-2 divide-y divide-line">
-                {ACHIEVEMENTS.filter((a) => a.group === g).map((def) => (
+                {catalog.filter((a) => a.group === g).map((def) => (
                   <div key={def.key} className="py-3">
                     <div className="font-semibold">{def.name}</div>
                     <div className="mt-1 grid gap-1 text-sm sm:grid-cols-3">
                       {MEDALS.map((md, i) => {
                         const holders = people.filter((p) => { const a = p.ach.find((x) => x.def.key === def.key); return a?.medal && MEDALS.indexOf(a.medal) >= i; });
-                        const need = def.key === "climber" ? `reach ${tierName(def.levels[i])}` : def.key === "longshot" ? `win a bet at ×${def.levels[i]}+` : `${def.levels[i]} ${def.unit}`;
+                        const need = needText(metricOf(def.metric) ?? METRICS[0], def.levels[i], d.rules.tiers);
                         return (
                           <div key={md} className="flex items-start gap-2">
                             <MedalDot medal={md} size="sm" />

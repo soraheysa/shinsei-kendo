@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Tier } from "@/lib/engine/types";
 
+export const TIER_COLORS = ["challenger", "diamond", "platinum", "gold", "silver", "bronze"] as const;
 const TIER_STYLE: Record<string, string> = {
   Challenger: "bg-[#1b1a17] text-[#f2d27a] border-[#b8860b]",
   Diamond: "bg-[#e7f0fb] text-[#1f3a5f] border-[#9fbbe0]",
@@ -12,7 +13,7 @@ const TIER_STYLE: Record<string, string> = {
 
 export function TierBadge({ tier, small }: { tier: Tier; small?: boolean }) {
   return (
-    <span className={`inline-flex items-center rounded-full border font-semibold ${small ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-0.5 text-xs"} ${TIER_STYLE[tier.name] ?? "bg-paper"}`}>
+    <span className={`inline-flex items-center rounded-full border font-semibold ${small ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-0.5 text-xs"} ${TIER_STYLE[tier.color ? tier.color[0].toUpperCase() + tier.color.slice(1) : tier.name] ?? "bg-paper"}`}>
       {tier.name}
     </span>
   );
