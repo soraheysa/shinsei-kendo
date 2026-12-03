@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { balances, loadDojo, standings } from "@/lib/data";
+import { balances, loadDojo, standings, isListed } from "@/lib/data";
 import { PlayerLink, Stat, TierBadge } from "@/components/ui";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
@@ -11,9 +11,10 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
   const table = standings(d);
   const bal = balances(d);
   const slugOf = new Map(d.members.map((m) => [m.id, m.slug]));
-  const rows = [...table.values()].sort((a, b) => b.rating - a.rating);
+  const listed = new Set(d.members.filter((m) => isListed(m)).map((m) => m.id));
+  const rows = [...table.values()].filter((r) => listed.has(r.id)).sort((a, b) => b.rating - a.rating);
   const active = rows.filter((r) => r.matches > 0);
-  const shcRows = d.members.filter((m) => !m.isBank).map((m) => ({ m, b: bal.get(m.id) ?? 0 })).sort((a, b) => b.b - a.b);
+  const shcRows = d.members.filter((m) => isListed(m)).map((m) => ({ m, b: bal.get(m.id) ?? 0 })).sort((a, b) => b.b - a.b);
   const totalBouts = d.matches.length;
   const top = rows[0];
 

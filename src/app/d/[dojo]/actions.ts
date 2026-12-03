@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, balances, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, standings } from "@/lib/data";
+import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, standings } from "@/lib/data";
 import { GRADES, needsCertificate, validateAccess, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, resolveRules, type AppliedModifier } from "@/lib/engine/modifiers";
@@ -147,7 +147,7 @@ export async function createTeamMatch(input: {
   const d = await loadDojo(input.dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
   if (input.format !== "positional" && input.format !== "kachinuki") return { error: "Pick a team format." };
-  const known = new Set(d.members.filter((m) => !m.isBank).map((m) => m.id));
+  const known = new Set(d.members.filter((m) => isListed(m)).map((m) => m.id));
   const red = (input.red ?? []).filter(Boolean), white = (input.white ?? []).filter(Boolean);
   if (!red.length || !white.length) return { error: "Each team needs at least one player." };
   if (red.length > 15 || white.length > 15) return { error: "At most 15 players per team." };
@@ -348,7 +348,7 @@ export async function paySemesterIncome(f: FormData) {
   const amount = Number(str(f, "amount")) || d.rules.shc.semesterIncome;
   const label = str(f, "label") || "Semester income";
   const bank = d.members.find((m) => m.isBank);
-  const rows = d.members.filter((m) => !m.isBank).map((m) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount, kind: "income", memo: label, created_by: d.me!.profileId }));
+  const rows = d.members.filter((m) => isListed(m)).map((m) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount, kind: "income", memo: label, created_by: d.me!.profileId }));
   const sb = await supabaseServer();
   const { error } = await sb.from("ledger").insert(rows);
   if (error) throw new Error(error.message);
@@ -657,6 +657,39 @@ export async function setMemberAccess(_: unknown, f: FormData): Promise<{ error?
   return { ok: "Saved" };
 }
 
+/** Owner/admin: take a member off the club list, or bring them back. Their bouts,
+ *  ratings and ledger stay, so history and other players' Elo don't change. */
+export async function setMemberListed(f: FormData) {
+  const dojo = str(f, "dojo"), memberId = str(f, "member"), action = str(f, "action");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !isAdmin(d.me)) throw new Error("Only owners and admins can remove members.");
+  const m = d.members.find((x) => x.id === memberId && !x.isBank);
+  if (!m) throw new Error("Member not found");
+  if (m.id === d.me.memberId) throw new Error("You can't remove yourself.");
+  if (m.role === "owner" && d.me.role !== "owner") throw new Error("Only the owner can remove an owner.");
+  const svc = supabaseService();
+  if (action === "remove") {
+    // Close their open challenges (refunding bets), drop board seats and sign-in access.
+    for (const c of d.challenges.filter((c) => ["pending", "accepted", "live"].includes(c.status) && (c.challenger === m.id || c.opponent === m.id))) {
+      await svc.from("challenges").update({ status: "void" }).eq("id", c.id);
+      await settleChallengeBets(d.dojo.id, c.id, "void");
+    }
+    await svc.from("board_memberships").delete().eq("member_id", m.id);
+    const { error } = await svc.from("members").update({ active: false, role: m.role === "owner" || m.role === "admin" || m.role === "board" ? "non_shiaisha" : m.role }).eq("id", m.id);
+    if (error) throw new Error(error.message);
+  } else if (action === "restore") {
+    const { error } = await svc.from("members").update({ active: true }).eq("id", m.id);
+    if (error) throw new Error(error.message);
+  } else if (action === "delete") {
+    // Permanent delete only for someone with no bouts and no credit history.
+    const hasHistory = [...d.matches, ...d.pending].some((x) => x.red === m.id || x.white === m.id) || d.ledger.some((l) => l.from === m.id || l.to === m.id);
+    if (hasHistory) throw new Error("This member has bouts or credit history, so they can only be removed, not deleted.");
+    const { error } = await svc.from("members").delete().eq("id", m.id);
+    if (error) throw new Error(error.message);
+  } else throw new Error("Unknown action");
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
 /** Owner/admin: link for the Kendo Game section (stored in the dojo's rules). */
 export async function setGameLink(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   const dojo = str(f, "dojo");
@@ -762,7 +795,7 @@ export async function createChallenge(_: unknown, f: FormData): Promise<{ error?
   const me = d.me.memberId;
   const opponent = str(f, "opponent");
   if (!d.me.bogu) return { error: "Only bogu members (shiaisha) can challenge. You can still bet on bouts." };
-  const opp = d.members.find((m) => m.id === opponent && !m.isBank);
+  const opp = d.members.find((m) => m.id === opponent && isListed(m));
   if (!opp || opponent === me) return { error: "Pick someone else to challenge." };
   if (!opp.bogu) return { error: `${opp.name} isn't a bogu member, so they can't be challenged.` };
   const stake = Number(str(f, "stake") || 0);
@@ -789,7 +822,7 @@ export async function scheduleBout(_: unknown, f: FormData): Promise<{ error?: s
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only court admins can schedule a bout." };
   const red = str(f, "red"), white = str(f, "white");
-  const known = new Set(d.members.filter((m) => !m.isBank).map((m) => m.id));
+  const known = new Set(d.members.filter((m) => isListed(m)).map((m) => m.id));
   if (!known.has(red) || !known.has(white) || red === white) return { error: "Pick two different players." };
   if (d.challenges.some((c) => ["accepted", "live"].includes(c.status) && [c.challenger, c.opponent].sort().join() === [red, white].sort().join()))
     return { error: "Those two already have a bout on the upcoming list." };

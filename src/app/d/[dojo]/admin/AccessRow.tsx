@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { setMemberAccess, setGameLink } from "../actions";
+import { setMemberAccess, setGameLink, setMemberListed } from "../actions";
 
 type Opt = { role: string; label: string; level: number };
 const BOARD_KEYS = [["emb", "EMB"], ["boa", "BoA"], ["bot", "BoT"]] as const;
@@ -8,7 +8,7 @@ const BOARD_KEYS = [["emb", "EMB"], ["boa", "BoA"], ["bot", "BoT"]] as const;
 /** One roster row: level, bogu, and board seats with positions. */
 export function AccessRow({ dojo, member, levels, seats, canOwner }: {
   dojo: string;
-  member: { id: string; name: string; role: string; bogu: boolean; no?: number | null; grade: string };
+  member: { id: string; name: string; role: string; bogu: boolean; no?: number | null; grade: string; self?: boolean };
   levels: Opt[]; seats: Record<string, string>; canOwner: boolean;
 }) {
   const [state, action, pending] = useActionState(setMemberAccess, {} as { error?: string; ok?: string });
@@ -43,6 +43,12 @@ export function AccessRow({ dojo, member, levels, seats, canOwner }: {
       <div className="flex items-center gap-2">
         <button className="btn py-1 text-xs" disabled={pending || locked} aria-busy={pending}>Save</button>
         {state.ok && <span className="text-xs text-ok">✓</span>}
+        {!locked && !member.self && (
+          <button type="submit" formAction={setMemberListed} name="action" value="remove" className="btn py-1 text-xs"
+            onClick={(e) => { if (!confirm(`Remove ${member.name} from the club list? Their bouts and history stay, and you can restore them later.`)) e.preventDefault(); }}>
+            Remove
+          </button>
+        )}
       </div>
       {state.error && <p className="text-xs text-shu md:col-span-4">{state.error}</p>}
     </form>

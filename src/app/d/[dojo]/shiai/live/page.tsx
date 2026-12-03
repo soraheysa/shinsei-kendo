@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { balances, isRecorder, loadDojo, standings } from "@/lib/data";
+import { balances, isRecorder, loadDojo, standings, isListed } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { LiveRecorder } from "./LiveRecorder";
 
@@ -19,7 +19,7 @@ export default async function LivePage({ params, searchParams }: { params: Promi
         dojo={dojo}
         canSave={!practice}
         currency={d.dojo.currency}
-        players={d.members.filter((m) => !m.isBank).map((m) => {
+        players={d.members.filter((m) => isListed(m)).map((m) => {
           const s = table.get(m.id);
           return { id: m.id, name: m.name, balance: bal.get(m.id) ?? 0, rating: s?.rating ?? d.rules.elo.defaultRating, matches: s?.matches ?? 0, tier: s?.tier.name ?? "" };
         }).sort((a, b) => a.name.localeCompare(b.name))}

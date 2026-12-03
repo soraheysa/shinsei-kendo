@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { balances, loadDojo } from "@/lib/data";
+import { balances, loadDojo, isListed } from "@/lib/data";
 import { ShopClient } from "./ShopClient";
 
 export default async function Shop({ params }: { params: Promise<{ dojo: string }> }) {
@@ -20,7 +20,7 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
         balance={myBal}
         currency={d.dojo.currency}
         items={d.shop}
-        members={d.members.filter((m) => !m.isBank && m.id !== d.me?.memberId).map((m) => ({ id: m.id, name: m.name }))}
+        members={d.members.filter((m) => isListed(m) && m.id !== d.me?.memberId).map((m) => ({ id: m.id, name: m.name }))}
       />
       {myOrders.length > 0 && (
         <section className="card overflow-x-auto">

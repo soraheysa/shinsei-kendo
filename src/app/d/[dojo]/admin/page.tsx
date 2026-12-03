@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { LEVELS, balances, can, isEmb, isOfficial, lastActive, levelLabel, loadDojo, standings } from "@/lib/data";
+import { LEVELS, balances, can, isEmb, isOfficial, lastActive, levelLabel, loadDojo, standings, isListed } from "@/lib/data";
 import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
-import { addMember, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
+import { addMember, setMemberListed, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
 import { AccessRow, GameLinkForm } from "./AccessRow";
 import { gradeLabel } from "@/lib/engine/access";
 
@@ -21,7 +21,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
   const canShc = can(d.me, "grant_shc"), canElo = can(d.me, "adjust_elo") || can(d.me, "propose_elo");
   const now = new Date();
   const active = lastActive(d);
-  const decayRows = d.members.filter((m) => !m.isBank).map((m) => ({
+  const decayRows = d.members.filter((m) => isListed(m)).map((m) => ({
     m,
     last: active.get(m.id) ?? null,
     owed: decayOwed(active.get(m.id) ?? d.ledger.find((l) => l.to === m.id)?.createdAt ?? null, d.ledger.filter((l) => l.kind === "decay" && l.from === m.id).map((l) => l.createdAt).sort().pop() ?? null, now, bal.get(m.id) ?? 0, d.rules.shc),
@@ -93,13 +93,34 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
               Admins and board members need at least one board. EMB can&apos;t join another board. BoT and BoA can&apos;t be Head or Deputy of each other.
             </p>
             <div className="border-t border-line">
-              {d.members.filter((m) => !m.isBank).map((m) => (
+              {d.members.filter((m) => isListed(m)).map((m) => (
                 <AccessRow key={m.id} dojo={dojo} canOwner={d.me!.role === "owner"}
-                  member={{ id: m.id, name: m.name, role: m.role, bogu: Boolean(m.bogu), no: m.membershipNo, grade: `${levelLabel(m.role)} · ${gradeLabel(m.grade)}` }}
+                  member={{ id: m.id, name: m.name, role: m.role, bogu: Boolean(m.bogu), no: m.membershipNo, grade: `${levelLabel(m.role)} · ${gradeLabel(m.grade)}`, self: m.id === d.me!.memberId }}
                   levels={LEVELS.map(({ role, label, level }) => ({ role, label, level }))}
                   seats={Object.fromEntries(d.boards.filter((b) => b.memberId === m.id).map((b) => [b.board, b.position]))} />
               ))}
             </div>
+            {d.members.some((m) => !m.isBank && m.active === false) && (
+              <details className="border-t border-line px-4 py-3 text-sm">
+                <summary className="cursor-pointer text-ink-soft">Removed members ({d.members.filter((m) => !m.isBank && m.active === false).length})</summary>
+                <ul className="mt-2 space-y-2">
+                  {d.members.filter((m) => !m.isBank && m.active === false).map((m) => {
+                    const history = [...d.matches, ...d.pending].some((x) => x.red === m.id || x.white === m.id) || d.ledger.some((l) => l.from === m.id || l.to === m.id);
+                    return (
+                      <li key={m.id} className="flex flex-wrap items-center gap-2">
+                        <span className="flex-1">{m.name}</span>
+                        <form action={setMemberListed} className="flex gap-1">
+                          <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="member" value={m.id} />
+                          <button name="action" value="restore" className="btn py-1 text-xs">Restore</button>
+                          {!history && <button name="action" value="delete" className="btn py-1 text-xs" title="No bouts or credit history, so it can be deleted for good">Delete for good</button>}
+                        </form>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 text-xs text-ink-soft">Restored members come back as Shiaisha or Non-shiaisha; set their level again if needed.</p>
+              </details>
+            )}
           </section>
           <div className="space-y-6">
             <section className="card p-4">
@@ -194,7 +215,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
 
       {(canShc || canElo) && (() => {
         const t = standings(d);
-        const rows = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, rating: t.get(m.id)?.rating ?? d.rules.elo.defaultRating, tier: t.get(m.id)?.tier.name ?? "", balance: bal.get(m.id) ?? 0 })).sort((a, b) => b.rating - a.rating);
+        const rows = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name, rating: t.get(m.id)?.rating ?? d.rules.elo.defaultRating, tier: t.get(m.id)?.tier.name ?? "", balance: bal.get(m.id) ?? 0 })).sort((a, b) => b.rating - a.rating);
         return (
           <section id="recalibrate" className="card">
             <div className="p-4 pb-2">
@@ -232,7 +253,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
           <form action={grantShc} className="mt-3 grid gap-3 sm:grid-cols-5">
             <input type="hidden" name="dojo" value={dojo} />
             <select name="direction" className="input"><option value="grant">Grant to</option><option value="charge">Charge from</option></select>
-            <select name="member" className="input" required><option value="">Member</option>{d.members.filter((m) => !m.isBank).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+            <select name="member" className="input" required><option value="">Member</option>{d.members.filter((m) => isListed(m)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
             <input name="amount" type="number" min={1} step={1} className="input" placeholder="Amount" required />
             <input name="memo" className="input" placeholder="Reason" required />
             <button className="btn btn-primary justify-center">Post</button>

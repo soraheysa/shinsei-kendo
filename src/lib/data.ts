@@ -69,6 +69,8 @@ export interface Member {
   kendoSince: string | null;
   style?: string | null;
   isBank: boolean;
+  /** false once removed from the club list (history is kept). */
+  active?: boolean;
   startRating: number | null;
   membershipNo?: number | null;
   referralCode?: string | null;
@@ -77,6 +79,9 @@ export interface Member {
   /** "3kyu", "1dan" … */
   grade?: string | null;
 }
+
+/** On the club list: not the bank, not removed. */
+export const isListed = (m: { isBank: boolean; active?: boolean }) => !m.isBank && m.active !== false;
 
 export interface Notification {
   id: number;
@@ -383,9 +388,9 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
-    bogu: Boolean(m.bogu), grade: m.grade ?? null,
+    bogu: Boolean(m.bogu), grade: m.grade ?? null, active: m.active !== false,
   }));
-  const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id) : undefined;
+  const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
   return {
     mode: "live",
     dojo: { id: dojo.id, slug: dojo.slug, name: dojo.name, currency: dojo.currency_code },
