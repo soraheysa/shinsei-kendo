@@ -27,7 +27,7 @@ export default async function DojoLayout({ children, params }: { children: React
       <header className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--washi)_88%,transparent)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <Link href={`/d/${dojo}`} className="h-display text-lg font-semibold">
-            <span className="text-shu">真正</span> {d.dojo.name.replace("RMIT ", "")}
+            <span className="text-shu">新生</span> {d.dojo.name.replace("RMIT ", "")}
           </Link>
           <nav className="flex flex-wrap gap-1 text-sm">
             {nav.map(([label, href, badge]) => (

@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-5xl flex-col justify-center px-4 py-16">
-      <div className="text-sm font-semibold uppercase tracking-[0.2em] text-shu">真正 · Shinsei Kendo Club</div>
+      <div className="text-sm font-semibold uppercase tracking-[0.2em] text-shu">新生 · Shinsei Kendo Club</div>
       <h1 className="h-display mt-3 text-5xl font-semibold sm:text-6xl">Shinsei Challengers</h1>
       <p className="mt-5 max-w-2xl text-lg text-ink-soft">
         Challenge any member to a shiai. Win to climb the Kendo Elo ladder and earn SHC, the Shinsei Hayasuburi Credit,
