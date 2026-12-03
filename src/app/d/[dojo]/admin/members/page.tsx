@@ -4,6 +4,7 @@ import { isAdmin, isListed, levelLabel, loadDojo } from "@/lib/data";
 import { gradeLabel } from "@/lib/engine/access";
 import { loadDirectory } from "@/lib/directory";
 import { Notice } from "@/components/ui";
+import { DefaultLogins } from "./DefaultLogins";
 
 export default async function MemberDirectory({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ q?: string; removed?: string }> }) {
   const { dojo } = await params;
@@ -29,6 +30,10 @@ export default async function MemberDirectory({ params, searchParams }: { params
         <h1 className="h-display text-4xl font-semibold">Member directory</h1>
         <p className="text-ink-soft">Everyone&apos;s contact and personal details. Only the owner and admins can open this page. Click a name to edit.</p>
       </div>
+      {(() => {
+        const noLogin = d.members.filter((m) => isListed(m) && dir.get(m.id)?.email && !dir.get(m.id)?.linked).length;
+        return noLogin > 0 ? <section className="card p-4"><h2 className="h-display mb-1 text-xl font-semibold">Sign-in accounts</h2><DefaultLogins dojo={dojo} count={noLogin} /></section> : null;
+      })()}
       <form className="flex flex-wrap gap-2">
         <input name="q" defaultValue={q} className="input max-w-sm" placeholder="Search name, email, phone, ID, VKF…" />
         {removed && <input type="hidden" name="removed" value="1" />}
