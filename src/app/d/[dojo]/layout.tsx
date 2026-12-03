@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isEmb, isOfficial, loadDojo } from "@/lib/data";
+import { isEmb, isOfficial, isRecorder, loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { NavLink } from "@/components/NavLink";
+import { NavGroup, NavLink, type NavItem } from "@/components/NavLink";
 import { signOut } from "./actions";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
@@ -13,18 +13,27 @@ export default async function DojoLayout({ children, params }: { children: React
   const official = isOfficial(me);
   const toConfirm = isEmb(me) ? d.registrations.filter((r) => r.status === "payment_submitted").length : 0;
   const unread = d.notifications.filter((n) => !n.readAt).length;
-  const nav: [string, string, number?][] = [
-    ["Ladder", `/d/${dojo}`],
-    ["Achievements", `/d/${dojo}/achievements`],
-    ["Shiai", `/d/${dojo}/shiai`],
-    ["Challenges & bets", `/d/${dojo}/challenges`, me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0],
-    ["Wallet", `/d/${dojo}/wallet`],
-    ["Market", `/d/${dojo}/shop`],
-    ["Research", `/d/${dojo}/research`],
-    ["Kendo Game", `/d/${dojo}/game`],
-    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`] as [string, string]] : [["My profile", `/d/${dojo}/me`] as [string, string]]),
-    ...(official ? [["Admin", `/d/${dojo}/admin`, toConfirm] as [string, string, number]] : []),
-    ...(me && d.mode === "live" ? [["Inbox", `/d/${dojo}/inbox`, unread] as [string, string, number]] : []),
+  const pendingChallenges = me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0;
+  const base = `/d/${dojo}`;
+  type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
+  const nav: Entry[] = [
+    ...(isRecorder(me) ? [{ label: "Shiai", href: `${base}/shiai` }] : []),
+    { label: "Shinsei Challengers", items: [
+      { label: "Challenges & Bet", href: `${base}/challenges`, badge: pendingChallenges },
+      { label: "Ladder", href: base, exact: true },
+      { label: "Achievements", href: `${base}/achievements` },
+    ] },
+    { label: "SHC Market & Wallet", items: [
+      { label: "Market", href: `${base}/shop` },
+      { label: "Wallet", href: `${base}/wallet` },
+    ] },
+    { label: "More", items: [
+      { label: "Kendo Game", href: `${base}/game` },
+      { label: "Research", href: `${base}/research` },
+    ] },
+    me?.memberId ? { label: "My Profile", href: `${base}/me` } : { label: "Join", href: `${base}/join` },
+    ...(me && d.mode === "live" ? [{ label: "Inbox", href: `${base}/inbox`, badge: unread }] : []),
+    ...(official ? [{ label: "Admin Panel", href: `${base}/admin`, badge: toConfirm }] : []),
   ];
   return (
     <div className="flex min-h-dvh flex-col">
@@ -34,11 +43,11 @@ export default async function DojoLayout({ children, params }: { children: React
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/logo-horizontal.svg" alt="RMIT Shinsei Kendo Club" className="h-10 w-auto sm:h-11" />
           </Link>
-          <nav className="flex flex-wrap gap-1 text-sm">
-            {nav.map(([label, href, badge]) => (
-              <NavLink key={href} href={href} exact={href === `/d/${dojo}`}>
-                {label}
-                {badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${badge} waiting`}>{badge}</span> : null}
+          <nav className="flex flex-wrap items-center gap-1 text-sm">
+            {nav.map((e) => "items" in e ? <NavGroup key={e.label} label={e.label} items={e.items} /> : (
+              <NavLink key={e.href} href={e.href} exact={e.exact}>
+                {e.label}
+                {e.badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${e.badge} waiting`}>{e.badge}</span> : null}
               </NavLink>
             ))}
           </nav>
