@@ -6,6 +6,7 @@ import { supabaseService } from "@/lib/supabase/server";
 import { Notice } from "@/components/ui";
 import { ProfileForm } from "../../../me/ProfileForm";
 import { profileValues } from "../../../me/values";
+import { PasswordAdmin } from "./PasswordAdmin";
 
 export default async function EditMember({ params }: { params: Promise<{ dojo: string; id: string }> }) {
   const { dojo, id } = await params;
@@ -33,6 +34,16 @@ export default async function EditMember({ params }: { params: Promise<{ dojo: s
       </div>
       {ownerLocked ? <Notice tone="warn">Only the owner can edit the owner&apos;s record.</Notice>
         : <ProfileForm dojo={dojo} v={profileValues(d, m.id)} admin={{ memberId: m.id, email: e?.email ?? "", linked: Boolean(e?.linked) }} />}
+      {d.me?.role === "owner" && (() => {
+        const resets = ((d.rules as { passwordResets?: { member: string; by: string | null; at: string }[] }).passwordResets ?? []).filter((r) => r.member === m.id).reverse();
+        return (
+          <section className="card space-y-3 p-5">
+            <h2 className="h-display text-xl font-semibold">Password <span className="text-sm font-normal text-ink-soft">(owner only)</span></h2>
+            <PasswordAdmin dojo={dojo} member={m.id} hasAccount={Boolean(e?.linked)} hasEmail={Boolean(e?.email)} />
+            {resets.length > 0 && <p className="text-xs text-ink-soft">Changed by the owner: {resets.slice(0, 5).map((r) => r.at.slice(0, 16).replace("T", " ")).join(", ")} (UTC). The member gets an inbox notice each time.</p>}
+          </section>
+        );
+      })()}
     </div>
   );
 }
