@@ -664,6 +664,12 @@ export async function setMemberAccess(_: unknown, f: FormData): Promise<{ error?
 
 /** Owner/admin: take a member off the club list, or bring them back. Their bouts,
  *  ratings and ledger stay, so history and other players' Elo don't change. */
+// A button with its own formAction loses its name/value in React, so each
+// choice gets its own action instead of a "action" field.
+export async function removeMember(f: FormData) { f.set("action", "remove"); return setMemberListed(f); }
+export async function restoreMember(f: FormData) { f.set("action", "restore"); return setMemberListed(f); }
+export async function deleteMember(f: FormData) { f.set("action", "delete"); return setMemberListed(f); }
+
 export async function setMemberListed(f: FormData) {
   const dojo = str(f, "dojo"), memberId = str(f, "member"), action = str(f, "action");
   const d = await loadDojo(dojo);
