@@ -1130,6 +1130,31 @@ export async function decideAdjustment(f: FormData) {
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
+/**
+ * Owner/admin: create sign-in accounts with a temporary password for members
+ * who have an email on file but no account yet. They must choose their own
+ * password at first sign-in (user_metadata.must_change_password).
+ */
+export async function createDefaultLogins(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can do this." };
+  const password = String(f.get("password") ?? "");
+  if (password.length < 8) return { error: "The temporary password needs at least 8 characters." };
+  const svc = supabaseService();
+  const { data: rows } = await svc.from("members").select("id, display_name, invite_email").eq("dojo_id", d.dojo.id).is("profile_id", null).eq("is_bank", false).eq("active", true).not("invite_email", "is", null);
+  const done: string[] = [], failed: string[] = [];
+  for (const r of rows ?? []) {
+    const email = String(r.invite_email ?? "").trim().toLowerCase();
+    if (!email) continue;
+    const { error } = await svc.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { must_change_password: true } });
+    (error ? failed : done).push(error ? `${r.display_name} (${error.message})` : r.display_name);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  if (!done.length && !failed.length) return { ok: "Everyone with an email already has an account. Nothing to do." };
+  return { ok: `Created ${done.length} account${done.length === 1 ? "" : "s"}${done.length ? `: ${done.join(", ")}` : ""}. They sign in with their email and the temporary password, then must choose their own.${failed.length ? ` Not created: ${failed.join("; ")}.` : ""}` };
+}
+
 export async function addMember(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);

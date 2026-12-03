@@ -15,7 +15,17 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getUser();
+  const { data } = await supabase.auth.getUser();
+  // Accounts given a default password must choose their own before using the site.
+  const path = request.nextUrl.pathname;
+  if (data.user?.user_metadata?.must_change_password && !path.startsWith("/account/password") && !path.startsWith("/auth") && !path.startsWith("/login") && !path.startsWith("/api")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/account/password";
+    url.search = "?forced=1";
+    const redirect = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
   return response;
 }
 
