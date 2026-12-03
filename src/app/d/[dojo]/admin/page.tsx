@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { balances, isEmb, isOfficial, lastActive, loadDojo } from "@/lib/data";
+import { balances, isEmb, isOfficial, lastActive, loadDojo, standings } from "@/lib/data";
+import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
@@ -183,6 +184,20 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
           </tbody></table>
         </section>
       )}
+
+      {isAdmin && (() => {
+        const t = standings(d);
+        const rows = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, rating: t.get(m.id)?.rating ?? d.rules.elo.defaultRating, tier: t.get(m.id)?.tier.name ?? "", balance: bal.get(m.id) ?? 0 })).sort((a, b) => b.rating - a.rating);
+        return (
+          <section id="recalibrate" className="card">
+            <div className="p-4 pb-2">
+              <h2 className="h-display text-xl font-semibold">Recalibrate Elo and {d.dojo.currency}</h2>
+              <p className="text-sm text-ink-soft">Type the new value next to any player and leave the rest blank. Each change is saved as a logged adjustment with your reason, so bout history stays intact.</p>
+            </div>
+            <RecalibrateForm dojo={dojo} rows={rows} currency={d.dojo.currency} disabled={d.mode !== "live"} />
+          </section>
+        );
+      })()}
 
       {isAdmin && (
         <section className="card p-4">

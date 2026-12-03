@@ -6,7 +6,7 @@
 import { cache } from "react";
 import { SHINSEI_RULES, seedRatingFromLegacy } from "./engine/defaults";
 import { LEGACY_ROSTER, parseLegacyPsv, slugify } from "./engine/legacyImport";
-import { replay, type Standing } from "./engine/replay";
+import { replay, type RatingAdjustment, type Standing } from "./engine/replay";
 import type { MatchRecord, Outcome, RuleSet } from "./engine/types";
 import type { AppliedModifier } from "./engine/modifiers";
 import { LEGACY_PSV } from "./demo/legacyPsv";
@@ -142,6 +142,32 @@ export interface PendingMatch extends MatchRecord {
   teamPosition?: string | null;
 }
 
+export interface Challenge {
+  id: string;
+  challenger: string;
+  opponent: string;
+  stake: number;
+  message: string | null;
+  proposedFor: string | null;
+  /** pending → accepted → live → done; or declined / cancelled / void */
+  status: string;
+  matchId: string | null;
+  createdAt: string;
+  respondedAt: string | null;
+}
+
+export interface BetRow {
+  id: string;
+  challengeId: string;
+  memberId: string;
+  side: "red" | "white";
+  amount: number;
+  odds: number;
+  status: string;
+  payout: number | null;
+  createdAt: string;
+}
+
 /** A team shiai (X vs Y). Its bouts are ordinary matches linked by teamMatchId. */
 export interface TeamMatch {
   id: string;
@@ -179,6 +205,10 @@ export interface DojoData {
   notifications: Notification[];
   /** Team shiai, newest first. */
   teamMatches: TeamMatch[];
+  /** Challenges, newest first (red = challenger, white = opponent). */
+  challenges: Challenge[];
+  bets: BetRow[];
+  ratingAdjustments: RatingAdjustment[];
   /** Full event logs of live-recorded bouts, by match id. */
   events: Record<string, unknown[]>;
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null } | null;
@@ -246,6 +276,9 @@ function demoData(slug: string): DojoData | null {
     details: [],
     notifications: [],
     teamMatches: [],
+    challenges: [],
+    bets: [],
+    ratingAdjustments: [],
     events: {},
     me: null,
   };
@@ -257,7 +290,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -271,6 +304,9 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("notifications").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(30),
     sb.from("member_details").select("*").eq("dojo_id", dojo.id),
     sb.from("team_matches").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(50),
+    sb.from("challenges").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(200),
+    sb.from("bets").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(1000),
+    sb.from("rating_adjustments").select("*").eq("dojo_id", dojo.id).order("played_on").order("seq"),
   ]);
   const startRatings = new Map<string, number | null>(
     ((season.data?.season_entries as { member_id: string; start_rating: number | null }[] | undefined) ?? []).map((e) => [e.member_id, e.start_rating]),
@@ -326,6 +362,15 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       redLineup: t.red_lineup ?? [], whiteLineup: t.white_lineup ?? [], daihyosen: t.daihyosen, status: t.status,
       winner: t.winner, summary: t.summary ?? {}, createdAt: t.created_at,
     })),
+    challenges: (challenges.data ?? []).map((c) => ({
+      id: c.id, challenger: c.challenger_id, opponent: c.opponent_id, stake: c.stake ?? 0, message: c.message, proposedFor: c.proposed_for,
+      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at,
+    })),
+    bets: (bets.data ?? []).map((b) => ({
+      id: b.id, challengeId: b.challenge_id, memberId: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds),
+      status: b.status, payout: b.payout, createdAt: b.created_at,
+    })),
+    ratingAdjustments: (adjustments.data ?? []).map((a) => ({ id: a.id, member: a.member_id, delta: Number(a.delta), playedOn: a.played_on, seq: a.seq ?? 0 })),
     events,
     me: auth.user ? { profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null } : null,
   };
@@ -340,6 +385,7 @@ function mergeRules(r: Partial<RuleSet> | null): RuleSet {
     coaching: { ...SHINSEI_RULES.coaching, ...x.coaching },
     recorder: { ...SHINSEI_RULES.recorder, ...x.recorder },
     registration: { ...SHINSEI_RULES.registration, ...x.registration },
+    betting: { ...SHINSEI_RULES.betting, ...x.betting },
   };
 }
 
@@ -361,5 +407,5 @@ export function balances(d: DojoData): Map<string, number> {
 
 export function standings(d: DojoData): Map<string, Standing> {
   const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, startShc: 0, startRating: m.startRating ?? undefined }));
-  return replay(players, d.matches, d.rules);
+  return replay(players, d.matches, d.rules, d.ratingAdjustments);
 }

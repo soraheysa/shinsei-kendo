@@ -41,6 +41,8 @@ interface Flow {
   teamResults: TeamBoutResult[];
   bout: BoutSetup | null;
   lastResult: string | null;
+  /** Set when the bout comes from an accepted challenge (bets settle on commit). */
+  challengeId?: string | null;
 }
 
 const SIZES = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -52,8 +54,11 @@ const fresh = (cfg: RecorderParams): Flow => ({
 });
 const resize = (a: string[], n: number) => Array.from({ length: n }, (_, i) => a[i] ?? "");
 
-export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stakeScale }: {
+export interface ChallengeStart { id: string; red: string; white: string; stake: number }
+
+export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stakeScale, challenge }: {
   dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stakeScale: number;
+  challenge?: ChallengeStart | null;
 }) {
   const key = `live:v2:${dojo}`;
   const [flow, setFlow] = useState<Flow>(() => fresh(cfg));
@@ -63,11 +68,21 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
 
   // Restore an unfinished match after a refresh or a dropped connection.
   useEffect(() => {
+    let saved: Flow | null = null;
     try {
       const raw = localStorage.getItem(key);
-      if (raw) { const v = JSON.parse(raw); if (v?.v === 2) setFlow(v); }
+      if (raw) { const v = JSON.parse(raw); if (v?.v === 2) saved = v; }
     } catch { /* storage unavailable */ }
-  }, [key]);
+    // Opened from "Start in recorder" on a challenge: set the bout up, unless it's already in progress here.
+    if (challenge && saved?.challengeId !== challenge.id) {
+      saved = {
+        ...fresh(cfg), kind: "individual", step: "prebout", redLineup: [challenge.red], whiteLineup: [challenge.white], bet: challenge.stake,
+        challengeId: challenge.id, bout: { red: challenge.red, white: challenge.white, label: "", daihyosen: false, modifiers: [], events: [] },
+      };
+    }
+    if (saved) setFlow(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, challenge?.id]);
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(flow)); } catch { /* ignore */ }
   }, [key, flow]);
@@ -383,8 +398,8 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
       if (flow.kind === "team") {
         set({ step: "team", bout: null, teamResults: [...flow.teamResults, { red: b.red, white: b.white, label: b.label, winner: r.outcome, ippons: r.ippons, daihyosen: b.daihyosen }] });
       } else {
-        const msg = `${canSave ? "Saved" : "Practice bout finished (not saved)"}: ${r.outcome === "draw" ? "draw" : `${name(r.outcome === "red" ? b.red : b.white)} wins`} ${r.ippons.red}–${r.ippons.white}. Pick the next pair.`;
-        set({ step: "lineup", bout: null, lastResult: msg });
+        const msg = `${canSave ? "Saved" : "Practice bout finished (not saved)"}: ${r.outcome === "draw" ? "draw" : `${name(r.outcome === "red" ? b.red : b.white)} wins`} ${r.ippons.red}–${r.ippons.white}.${flow.challengeId ? " Challenge closed and bets settled." : ""} Pick the next pair.`;
+        set({ step: "lineup", bout: null, lastResult: msg, challengeId: null });
       }
     };
     return (
@@ -392,7 +407,8 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
         bout={b} setEvents={(fn) => setFlow((f) => (f.bout ? { ...f, bout: { ...f.bout, events: fn(f.bout.events) } } : f))}
         regulationSec={flow.regulationSec} bet={flow.bet} playedOn={flow.playedOn} eloExpected={eloE(b.red, b.white)}
         teamMatchId={flow.kind === "team" && flow.teamMatchId !== "practice" ? flow.teamMatchId : null}
-        heading={flow.kind === "team" ? `${plan.red.name} vs ${plan.white.name} · ${b.label}` : undefined}
+        challengeId={flow.kind === "individual" ? flow.challengeId ?? null : null}
+        heading={flow.kind === "team" ? `${plan.red.name} vs ${plan.white.name} · ${b.label}` : flow.challengeId ? "Challenge bout · bets settle when you commit" : undefined}
         onDone={done} onDiscard={() => set({ step: flow.kind === "team" ? "team" : "lineup", bout: null })} />
     );
   }

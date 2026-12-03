@@ -36,6 +36,19 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
         </div>
       </div>
 
+      {(() => {
+        const up = d.challenges.filter((c) => c.status === "accepted" || c.status === "live");
+        return up.length > 0 && (
+          <Link href={`/d/${dojo}/challenges`} className="card press flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Upcoming challenge bouts</div>
+              <div className="mt-1 text-sm">{up.slice(0, 3).map((c) => `${name(c.challenger)} vs ${name(c.opponent)}`).join(" · ")}{up.length > 3 ? ` +${up.length - 3} more` : ""}</div>
+            </div>
+            <span className="btn">Bet or start →</span>
+          </Link>
+        );
+      })()}
+
       {d.pending.length > 0 && (
         <section className="card overflow-x-auto">
           <h2 className="h-display px-4 pt-4 text-xl font-semibold">Waiting for confirmation</h2>

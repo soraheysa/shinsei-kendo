@@ -1,3 +1,4 @@
+import type { BettingParams } from "./betting";
 /**
  * Core domain types for the Shinsei Challengers engine.
  * The engine is pure TypeScript (no database, no React) so it can be unit
@@ -127,4 +128,5 @@ export interface RuleSet {
   coaching: CoachingParams;
   recorder: RecorderParams;
   registration: RegistrationParams;
+  betting: BettingParams;
 }

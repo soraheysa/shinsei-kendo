@@ -3,8 +3,9 @@ import { balances, isRecorder, loadDojo, standings } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { LiveRecorder } from "./LiveRecorder";
 
-export default async function LivePage({ params }: { params: Promise<{ dojo: string }> }) {
+export default async function LivePage({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ challenge?: string }> }) {
   const { dojo } = await params;
+  const { challenge: challengeId } = await searchParams;
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const practice = d.mode === "demo";
@@ -25,6 +26,10 @@ export default async function LivePage({ params }: { params: Promise<{ dojo: str
         cfg={d.rules.recorder}
         elo={d.rules.elo}
         stakeScale={d.rules.shc.stakeScale}
+        challenge={(() => {
+          const c = challengeId ? d.challenges.find((x) => x.id === challengeId && x.status === "live") : undefined;
+          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake } : null;
+        })()}
       />
     </div>
   );
