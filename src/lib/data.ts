@@ -3,6 +3,7 @@
  * signed-in user. Without them, serves a read-only DEMO built from the
  * imported Google Sheet history so the site can be previewed anywhere.
  */
+import { applySemester, clubToday } from "@/lib/engine/semester";
 import { cache } from "react";
 import { SHINSEI_RULES, seedRatingFromLegacy } from "./engine/defaults";
 import { LEGACY_ROSTER, parseLegacyPsv, slugify } from "./engine/legacyImport";
@@ -394,7 +395,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   return {
     mode: "live",
     dojo: { id: dojo.id, slug: dojo.slug, name: dojo.name, currency: dojo.currency_code },
-    rules: mergeRules(dojo.rules as Partial<RuleSet>),
+    rules: applySemester(mergeRules(dojo.rules as Partial<RuleSet>), clubToday()),
     members: memberRows,
     matches: allMatches.filter((m) => m.status === "confirmed"),
     pending: allMatches.filter((m) => m.status !== "confirmed"),
@@ -454,6 +455,7 @@ export function mergeRules(r: Partial<RuleSet> | null): RuleSet {
     registration: { ...SHINSEI_RULES.registration, ...x.registration },
     betting: { ...SHINSEI_RULES.betting, ...x.betting },
     extras: { ...x.extras },
+    semesters: x.semesters ?? [],
   };
 }
 

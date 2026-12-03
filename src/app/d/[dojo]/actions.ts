@@ -19,6 +19,7 @@ import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { slugify } from "@/lib/engine/legacyImport";
 import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
+import { sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -349,9 +350,10 @@ export async function addBodyMetrics(f: FormData) {
 export async function paySemesterIncome(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me)) throw new Error("Admins only");
+  if (!d?.me || !can(d.me, "grant_shc")) throw new Error(`You can't grant ${d?.dojo.currency ?? "credits"}.`);
   const amount = Number(str(f, "amount")) || d.rules.shc.semesterIncome;
   const label = str(f, "label") || "Semester income";
+  if (d.ledger.some((l) => l.kind === "income" && l.memo === label)) throw new Error(`"${label}" has already been paid.`);
   const bank = d.members.find((m) => m.isBank);
   const rows = d.members.filter((m) => isListed(m)).map((m) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount, kind: "income", memo: label, created_by: d.me!.profileId }));
   const sb = await supabaseServer();
@@ -364,7 +366,7 @@ export async function paySemesterIncome(f: FormData) {
 export async function runDecay(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me)) throw new Error("Admins only");
+  if (!d?.me || !can(d.me, "grant_shc")) throw new Error("You can't post decay.");
   const bank = d.members.find((m) => m.isBank);
   const bal = balances(d);
   const active = lastActive(d);
@@ -748,6 +750,30 @@ export async function setGameLink(_: unknown, f: FormData): Promise<{ error?: st
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: url ? "Link saved." : "Link removed." };
+}
+
+// ───────────── semesters ─────────────
+
+export async function deleteSemester(prev: unknown, f: FormData) { f.set("delete", "1"); return saveSemester(prev, f); }
+
+/** Board (L3+): add or edit a semester. Stored in dojos.rules.semesters. */
+export async function saveSemester(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !can(d.me, "manage")) return { error: "Only board members, admins and the owner can change semesters." };
+  const svc = supabaseService();
+  const { data: row } = await svc.from("dojos").select("rules").eq("id", d.dojo.id).single();
+  const raw = (row?.rules ?? {}) as Record<string, unknown>;
+  const list = ((raw.semesters as Semester[] | undefined) ?? []).slice();
+  const id = str(f, "id") || crypto.randomUUID();
+  const sem: Semester = { id, name: str(f, "name").slice(0, 60), startsOn: str(f, "starts_on"), endsOn: str(f, "ends_on") };
+  const next = str(f, "delete") ? list.filter((s) => s.id !== id) : [...list.filter((s) => s.id !== id), sem];
+  const problem = str(f, "delete") ? null : validateSemesters(next);
+  if (problem) return { error: problem };
+  const { error } = await svc.from("dojos").update({ rules: { ...raw, semesters: sortSemesters(next) } }).eq("id", d.dojo.id);
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: str(f, "delete") ? "Semester removed." : "Saved." };
 }
 
 /** Owner/admin: approve or reject an Elo change proposed by BoT. */
