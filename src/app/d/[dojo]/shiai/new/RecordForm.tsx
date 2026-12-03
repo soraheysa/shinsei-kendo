@@ -75,7 +75,7 @@ export function RecordForm({ dojo, players, me, lockSelf, currency, regulation }
         <label className="text-sm sm:col-span-4">Notes<input className="input mt-1" name="notes" placeholder="Buffs or nerfs used, shinpan, anything worth remembering" /></label>
       </div>
       {state?.error && <p className="text-sm font-medium text-shu">{state.error}</p>}
-      <button className="btn btn-primary" disabled={pending || !white || !red}>{pending ? "Saving…" : "Save bout"}</button>
+      <button className="btn btn-primary" disabled={pending || !white || !red} aria-busy={pending}>{pending ? "Saving…" : "Save bout"}</button>
     </form>
   );
 }

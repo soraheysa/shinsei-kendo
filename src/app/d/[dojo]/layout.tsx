@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isEmb, isOfficial, loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
+import { NavLink } from "@/components/NavLink";
 import { signOut } from "./actions";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
@@ -32,10 +33,10 @@ export default async function DojoLayout({ children, params }: { children: React
           </Link>
           <nav className="flex flex-wrap gap-1 text-sm">
             {nav.map(([label, href, badge]) => (
-              <Link key={href} href={href} className="rounded-lg px-2.5 py-1.5 text-band-ink-soft hover:bg-white/10 hover:text-band-ink">
+              <NavLink key={href} href={href} exact={href === `/d/${dojo}`}>
                 {label}
                 {badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${badge} waiting`}>{badge}</span> : null}
-              </Link>
+              </NavLink>
             ))}
           </nav>
           <div className="ml-auto text-sm">
