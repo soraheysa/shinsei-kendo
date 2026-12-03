@@ -1,0 +1,190 @@
+/**
+ * Data access. With Supabase env vars set, reads the live database as the
+ * signed-in user. Without them, serves a read-only DEMO built from the
+ * imported Google Sheet history so the site can be previewed anywhere.
+ */
+import { cache } from "react";
+import { SHINSEI_RULES, seedRatingFromLegacy } from "./engine/defaults";
+import { LEGACY_ROSTER, parseLegacyPsv, slugify } from "./engine/legacyImport";
+import { replay, type Standing } from "./engine/replay";
+import type { MatchRecord, RuleSet } from "./engine/types";
+import { LEGACY_PSV } from "./demo/legacyPsv";
+import { supabaseConfigured, supabaseServer } from "./supabase/server";
+
+export type Role = "owner" | "admin" | "recorder" | "member";
+
+export interface Member {
+  id: string;
+  slug: string;
+  name: string;
+  role: Role;
+  dan: number | null;
+  kendoSince: string | null;
+  isBank: boolean;
+  startRating: number | null;
+}
+
+export interface LedgerRow {
+  id: number | string;
+  from: string | null;
+  to: string | null;
+  amount: number;
+  kind: string;
+  memo: string | null;
+  createdAt: string;
+}
+
+export interface ShopItem {
+  id: string;
+  category: "buff" | "nerf" | "item" | "haya_skip" | "haya_grant";
+  name: string;
+  description: string | null;
+  price: number | null;
+  unit: string | null;
+}
+
+export interface OrderRow {
+  id: string;
+  memberId: string;
+  targetId: string | null;
+  lines: { item_id: string; name: string; qty: number; price: number }[];
+  total: number;
+  status: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PendingMatch extends MatchRecord {
+  status: string;
+  recordedBy: string | null;
+}
+
+export interface DojoData {
+  mode: "demo" | "live";
+  dojo: { id: string; slug: string; name: string; currency: string };
+  rules: RuleSet;
+  members: Member[];
+  matches: MatchRecord[]; // confirmed only, ordered
+  pending: PendingMatch[];
+  ledger: LedgerRow[];
+  shop: ShopItem[];
+  orders: OrderRow[];
+  me: { profileId: string; memberId: string | null; role: Role | null; email: string | null } | null;
+}
+
+export const DEFAULT_SHOP: Omit<ShopItem, "id">[] = [
+  { category: "buff", name: "0.5 Ippon head start", description: "Start the bout with half an ippon.", price: null, unit: "per bout" },
+  { category: "buff", name: "1 Ippon head start", description: "Start the bout one ippon up.", price: null, unit: "per bout" },
+  { category: "buff", name: "Extra Life", description: "Survive one losing bout result.", price: null, unit: "per bout" },
+  { category: "nerf", name: "Force use shinai", description: "Opponent must use a shinai you choose.", price: null, unit: "per bout" },
+  { category: "nerf", name: "1 Hansoku", description: "Opponent starts with one hansoku.", price: null, unit: "per bout" },
+  { category: "nerf", name: "2 Hansoku", description: "Opponent starts with two hansoku.", price: null, unit: "per bout" },
+  { category: "nerf", name: "1 Toriketsu", description: "One of opponent's ippon is cancelled.", price: null, unit: "per bout" },
+  { category: "nerf", name: "Ban shinai", description: "Opponent may not use their shinai of choice.", price: null, unit: "per bout" },
+  { category: "nerf", name: "Ban kamae", description: "Opponent may not use a chosen kamae.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Men count", description: "Opponent's men does not score.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Kote count", description: "Opponent's kote does not score.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Dou count", description: "Opponent's do does not score.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Tsuki count", description: "Opponent's tsuki does not score.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Hiki count", description: "Opponent's hiki-waza does not score.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Chasing", description: "Opponent may not chase after a strike.", price: null, unit: "per bout" },
+  { category: "nerf", name: "No Oji waza", description: "Opponent's oji-waza does not score.", price: null, unit: "per bout" },
+  { category: "item", name: "Shinai", description: "A shinai from the club store.", price: null, unit: "each" },
+  { category: "item", name: "Lanyard", description: "Shinsei lanyard.", price: null, unit: "each" },
+  { category: "item", name: "Tote Bag", description: "Shinsei tote bag.", price: null, unit: "each" },
+  { category: "haya_skip", name: "Skip hayasuburi", description: "Skip hayasuburi reps you owe.", price: null, unit: "per 10 haya" },
+  { category: "haya_grant", name: "Grant hayasuburi", description: "Assign hayasuburi reps to another member.", price: null, unit: "per 10 haya" },
+];
+
+/** Current SHC on the sheet (Tier Ranking!G) on 2026-12-03, used as opening balances. */
+export const LEGACY_SHC: Record<string, number> = {
+  "Sò": 78, "Dũng": 80, "Thông": 3, "Khoa (nitou)": 52, "Bảo": 74, "Khoa (itto)": 166, "An": 135,
+  "Kevin": 115, "Châu": 100, "Trung": 125, "Mizuki": 237, "Phanh": 118, "Thư": 100, "Hiếu": 100, "Duy": 17,
+};
+
+function demoData(slug: string): DojoData | null {
+  if (slug !== "shinsei") return null;
+  const members: Member[] = LEGACY_ROSTER.map((r, i) => ({
+    id: slugify(r.name), slug: slugify(r.name), name: r.name,
+    role: i === 0 ? "owner" : "member", dan: r.dan, kendoSince: `${r.since}-01`, isBank: false,
+    startRating: seedRatingFromLegacy(r.startScore),
+  }));
+  members.push({ id: "bank", slug: "central-bank", name: "Central Bank", role: "admin", dan: null, kendoSince: null, isBank: true, startRating: null });
+  const ledger: LedgerRow[] = [
+    { id: "o-bank", from: null, to: "bank", amount: 5000, kind: "opening", memo: "Central Bank reserve (sheet)", createdAt: "2026-02-23T00:00:00Z" },
+    ...LEGACY_ROSTER.map((r) => ({
+      id: `o-${slugify(r.name)}`, from: null, to: slugify(r.name), amount: LEGACY_SHC[r.name],
+      kind: "opening", memo: "Carried over from Google Sheet (Tier Ranking, Current SHC)", createdAt: "2026-12-03T00:00:00Z",
+    })),
+  ];
+  return {
+    mode: "demo",
+    dojo: { id: "demo-shinsei", slug: "shinsei", name: "RMIT Shinsei Kendo Club", currency: "SHC" },
+    rules: SHINSEI_RULES,
+    members,
+    matches: parseLegacyPsv(LEGACY_PSV),
+    pending: [],
+    ledger,
+    shop: DEFAULT_SHOP.map((s, i) => ({ ...s, id: `item-${i}` })),
+    orders: [],
+    me: null,
+  };
+}
+
+export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => {
+  if (!supabaseConfigured()) return demoData(slug);
+  const sb = await supabaseServer();
+  const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
+  if (!dojo) return null;
+  const { data: auth } = await sb.auth.getUser();
+  const [members, matches, ledger, shop, orders, season] = await Promise.all([
+    sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
+    sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
+    sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    sb.from("shop_items").select("*").eq("dojo_id", dojo.id).eq("active", true).order("sort"),
+    sb.from("orders").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    sb.from("seasons").select("id, season_entries(member_id, start_rating)").eq("dojo_id", dojo.id).eq("is_active", true).maybeSingle(),
+  ]);
+  const startRatings = new Map<string, number | null>(
+    ((season.data?.season_entries as { member_id: string; start_rating: number | null }[] | undefined) ?? []).map((e) => [e.member_id, e.start_rating]),
+  );
+  const toRecord = (m: Record<string, unknown>): PendingMatch => ({
+    id: m.id as string, playedOn: m.played_on as string, seq: (m.seq as number) ?? 0,
+    red: m.red_id as string, white: m.white_id as string,
+    redMarks: (m.red_marks as string[]) ?? [], whiteMarks: (m.white_marks as string[]) ?? [],
+    durationSec: (m.duration_sec as number | null) ?? null, encho: Boolean(m.encho), bet: (m.bet as number) ?? 0,
+    status: m.status as string, recordedBy: (m.recorded_by as string | null) ?? null,
+  });
+  const allMatches = (matches.data ?? []).map(toRecord);
+  const memberRows: Member[] = (members.data ?? []).map((m) => ({
+    id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, isBank: m.is_bank,
+    startRating: startRatings.get(m.id) ?? null,
+  }));
+  const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id) : undefined;
+  return {
+    mode: "live",
+    dojo: { id: dojo.id, slug: dojo.slug, name: dojo.name, currency: dojo.currency_code },
+    rules: { ...SHINSEI_RULES, ...(dojo.rules as Partial<RuleSet>) },
+    members: memberRows,
+    matches: allMatches.filter((m) => m.status === "confirmed"),
+    pending: allMatches.filter((m) => m.status !== "confirmed"),
+    ledger: (ledger.data ?? []).map((l) => ({ id: l.id, from: l.from_member, to: l.to_member, amount: l.amount, kind: l.kind, memo: l.memo, createdAt: l.created_at })),
+    shop: (shop.data ?? []).map((s) => ({ id: s.id, category: s.category, name: s.name, description: s.description, price: s.price, unit: s.unit })),
+    orders: (orders.data ?? []).map((o) => ({ id: o.id, memberId: o.member_id, targetId: o.target_member_id, lines: o.lines, total: o.total, status: o.status, note: o.note, createdAt: o.created_at })),
+    me: auth.user ? { profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null } : null,
+  };
+});
+
+export function balances(d: DojoData): Map<string, number> {
+  const b = new Map<string, number>();
+  for (const l of d.ledger) {
+    if (l.to) b.set(l.to, (b.get(l.to) ?? 0) + l.amount);
+    if (l.from) b.set(l.from, (b.get(l.from) ?? 0) - l.amount);
+  }
+  return b;
+}
+
+export function standings(d: DojoData): Map<string, Standing> {
+  const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, startShc: 0, startRating: m.startRating ?? undefined }));
+  return replay(players, d.matches, d.rules);
+}

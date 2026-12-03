@@ -1,0 +1,94 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { loadDojo, standings } from "@/lib/data";
+import { countIppons, decideOutcome } from "@/lib/engine/ippon";
+import { Delta, Marks, PlayerLink } from "@/components/ui";
+import { confirmMatch, voidMatch } from "../actions";
+
+export default async function ShiaiLog({ params }: { params: Promise<{ dojo: string }> }) {
+  const { dojo } = await params;
+  const d = await loadDojo(dojo);
+  if (!d) notFound();
+  const byId = new Map(d.members.map((m) => [m.id, m]));
+  const table = standings(d);
+  const deltas = new Map<string, number>();
+  for (const s of table.values()) for (const h of s.history) if (h.side === "red") deltas.set(h.matchId, h.ratingAfter - h.ratingBefore);
+  const name = (id: string) => byId.get(id)?.name ?? id;
+  const slug = (id: string) => byId.get(id)?.slug ?? id;
+  const isOfficial = d.me?.role && ["owner", "admin", "recorder"].includes(d.me.role);
+  const days = new Map<string, typeof d.matches>();
+  for (const m of [...d.matches].reverse()) {
+    const list = days.get(m.playedOn) ?? [];
+    list.push(m);
+    days.set(m.playedOn, list);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="h-display text-4xl font-semibold">Shiai log</h1>
+          <p className="mt-2 text-ink-soft">Red is listed first. Circled marks (Ⓜ) are the first ippon of the bout.</p>
+        </div>
+        {d.mode === "live" && d.me?.memberId && <Link href={`/d/${dojo}/shiai/new`} className="btn btn-primary">Record a bout</Link>}
+      </div>
+
+      {d.pending.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="h-display px-4 pt-4 text-xl font-semibold">Waiting for confirmation</h2>
+          <table className="tbl mt-2">
+            <tbody>
+              {d.pending.map((m) => {
+                const canConfirm = isOfficial || (d.me?.memberId && [m.red, m.white].includes(d.me.memberId) && m.recordedBy !== d.me.profileId);
+                return (
+                  <tr key={m.id}>
+                    <td className="num text-ink-soft">{m.playedOn}</td>
+                    <td className="text-shu">{name(m.red)}</td><td><Marks marks={m.redMarks} side="red" /></td>
+                    <td className="text-ink-soft">vs</td>
+                    <td><Marks marks={m.whiteMarks} side="white" /></td><td>{name(m.white)}</td>
+                    <td className="num text-ink-soft">{m.bet ? `${m.bet} ${d.dojo.currency}` : ""}</td>
+                    <td className="text-right">
+                      {canConfirm && (
+                        <form action={confirmMatch} className="inline"><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={m.id} /><button className="btn btn-primary py-1 text-xs">Confirm</button></form>
+                      )}{" "}
+                      {isOfficial && (
+                        <form action={voidMatch} className="inline"><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={m.id} /><button className="btn py-1 text-xs">Void</button></form>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {[...days.entries()].map(([day, list]) => (
+        <section key={day} className="card overflow-x-auto">
+          <h2 className="px-4 pt-4 text-sm font-semibold uppercase tracking-wider text-ink-soft">
+            {new Date(day + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {list.length} bouts
+          </h2>
+          <table className="tbl mt-1">
+            <tbody>
+              {list.map((m) => {
+                const o = decideOutcome(countIppons(m.redMarks, "red"), countIppons(m.whiteMarks, "white"));
+                const dr = deltas.get(m.id) ?? 0;
+                return (
+                  <tr key={m.id}>
+                    <td className="w-1/4"><span className={o === "red" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.red)} name={name(m.red)} /></span></td>
+                    <td className="text-right"><Marks marks={m.redMarks} side="red" /></td>
+                    <td className="text-center text-xs text-ink-soft">{o === "draw" ? "draw" : "vs"}</td>
+                    <td><Marks marks={m.whiteMarks} side="white" /></td>
+                    <td className="w-1/4 text-right"><span className={o === "white" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.white)} name={name(m.white)} /></span></td>
+                    <td className="num text-right text-ink-soft">{m.durationSec != null ? `${m.durationSec}s${m.encho ? " E" : ""}` : ""}</td>
+                    <td className="text-right text-xs">red <Delta v={dr} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </div>
+  );
+}

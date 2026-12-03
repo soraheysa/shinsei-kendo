@@ -1,0 +1,106 @@
+import { notFound } from "next/navigation";
+import { balances, loadDojo, standings } from "@/lib/data";
+import { Delta, PlayerLink, Sparkline, Stat, TierBadge } from "@/components/ui";
+
+export default async function Profile({ params }: { params: Promise<{ dojo: string; slug: string }> }) {
+  const { dojo, slug } = await params;
+  const d = await loadDojo(dojo);
+  if (!d) notFound();
+  const member = d.members.find((m) => m.slug === slug);
+  if (!member || member.isBank) notFound();
+  const s = standings(d).get(member.id)!;
+  const bal = balances(d).get(member.id) ?? 0;
+  const byId = new Map(d.members.map((m) => [m.id, m]));
+  const points = [s.history[0]?.ratingBefore ?? s.rating, ...s.history.map((h) => h.ratingAfter)];
+
+  // Head-to-head
+  const h2h = new Map<string, { w: number; d: number; l: number; net: number }>();
+  for (const h of s.history) {
+    const r = h2h.get(h.opponent) ?? { w: 0, d: 0, l: 0, net: 0 };
+    if (h.result === "W") r.w++; else if (h.result === "D") r.d++; else r.l++;
+    r.net += h.ratingAfter - h.ratingBefore;
+    h2h.set(h.opponent, r);
+  }
+  const targetTotal = Object.values(s.targets).reduce((a, b) => a + b, 0) || 1;
+  const years = member.kendoSince ? Math.max(0, (Date.now() - new Date(member.kendoSince).getTime()) / 3.156e10) : null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end gap-4">
+        <div>
+          <div className="text-sm text-ink-soft">{s.tier.role}</div>
+          <h1 className="h-display text-4xl font-semibold">{member.name}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+            <TierBadge tier={s.tier} />
+            {member.dan != null && <span>{member.dan > 0 ? `${member.dan}-dan` : "Mudansha"}</span>}
+            {years != null && <span>· {years.toFixed(1)} years of kendo</span>}
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <Stat label="Kendo Elo" value={Math.round(s.rating)} hint={`Peak ${Math.round(s.peakRating)}`} />
+        <Stat label="Record" value={`${s.wins}-${s.draws}-${s.losses}`} hint={s.matches ? `${Math.round((s.wins / s.matches) * 100)}% wins` : undefined} />
+        <Stat label="Ippon for / against" value={`${s.ipponsFor} / ${s.ipponsAgainst}`} />
+        <Stat label="K-factor now" value={(d.rules.elo.kNumerator / (s.matches + d.rules.elo.kOffset) + d.rules.elo.kFloor).toFixed(1)} hint="Lower = more stable" />
+        <Stat label={d.dojo.currency} value={bal} />
+      </div>
+
+      <section className="card p-4">
+        <h2 className="h-display text-xl font-semibold">Rating journey</h2>
+        <Sparkline points={points} />
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card p-4">
+          <h2 className="h-display text-xl font-semibold">Scoring targets</h2>
+          <div className="mt-3 space-y-2">
+            {(["men", "kote", "do", "tsuki", "hansoku"] as const).map((t) => (
+              <div key={t} className="flex items-center gap-3 text-sm">
+                <span className="w-16 capitalize">{t === "do" ? "Dō" : t}</span>
+                <div className="h-2.5 flex-1 rounded-full bg-line">
+                  <div className="h-2.5 rounded-full bg-ai" style={{ width: `${(s.targets[t] / targetTotal) * 100}%` }} />
+                </div>
+                <span className="num w-8 text-right">{s.targets[t]}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="card overflow-x-auto">
+          <h2 className="h-display px-4 pt-4 text-xl font-semibold">Head to head</h2>
+          <table className="tbl mt-2">
+            <thead><tr><th>Opponent</th><th className="text-right">W-D-L</th><th className="text-right">Elo net</th></tr></thead>
+            <tbody>
+              {[...h2h.entries()].sort((a, b) => b[1].w + b[1].d + b[1].l - (a[1].w + a[1].d + a[1].l)).map(([opp, r]) => (
+                <tr key={opp}>
+                  <td><PlayerLink dojo={dojo} slug={byId.get(opp)?.slug ?? opp} name={byId.get(opp)?.name ?? opp} /></td>
+                  <td className="num text-right">{r.w}-{r.d}-{r.l}</td>
+                  <td className="text-right"><Delta v={r.net} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <section className="card overflow-x-auto">
+        <h2 className="h-display px-4 pt-4 text-xl font-semibold">Bout history</h2>
+        <table className="tbl mt-2">
+          <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th className="text-right">Score</th><th className="text-right">Win chance</th><th className="text-right">K × M</th><th className="text-right">Elo</th></tr></thead>
+          <tbody>
+            {[...s.history].reverse().map((h) => (
+              <tr key={h.matchId}>
+                <td className="num text-ink-soft">{h.playedOn.slice(5).split("-").reverse().join("/")}</td>
+                <td><PlayerLink dojo={dojo} slug={byId.get(h.opponent)?.slug ?? h.opponent} name={byId.get(h.opponent)?.name ?? h.opponent} /></td>
+                <td><span className={`font-semibold ${h.result === "W" ? "text-ok" : h.result === "L" ? "text-shu" : "text-ink-soft"}`}>{h.result === "W" ? "Win" : h.result === "L" ? "Loss" : "Draw"}</span></td>
+                <td className="num text-right">{h.ipponsFor}–{h.ipponsAgainst}</td>
+                <td className="num text-right">{Math.round(h.expected * 100)}%</td>
+                <td className="num text-right text-ink-soft">{h.k.toFixed(1)} × {h.multiplier.toFixed(2)}</td>
+                <td className="text-right"><Delta v={h.ratingAfter - h.ratingBefore} /> <span className="num text-ink-soft">→ {Math.round(h.ratingAfter)}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}

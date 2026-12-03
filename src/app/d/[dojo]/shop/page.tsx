@@ -1,0 +1,37 @@
+import { notFound } from "next/navigation";
+import { balances, loadDojo } from "@/lib/data";
+import { ShopClient } from "./ShopClient";
+
+export default async function Shop({ params }: { params: Promise<{ dojo: string }> }) {
+  const { dojo } = await params;
+  const d = await loadDojo(dojo);
+  if (!d) notFound();
+  const myBal = d.me?.memberId ? balances(d).get(d.me.memberId) ?? 0 : null;
+  const myOrders = d.me?.memberId ? d.orders.filter((o) => o.memberId === d.me!.memberId) : [];
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="h-display text-4xl font-semibold">Challenger Market</h1>
+        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals. An admin approves each order before credit is taken.</p>
+      </div>
+      <ShopClient
+        dojo={dojo}
+        canBuy={d.mode === "live" && Boolean(d.me?.memberId)}
+        balance={myBal}
+        currency={d.dojo.currency}
+        items={d.shop}
+        members={d.members.filter((m) => !m.isBank && m.id !== d.me?.memberId).map((m) => ({ id: m.id, name: m.name }))}
+      />
+      {myOrders.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="h-display px-4 pt-4 text-xl font-semibold">My orders</h2>
+          <table className="tbl mt-2"><tbody>
+            {myOrders.map((o) => (
+              <tr key={o.id}><td className="num text-ink-soft">{o.createdAt.slice(0, 10)}</td><td>{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}</td><td className="num text-right">{o.total}</td><td className="capitalize">{o.status}</td></tr>
+            ))}
+          </tbody></table>
+        </section>
+      )}
+    </div>
+  );
+}

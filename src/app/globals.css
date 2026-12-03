@@ -1,26 +1,59 @@
 @import "tailwindcss";
 
+/* Sumi ink on washi, with ai (indigo) and shu (vermilion) accents. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --washi: #f6f3ec;
+  --paper: #fffdf8;
+  --ink: #1b1a17;
+  --ink-soft: #5d5a52;
+  --line: #e2ddd0;
+  --ai: #1f3a5f;
+  --shu: #c23b22;
+  --gold: #b8860b;
+  --ok: #2f6b3a;
 }
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root[data-theme="dark"] {
+  --washi: #121417; --paper: #1a1d21; --ink: #ece8df; --ink-soft: #a29d92; --line: #2c3036;
+  --ai: #8fb3e0; --shu: #ff7a5c; --gold: #e0b44a; --ok: #7cc58a;
 }
-
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    --washi: #121417; --paper: #1a1d21; --ink: #ece8df; --ink-soft: #a29d92; --line: #2c3036;
+    --ai: #8fb3e0; --shu: #ff7a5c; --gold: #e0b44a; --ok: #7cc58a;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-washi: var(--washi);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-ai: var(--ai);
+  --color-shu: var(--shu);
+  --color-gold: var(--gold);
+  --color-ok: var(--ok);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+body {
+  background: var(--washi);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+.h-display { font-family: var(--font-serif); letter-spacing: -0.01em; }
+.num { font-variant-numeric: tabular-nums; }
+.btn { display: inline-flex; align-items: center; gap: .4rem; border-radius: 10px; padding: .5rem .9rem; font-weight: 600; font-size: .9rem; border: 1px solid var(--line); background: var(--paper); }
+.btn:hover { border-color: var(--ink-soft); }
+.btn-primary { background: var(--ai); color: var(--paper); border-color: var(--ai); }
+.btn-danger { background: var(--shu); color: #fff; border-color: var(--shu); }
+.input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: .55rem .7rem; background: var(--paper); color: var(--ink); }
+table.tbl { width: 100%; border-collapse: collapse; font-size: .92rem; }
+table.tbl th { text-align: left; font-weight: 600; color: var(--ink-soft); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+table.tbl td { padding: .55rem .6rem; border-bottom: 1px solid var(--line); }
+table.tbl tr:last-child td { border-bottom: 0; }
+table.tbl th.text-right, table.tbl td.text-right { text-align: right; }

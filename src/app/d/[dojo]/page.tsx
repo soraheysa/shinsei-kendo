@@ -1,0 +1,91 @@
+import { notFound } from "next/navigation";
+import { balances, loadDojo, standings } from "@/lib/data";
+import { PlayerLink, Stat, TierBadge } from "@/components/ui";
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
+
+export default async function Ladder({ params }: { params: Promise<{ dojo: string }> }) {
+  const { dojo } = await params;
+  const d = await loadDojo(dojo);
+  if (!d) notFound();
+  const table = standings(d);
+  const bal = balances(d);
+  const slugOf = new Map(d.members.map((m) => [m.id, m.slug]));
+  const rows = [...table.values()].sort((a, b) => b.rating - a.rating);
+  const active = rows.filter((r) => r.matches > 0);
+  const shcRows = d.members.filter((m) => !m.isBank).map((m) => ({ m, b: bal.get(m.id) ?? 0 })).sort((a, b) => b.b - a.b);
+  const totalBouts = d.matches.length;
+  const top = rows[0];
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="h-display text-4xl font-semibold">The Ladder</h1>
+        <p className="mt-2 text-ink-soft">Official rank is the Kendo Elo rating. Tiers follow the rating bands set by the dojo.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label="Bouts recorded" value={totalBouts} />
+        <Stat label="Active challengers" value={active.length} hint={`${rows.length} on the roster`} />
+        <Stat label="Top rating" value={top ? Math.round(top.rating) : "–"} hint={top?.name} />
+        <Stat label={`${d.dojo.currency} in circulation`} value={[...shcRows].reduce((s, r) => s + r.b, 0)} />
+      </div>
+
+      <section className="card overflow-x-auto">
+        <div className="flex items-baseline justify-between px-4 pt-4">
+          <h2 className="h-display text-2xl font-semibold">Shiai rank</h2>
+        </div>
+        <table className="tbl mt-2">
+          <thead>
+            <tr><th>#</th><th>Name</th><th>Tier</th><th className="text-right">Elo</th><th className="text-right">W-D-L</th><th className="text-right">Win rate</th><th className="text-right">Ippon</th><th className="text-right">{d.dojo.currency}</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((s, i) => (
+              <tr key={s.id}>
+                <td className="h-display text-ink-soft">{ROMAN[i] ?? i + 1}</td>
+                <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} /><div className="text-xs text-ink-soft">{s.tier.role}</div></td>
+                <td><TierBadge tier={s.tier} /></td>
+                <td className="num text-right font-semibold">{Math.round(s.rating)}</td>
+                <td className="num text-right">{s.wins}-{s.draws}-{s.losses}</td>
+                <td className="num text-right">{s.matches ? Math.round((s.wins / s.matches) * 100) + "%" : "–"}</td>
+                <td className="num text-right">{s.ipponsFor}</td>
+                <td className="num text-right">{bal.get(s.id) ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card overflow-x-auto">
+          <h2 className="h-display px-4 pt-4 text-2xl font-semibold">{d.dojo.currency} rich list</h2>
+          <table className="tbl mt-2">
+            <thead><tr><th>#</th><th>Name</th><th className="text-right">Balance</th></tr></thead>
+            <tbody>
+              {shcRows.map(({ m, b }, i) => (
+                <tr key={m.id}><td className="h-display text-ink-soft">{ROMAN[i] ?? i + 1}</td><td><PlayerLink dojo={dojo} slug={m.slug} name={m.name} /></td><td className="num text-right font-semibold">{b}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section className="card overflow-x-auto">
+          <h2 className="h-display px-4 pt-4 text-2xl font-semibold">Ippon leaders</h2>
+          <table className="tbl mt-2">
+            <thead><tr><th>Name</th><th className="text-right">Men</th><th className="text-right">Kote</th><th className="text-right">Do</th><th className="text-right">Tsuki</th><th className="text-right">Per bout</th></tr></thead>
+            <tbody>
+              {[...active].sort((a, b) => b.ipponsFor - a.ipponsFor).map((s) => (
+                <tr key={s.id}>
+                  <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} /></td>
+                  <td className="num text-right">{s.targets.men}</td>
+                  <td className="num text-right">{s.targets.kote}</td>
+                  <td className="num text-right">{s.targets.do}</td>
+                  <td className="num text-right">{s.targets.tsuki}</td>
+                  <td className="num text-right">{(s.ipponsFor / s.matches).toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  );
+}

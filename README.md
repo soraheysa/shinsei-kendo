@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Shinsei Challengers
 
-## Getting Started
+Shiai tracking, Kendo Elo ranking and the SHC (Shinsei Hayasuburi Credit) economy for **RMIT Shinsei Kendo Club**, built to grow into a multi-dojo / dojo-alliance platform.
 
-First, run the development server:
+| Module | What it does |
+|---|---|
+| **Ladder** | Official rank = Kendo Elo (expected score, dynamic K = 800/(N+20)+10, match multiplier M = Ippon factor × Time factor). Tiers Challenger → Bronze from rating bands. |
+| **Profiles** | Rating journey, record, ippon for/against, men/kote/dō/tsuki split, head-to-head, bout history with win probability and K × M. |
+| **Shiai log** | Record a bout by tapping strikes (first ippon auto-circled), stake SHC, opponent or a recorder confirms. |
+| **SHC wallet** | Every credit is a ledger row: openings, stake settlements, purchases, grants. Balance = sum of ledger. |
+| **Challenger Market** | Buffs, nerfs, hayasuburi skip/grant and club items. Orders are approved by an admin before credit moves. |
+| **Research lab** | Replays all bouts with any Elo parameters and reports Brier score, log-loss and favourite-win rate (MSc groundwork). |
+
+## Stack
+
+Next.js 15 (App Router, server actions) · Supabase (Postgres, Auth, Row Level Security) · Tailwind CSS 4 · Vitest. Hosts free on Vercel Hobby + Supabase Free.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # no env vars → read-only demo from the sheet export
+npm test             # engine tests, incl. exact parity with the Google Sheet
+npm run elo:report   # print the Elo ladder from the imported history
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Connect a real database
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Create a free Supabase project. In **SQL editor**, run `supabase/migrations/0001_init.sql`, then `supabase/seed.sql` (regenerate with `npm run gen:seed`).
+2. In **Authentication → Providers** enable Email (magic link) and optionally Google. Set the Site URL to your deployed URL.
+3. Give each member an `invite_email` in the `members` table; on first login their account links automatically. Set your own role to `owner`.
+4. Copy `.env.example` to `.env.local` (or Vercel env vars) and fill in the URL, anon key and service-role key.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Layout
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/lib/engine/      pure TS rating engine (Elo, legacy rules, replay, tiers) + tests
+src/lib/data.ts      data access (Supabase or demo)
+src/app/d/[dojo]/    dojo-scoped pages and server actions
+supabase/            schema + RLS migration, generated seed
+data/                legacy sheet export (142 bouts, Feb–Jun 2026)
+docs/ARCHITECTURE.md design notes, data model, roadmap
+```
