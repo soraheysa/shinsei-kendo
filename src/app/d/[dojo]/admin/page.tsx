@@ -34,7 +34,10 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
 
   return (
     <div className="space-y-6">
-      <h1 className="h-display text-4xl font-semibold">Admin desk</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="h-display text-4xl font-semibold">Admin desk</h1>
+        {isAdmin && <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>}
+      </div>
       <p className="text-ink-soft">Log bouts with the <a className="underline" href={`/d/${dojo}/shiai/live`}>live recorder</a>. Prices, roster, roles and rule numbers are edited in the Supabase dashboard for now.</p>
 
       {emb && (
@@ -87,7 +90,10 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
       {isAdmin && (
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <section className="card overflow-x-auto">
-            <h2 className="h-display px-4 pt-4 text-xl font-semibold">Members, access levels &amp; boards</h2>
+            <div className="flex items-baseline justify-between gap-2 px-4 pt-4">
+              <h2 className="h-display text-xl font-semibold">Members, access levels &amp; boards</h2>
+              <a className="text-sm underline" href={`/d/${dojo}/admin/members`}>Contact &amp; personal details →</a>
+            </div>
             <p className="px-4 pb-2 text-xs text-ink-soft">
               L1 Owner · L2 Admin · L3 Board (EMB: approves members, no Elo changes · BoA: discipline, no approvals or Elo · BoT: proposes Elo changes for Admin approval, no approvals or {d.dojo.currency} grants) · L4 Shiaisha: challenge and bet · L5 Non-shiaisha: bet.
               Admins and board members need at least one board. EMB can&apos;t join another board. BoT and BoA can&apos;t be Head or Deputy of each other.

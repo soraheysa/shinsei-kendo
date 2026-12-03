@@ -573,7 +573,39 @@ export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Only registered members can edit a profile." };
-  const memberId = d.me.memberId;
+  return saveProfile(d, d.me.memberId, f, false);
+}
+
+/** Owner/admin: edit any member's profile, personal details and email. */
+export async function updateMemberAsAdmin(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !isAdmin(d.me)) return { error: "Only owners and admins can edit member records." };
+  const m = d.members.find((x) => x.id === str(f, "member") && !x.isBank);
+  if (!m) return { error: "Member not found." };
+  if (m.role === "owner" && d.me.role !== "owner" && m.id !== d.me.memberId) return { error: "Only the owner can edit the owner's record." };
+  const svc = supabaseService();
+  const email = str(f, "email").toLowerCase();
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "That email doesn't look right." };
+  const { data: row } = await svc.from("members").select("profile_id, invite_email").eq("id", m.id).single();
+  if (row?.profile_id) {
+    const { data: prof } = await svc.from("profiles").select("email").eq("id", row.profile_id).single();
+    if (email && email !== (prof?.email ?? "").toLowerCase()) {
+      // Changes the sign-in email too; marked confirmed so they aren't locked out.
+      const { error: ae } = await svc.auth.admin.updateUserById(row.profile_id, { email, email_confirm: true });
+      if (ae) return { error: `Couldn't change the sign-in email: ${ae.message}` };
+      await svc.from("profiles").update({ email }).eq("id", row.profile_id);
+    }
+  } else if ((email || null) !== (row?.invite_email ?? null)) {
+    const { error: ie } = await svc.from("members").update({ invite_email: email || null }).eq("id", m.id);
+    if (ie) return { error: ie.message };
+  }
+  const r = await saveProfile(d, m.id, f, true);
+  if (r.ok) revalidatePath(`/d/${dojo}/admin/members`, "layout");
+  return r;
+}
+
+async function saveProfile(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, f: FormData, asAdmin: boolean): Promise<{ error?: string; ok?: boolean }> {
   const t = (k: string) => str(f, k) || null;
   const n = (k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
   const displayName = str(f, "display_name");
@@ -593,16 +625,17 @@ export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?
     if (ue) return { error: `Upload failed: ${ue.message}` };
     certificatePath = path;
   }
-  if (needsCertificate(grade) && (!certificatePath || !issuedOn || !issuedPlace))
+  // Admins may record a grade before the member uploads the certificate.
+  if (!asAdmin && needsCertificate(grade) && (!certificatePath || !issuedOn || !issuedPlace))
     return { error: "For 2 kyu and above, add the certificate image, the date it was issued and where it was issued." };
   const danNum = grade?.endsWith("dan") ? Number(grade.replace("dan", "")) : 0;
-  // members is board-managed under RLS; the service key writes only these columns of the caller's own row.
-  const { error: me } = await supabaseService().from("members").update({
+  // Authorisation is checked by the caller; the service key writes only this member's rows.
+  const svc = supabaseService();
+  const { error: me } = await svc.from("members").update({
     display_name: displayName, grade, dan: danNum, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
   }).eq("id", memberId).eq("dojo_id", d.dojo.id);
   if (me) return { error: me.message };
-  const sb = await supabaseServer();
-  const { error: de } = await sb.from("member_details").upsert({
+  const { error: de } = await svc.from("member_details").upsert({
     member_id: memberId, dojo_id: d.dojo.id, full_name: t("full_name"), phone: t("phone"), date_of_birth: t("date_of_birth"),
     student_id: t("student_id"), previous_dojo: t("previous_dojo"), emergency_name: t("emergency_name"),
     emergency_phone: t("emergency_phone"), medical_notes: t("medical_notes"), updated_at: new Date().toISOString(),
@@ -614,10 +647,10 @@ export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?
   for (const k of ["height_cm", "weight_kg"]) { const v = n(k); if (v != null && v > 0) metrics[k] = v; }
   const latest = [...d.bodyMetrics].filter((b) => b.memberId === memberId).pop()?.metrics ?? {};
   if (Object.entries(metrics).some(([k, v]) => latest[k] !== v)) {
-    const { error: be } = await sb.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: memberId, metrics, created_by: d.me.profileId });
+    const { error: be } = await svc.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: memberId, metrics, created_by: d.me?.profileId ?? null });
     if (be) return { error: be.message };
   }
-  revalidatePath(`/d/${dojo}`, "layout");
+  revalidatePath(`/d/${d.dojo.slug}`, "layout");
   return { ok: true };
 }
 

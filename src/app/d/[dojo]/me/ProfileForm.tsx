@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { GRADES, gradeLabel, needsCertificate } from "@/lib/engine/access";
-import { updateMyProfile } from "../actions";
+import { updateMemberAsAdmin, updateMyProfile } from "../actions";
 
 export interface ProfileValues {
   displayName: string; fullName: string; phone: string; dateOfBirth: string; studentId: string;
@@ -14,16 +14,23 @@ const F = ({ label, hint, children, wide }: { label: string; hint?: string; chil
   <label className={`block text-sm ${wide ? "sm:col-span-2" : ""}`}>{label}<div className="mt-1">{children}</div>{hint && <span className="mt-1 block text-xs text-ink-soft">{hint}</span>}</label>
 );
 
-export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileValues; disabled?: boolean }) {
-  const [state, action, pending] = useActionState(updateMyProfile, {} as { error?: string; ok?: boolean });
+/** admin: an owner/admin editing someone else's record (adds email, relaxes the certificate rule). */
+export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: ProfileValues; disabled?: boolean; admin?: { memberId: string; email: string; linked: boolean } }) {
+  const [state, action, pending] = useActionState(admin ? updateMemberAsAdmin : updateMyProfile, {} as { error?: string; ok?: boolean });
   const [grade, setGrade] = useState(v.grade);
   const cert = needsCertificate(grade);
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="dojo" value={dojo} />
+      {admin && <input type="hidden" name="member" value={admin.memberId} />}
       <fieldset disabled={disabled || pending} className="space-y-5">
         <section className="card grid gap-4 p-5 sm:grid-cols-2">
-          <h2 className="h-display text-xl font-semibold sm:col-span-2">About you</h2>
+          <h2 className="h-display text-xl font-semibold sm:col-span-2">{admin ? "Contact & identity" : "About you"}</h2>
+          {admin && (
+            <F label="Email" wide hint={admin.linked ? "This is their sign-in email. Changing it changes how they log in, so double-check it." : "They haven't signed in yet. They join this record when they sign in with this email."}>
+              <input className="input" name="email" type="email" defaultValue={admin.email} />
+            </F>
+          )}
           <F label="Display name *" hint="Shown on the ladder."><input className="input" name="display_name" required defaultValue={v.displayName} /></F>
           <F label="Full name"><input className="input" name="full_name" defaultValue={v.fullName} autoComplete="name" /></F>
           <F label="Phone"><input className="input" name="phone" type="tel" defaultValue={v.phone} autoComplete="tel" /></F>
@@ -42,10 +49,10 @@ export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileVal
           {cert && (
             <div className="grid gap-4 rounded-xl border border-line bg-washi p-3 sm:col-span-2 sm:grid-cols-3">
               <F label="Certificate image *" hint={v.hasCertificate ? "Already uploaded. Choose a file only to replace it." : "JPG, PNG or PDF, up to 5 MB."}>
-                <input className="input" name="certificate" type="file" accept="image/*,application/pdf" required={!v.hasCertificate} />
+                <input className="input" name="certificate" type="file" accept="image/*,application/pdf" required={!admin && !v.hasCertificate} />
               </F>
-              <F label="Date issued *"><input className="input" name="grade_issued_on" type="date" required defaultValue={v.gradeIssuedOn} /></F>
-              <F label="Place issued *" hint="e.g. VKF, Ho Chi Minh City"><input className="input" name="grade_issued_place" required defaultValue={v.gradeIssuedPlace} /></F>
+              <F label="Date issued *"><input className="input" name="grade_issued_on" type="date" required={!admin} defaultValue={v.gradeIssuedOn} /></F>
+              <F label="Place issued *" hint="e.g. VKF, Ho Chi Minh City"><input className="input" name="grade_issued_place" required={!admin} defaultValue={v.gradeIssuedPlace} /></F>
             </div>
           )}
           {!cert && <><input type="hidden" name="grade_issued_on" value={v.gradeIssuedOn} /><input type="hidden" name="grade_issued_place" value={v.gradeIssuedPlace} /></>}
@@ -65,7 +72,7 @@ export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileVal
       <p className="text-xs text-ink-soft">Contact, ID, VKF number, certificate, emergency and medical details are visible only to you and the board. Display name, grade, style and start date are public on the ladder.</p>
       {state?.error && <p className="text-sm font-medium text-shu">{state.error}</p>}
       {state?.ok && <p className="text-sm font-medium text-ok">Saved.</p>}
-      <button className="btn btn-primary" disabled={disabled || pending} aria-busy={pending}>{pending ? "Saving…" : "Save profile"}</button>
+      <button className="btn btn-primary" disabled={disabled || pending} aria-busy={pending}>{pending ? "Saving…" : admin ? "Save member" : "Save profile"}</button>
     </form>
   );
 }
