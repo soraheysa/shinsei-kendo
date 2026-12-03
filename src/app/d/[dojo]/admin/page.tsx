@@ -6,6 +6,8 @@ import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
 import { addMember, restoreMember, deleteMember, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
 import { AccessRow, GameLinkForm } from "./AccessRow";
+import { SemesterRow } from "./SemesterForm";
+import { clubToday, currentSemester, incomeMemo, nextSemester, semesterDays, sortSemesters } from "@/lib/engine/semester";
 import { gradeLabel } from "@/lib/engine/access";
 
 export default async function Admin({ params }: { params: Promise<{ dojo: string }> }) {
@@ -30,6 +32,11 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
   const awaitingPayment = d.registrations.filter((r) => r.status === "pending_payment");
   const reg = d.rules.registration;
   const typeLabel = (k: string) => reg.memberTypes.find((t) => t.key === k)?.label ?? k;
+  const today = clubToday();
+  const sems = sortSemesters(d.rules.semesters ?? []);
+  const curSem = currentSemester(sems, today);
+  const nextSem = nextSemester(sems, today);
+  const incomeDue = curSem && !d.ledger.some((l) => l.kind === "income" && l.memo === incomeMemo(curSem)) ? curSem : null;
   const openBuyBacks = d.buyBacks.filter((b) => ["requested", "assigned"].includes(b.status));
 
   return (
@@ -169,15 +176,31 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         </section>
       )}
 
-      {isAdmin && (
+      <section id="semesters" className="card p-4">
+        <h2 className="h-display text-xl font-semibold">Semesters</h2>
+        <p className="text-sm text-ink-soft">
+          Board members, admins and the owner set the dates. The current semester sets when semester income is due, how long without a bout wipes a balance, and the buy-back window.
+          {curSem ? <> Now: <b>{curSem.name}</b> ({curSem.startsOn} to {curSem.endsOn}, {semesterDays(curSem)} days).</> : <> <b>No semester covers today</b>, so the default numbers apply ({d.rules.shc.decay?.wipeAfterDays ?? "∞"}-day wipe, {d.rules.shc.buyBack.windowDays}-day buy-back window).</>}
+          {nextSem && <> Next: <b>{nextSem.name}</b> from {nextSem.startsOn}.</>}
+        </p>
+        <div className="mt-2">
+          {sems.map((x) => <SemesterRow key={x.id + x.startsOn + x.endsOn + x.name} dojo={dojo} s={x} current={x.id === curSem?.id} />)}
+          <SemesterRow dojo={dojo} />
+        </div>
+      </section>
+
+      {canShc && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="card p-4">
             <h2 className="h-display text-xl font-semibold">Semester income</h2>
-            <p className="text-sm text-ink-soft">Credits every member once, at the start of a semester.</p>
+            <p className="text-sm text-ink-soft">Credits every listed member once per semester. It is due from the semester&apos;s start date.</p>
+            {incomeDue ? <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Due now:</b> {incomeDue.name} started {incomeDue.startsOn} and hasn&apos;t been paid.</p>
+              : curSem ? <p className="mt-2 text-sm text-ok">{curSem.name} has been paid.</p>
+              : <p className="mt-2 text-sm text-ink-soft">Set the semesters above to see when it&apos;s due.</p>}
             <form action={paySemesterIncome} className="mt-3 flex flex-wrap gap-2">
               <input type="hidden" name="dojo" value={dojo} />
               <input name="amount" type="number" min={1} className="input max-w-28" defaultValue={d.rules.shc.semesterIncome} />
-              <input name="label" className="input max-w-56" placeholder="e.g. Semester 1, 2027 income" required />
+              <input name="label" className="input max-w-64" placeholder="e.g. Semester income · Semester 1, 2027" defaultValue={incomeDue ? incomeMemo(incomeDue) : ""} required />
               <button className="btn btn-primary">Pay everyone</button>
             </form>
           </section>

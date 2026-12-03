@@ -128,3 +128,8 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 ## Summary (again)
 
 The platform now covers the ladder, live shiai recording, SHC with decay and buy-back, coaching assessments and physical stats, and member registration with verification. To go live it needs a free Supabase project (run the five migrations and the seed) and a free Vercel project.
+
+## 7e. Semesters and achievements (2026-12-03)
+
+- **Semesters** (`engine/semester.ts`, stored in `dojos.rules.semesters`): board members, admins and the owner (`can(manage)`) add and edit semesters on the Admin desk. The current semester (Vietnam time) sets when semester income is due (memo `Semester income · <name>`, paid once), and its length replaces `shc.decay.wipeAfterDays` and `shc.buyBack.windowDays` (`applySemester` in `loadDojo`). Elo seasons (`seasons` table) are separate.
+- **Achievements** (`engine/achievements.ts`): derived, never stored. 15 achievements with bronze/silver/gold from bout history, technique totals, peak tier, challenges sent and bets won. Shown on profiles and at `/d/[dojo]/achievements` (catalog and points leaderboard). No SHC rewards yet.

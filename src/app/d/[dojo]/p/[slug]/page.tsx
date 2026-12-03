@@ -6,6 +6,9 @@ import { gradeLabel } from "@/lib/engine/access";
 import { supabaseService } from "@/lib/supabase/server";
 import { Coaching } from "./Coaching";
 import { Radar } from "@/components/Radar";
+import { AchievementGrid } from "@/components/Achievements";
+import { achievementsFor } from "@/lib/achievementsData";
+import { medalPoints } from "@/lib/engine/achievements";
 
 export default async function Profile({ params }: { params: Promise<{ dojo: string; slug: string }> }) {
   const { dojo, slug } = await params;
@@ -24,6 +27,8 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
     const { data } = await supabaseService().storage.from("certificates").createSignedUrl(det.certificatePath, 600);
     certUrl = data?.signedUrl ?? null;
   }
+  const ach = achievementsFor(d, s);
+  const medals = ach.filter((a) => a.medal).length;
   const points = [s.history[0]?.ratingBefore ?? s.rating, ...s.history.map((h) => h.ratingAfter)];
 
   // Head-to-head
@@ -66,6 +71,14 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
         <Stat label="K-factor now" value={(d.rules.elo.kNumerator / (s.matches + d.rules.elo.kOffset) + d.rules.elo.kFloor).toFixed(1)} hint="Lower = more stable" />
         <Stat label={d.dojo.currency} value={bal} />
       </div>
+
+      <section className="card p-4">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="h-display text-xl font-semibold">Achievements <span className="text-base font-normal text-ink-soft">{medals} of {ach.length} · {ach.reduce((t, a) => t + medalPoints(a.medal), 0)} pts</span></h2>
+          <a className="text-sm underline" href={`/d/${dojo}/achievements`}>All achievements</a>
+        </div>
+        <AchievementGrid items={ach} tiers={d.rules.tiers} />
+      </section>
 
       <section className="card p-4">
         <h2 className="h-display text-xl font-semibold">Rating journey</h2>

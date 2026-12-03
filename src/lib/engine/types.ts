@@ -135,6 +135,8 @@ export interface RuleSet {
   recorder: RecorderParams;
   registration: RegistrationParams;
   betting: BettingParams;
+  /** Semester calendar set by the board (engine/semester.ts). */
+  semesters?: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** Links and small extras edited from the admin desk. */
   extras?: { kendoGameUrl?: string | null; kendoGameNote?: string | null };
 }

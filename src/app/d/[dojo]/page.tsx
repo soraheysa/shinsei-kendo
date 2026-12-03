@@ -31,6 +31,24 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
         <Stat label={`${d.dojo.currency} in circulation`} value={[...shcRows].reduce((s, r) => s + r.b, 0)} />
       </div>
 
+      <section className="card p-4">
+        <h2 className="h-display text-xl font-semibold">Tiers</h2>
+        <p className="text-xs text-ink-soft">Your tier comes from your Elo. Each tier unlocks a training role.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {[...d.rules.tiers].sort((a, b) => a.rank - b.rank).map((tier, i, all) => {
+            const upper = i > 0 ? all[i - 1].min : null;
+            const n = rows.filter((r) => r.tier.name === tier.name).length;
+            return (
+              <div key={tier.name} className="rounded-xl border border-line p-2.5">
+                <TierBadge tier={tier} small />
+                <div className="mt-1 text-xs"><b className="num">{tier.min > 0 ? `${tier.min}${upper ? `–${upper - 1}` : "+"}` : `under ${upper}`}</b> Elo</div>
+                <div className="text-xs text-ink-soft">{tier.role} · {n} {n === 1 ? "member" : "members"}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="card overflow-x-auto">
         <div className="flex items-baseline justify-between px-4 pt-4">
           <h2 className="h-display text-2xl font-semibold">Shiai rank</h2>
