@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { ProfileForm } from "./ProfileForm";
+import { GradeClaimForm } from "./GradeClaimForm";
+import { gradeLabel } from "@/lib/engine/access";
+import { withdrawGradeClaim } from "../actions";
 import { profileValues } from "./values";
 
 export default async function MyProfile({ params }: { params: Promise<{ dojo: string }> }) {
@@ -19,6 +22,9 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
   const m = d.members.find((x) => x.id === memberId)!;
   const det = d.details.find((x) => x.memberId === memberId);
   const v = profileValues(d, memberId);
+  const myClaims = d.gradeClaims.filter((c) => c.memberId === memberId);
+  const pendingClaim = myClaims.find((c) => c.status === "pending");
+  const lastDecided = myClaims.find((c) => c.status === "approved" || c.status === "rejected");
   const missing = [!det?.emergencyName && "emergency contact", !m.kendoSince && "kendo start date"].filter(Boolean);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -31,6 +37,17 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
       {demo && <Notice>Preview only: editing opens once the database is connected.</Notice>}
       {!demo && missing.length > 0 && <Notice tone="warn">Please add your {missing.join(" and ")}.</Notice>}
       <ProfileForm dojo={dojo} v={v} disabled={demo} />
+      <section id="grade" className="card space-y-3 p-5">
+        <h2 className="h-display text-xl font-semibold">Verify a grade (2 kyu and above)</h2>
+        <p className="text-sm text-ink-soft">9 kyu to 3 kyu are given by the Board of Training after a club exam. If you already hold 2 kyu or above, send your certificate and the board will confirm it.</p>
+        {pendingClaim ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-washi px-3 py-2 text-sm">
+            <span className="flex-1"><b>{gradeLabel(pendingClaim.grade)}</b> sent {pendingClaim.createdAt.slice(0, 10)}, waiting for the Board of Training.</span>
+            <form action={withdrawGradeClaim}><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={pendingClaim.id} /><button className="btn py-1 text-xs">Withdraw</button></form>
+          </div>
+        ) : <GradeClaimForm dojo={dojo} disabled={demo} />}
+        {lastDecided && <p className="text-xs text-ink-soft">Last claim: {gradeLabel(lastDecided.grade)}, {lastDecided.status}{lastDecided.note ? ` (${lastDecided.note})` : ""}.</p>}
+      </section>
     </div>
   );
 }

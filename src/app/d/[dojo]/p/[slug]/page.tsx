@@ -51,7 +51,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
           {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <TierBadge tier={s.tier} />
-            <span>{gradeLabel(member.grade ?? (member.dan ? `${member.dan}dan` : null))}</span>
+            <span>{gradeLabel(member.grade ?? (member.dan ? `${member.dan}dan` : null))}{member.grade && !member.gradeVerified && d.mode === "live" && <span className="text-xs text-ink-soft" title="Entered by the member; not yet verified by the Board of Training"> (unverified)</span>}</span>
             <span>· {levelLabel(member.role)}{member.bogu ? " · bogu" : ""}</span>
             {years != null && <span>· {years.toFixed(1)} years of kendo</span>}
           </div>
