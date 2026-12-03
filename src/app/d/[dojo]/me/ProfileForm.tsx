@@ -50,7 +50,7 @@ export function ProfileForm({ dojo, v, disabled }: { dojo: string; v: ProfileVal
       <p className="text-xs text-ink-soft">Contact, ID, emergency and medical details are visible only to you, the board and coaches. Display name, grade, style and start date are public on the ladder.</p>
       {state?.error && <p className="text-sm font-medium text-shu">{state.error}</p>}
       {state?.ok && <p className="text-sm font-medium text-ok">Saved.</p>}
-      <button className="btn btn-primary" disabled={disabled || pending}>{pending ? "Saving…" : "Save profile"}</button>
+      <button className="btn btn-primary" disabled={disabled || pending} aria-busy={pending}>{pending ? "Saving…" : "Save profile"}</button>
     </form>
   );
 }

@@ -36,7 +36,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
       <div className="text-center text-xs uppercase tracking-wider text-ink-soft">or</div>
       <form onSubmit={magic} className="space-y-3">
         <input className="input" type="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <button className="btn btn-primary w-full justify-center" disabled={busy}>{busy ? "Sending…" : "Email me a sign-in link"}</button>
+        <button className="btn btn-primary w-full justify-center" disabled={busy} aria-busy={busy}>{busy ? "Sending…" : "Email me a sign-in link"}</button>
       </form>
       {err && <p className="text-sm text-shu">{err}</p>}
       <p className="text-xs text-ink-soft">Use the email your dojo admin registered for you.</p>

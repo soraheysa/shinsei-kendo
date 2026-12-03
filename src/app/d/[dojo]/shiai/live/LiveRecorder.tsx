@@ -97,7 +97,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg }: { dojo: 
         <div className="mt-3 grid grid-cols-4 gap-2">
           {STRIKES.map(([t, label]) => (
             <button key={t} type="button" disabled={!started || decided || st.status === "ended"} onClick={() => ippon(side, t)}
-              className={`rounded-xl py-4 text-lg font-bold text-white disabled:opacity-40 ${side === "red" ? "bg-shu" : "bg-ink text-paper"}`}>
+              className={`press rounded-xl py-4 text-lg font-bold text-white disabled:cursor-not-allowed disabled:opacity-40 ${side === "red" ? "bg-shu" : "bg-ink text-paper"}`}>
               {label}
             </button>
           ))}

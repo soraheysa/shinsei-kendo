@@ -8,6 +8,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4">
       <Link href="/" className="text-sm text-ink-soft">← Shinsei Challengers</Link>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/logo-mark.svg" alt="RMIT Shinsei Kendo Club" className="mt-8 h-16 w-auto self-start" />
       <h1 className="h-display mt-4 text-4xl font-semibold">Sign in</h1>
       {supabaseConfigured() ? (
         <LoginForm next={safeNext(next)} initialError={error} />
