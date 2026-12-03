@@ -49,23 +49,25 @@ export interface AchievementDef {
   metric: string;
   levels: [number, number, number];
   enabled?: boolean;
+  /** Counts only the current season (semester) and starts again at each season reset. */
+  seasonal?: boolean;
 }
 
 export const DEFAULT_ACHIEVEMENTS: AchievementDef[] = [
-  { key: "bouts", name: "Shiai regular", group: "Shiai", metric: "bouts", levels: [10, 25, 50] },
-  { key: "wins", name: "Victor", group: "Shiai", metric: "wins", levels: [5, 15, 30] },
-  { key: "streak", name: "On a roll", group: "Shiai", metric: "streak", levels: [3, 5, 8] },
+  { key: "bouts", name: "Shiai regular", group: "Shiai", metric: "bouts", levels: [10, 25, 50], seasonal: true },
+  { key: "wins", name: "Victor", group: "Shiai", metric: "wins", levels: [5, 15, 30], seasonal: true },
+  { key: "streak", name: "On a roll", group: "Shiai", metric: "streak", levels: [3, 5, 8], seasonal: true },
   { key: "wall", name: "Iron wall", group: "Shiai", metric: "wall", levels: [3, 5, 8] },
-  { key: "marathon", name: "Marathon day", group: "Shiai", metric: "marathon", levels: [3, 5, 8] },
-  { key: "upset", name: "Giant slayer", group: "Shiai", metric: "upset", levels: [1, 3, 5] },
+  { key: "marathon", name: "Marathon day", group: "Shiai", metric: "marathon", levels: [3, 5, 8], seasonal: true },
+  { key: "upset", name: "Giant slayer", group: "Shiai", metric: "upset", levels: [1, 3, 5], seasonal: true },
   { key: "nihon", name: "Nihon-gachi", group: "Technique", metric: "nihon", levels: [1, 5, 10] },
   { key: "men", name: "Men specialist", group: "Technique", metric: "men", levels: [5, 15, 30] },
   { key: "kote", name: "Kote specialist", group: "Technique", metric: "kote", levels: [5, 15, 30] },
   { key: "do", name: "Dō specialist", group: "Technique", metric: "do", levels: [3, 10, 20] },
   { key: "tsuki", name: "Tsuki specialist", group: "Technique", metric: "tsuki", levels: [1, 3, 5] },
   { key: "climber", name: "Climber", group: "Ladder", metric: "climber", levels: [4, 2, 1] },
-  { key: "challenger", name: "Challenger spirit", group: "Community", metric: "challenger", levels: [1, 5, 10] },
-  { key: "punter", name: "Sharp eye", group: "Community", metric: "punter", levels: [1, 5, 15] },
+  { key: "challenger", name: "Challenger spirit", group: "Community", metric: "challenger", levels: [1, 5, 10], seasonal: true },
+  { key: "punter", name: "Sharp eye", group: "Community", metric: "punter", levels: [1, 5, 15], seasonal: true },
   { key: "longshot", name: "Long shot", group: "Community", metric: "longshot", levels: [3, 5, 8] },
 ];
 /** Kept for older imports. */
@@ -109,14 +111,27 @@ export interface CommunityFacts {
 
 type Series = [string, number][];
 
-export function computeAchievements(st: Standing, tiers: Tier[], facts: CommunityFacts, catalog: AchievementDef[] = DEFAULT_ACHIEVEMENTS): EarnedAchievement[] {
+/**
+ * `seasonStart` (YYYY-MM-DD): seasonal achievements count only from that date.
+ * Without it they count the whole history.
+ */
+export function computeAchievements(st: Standing, tiers: Tier[], facts: CommunityFacts, catalog: AchievementDef[] = DEFAULT_ACHIEVEMENTS, seasonStart?: string | null): EarnedAchievement[] {
+  const all = measure(st, tiers, facts);
+  const season = seasonStart && catalog.some((a) => a.seasonal) ? measure(st, tiers, facts, seasonStart) : all;
+  return catalog.map((def) => rate(def, def.seasonal ? season : all, facts));
+}
+
+type Measured = { series: Record<string, Series>; totals: Record<string, number>; peak: number; rankOf: (r: number) => number };
+
+function measure(st: Standing, tiers: Tier[], facts: CommunityFacts, since?: string): Measured {
+  const history = since ? st.history.filter((h) => h.playedOn >= since) : st.history;
   const series: Record<string, Series> = {};
   const push = (k: string, d: string, v: number) => (series[k] ??= []).push([d, v]);
   let bouts = 0, wins = 0, draws = 0, ippons = 0, streak = 0, wall = 0, upsets = 0, nihon = 0;
   const day = new Map<string, number>();
-  let peak = st.history[0]?.ratingBefore ?? st.rating;
+  let peak = history[0]?.ratingBefore ?? (since ? st.rating : st.history[0]?.ratingBefore ?? st.rating);
   const rankOf = (rating: number) => [...tiers].sort((a, b) => b.min - a.min).find((t) => rating >= t.min)?.rank ?? tiers.length;
-  for (const h of st.history) {
+  for (const h of history) {
     const d = h.playedOn;
     bouts++; push("bouts", d, bouts);
     if (h.result === "W") { wins++; push("wins", d, wins); }
@@ -131,11 +146,15 @@ export function computeAchievements(st: Standing, tiers: Tier[], facts: Communit
     push("elo", d, Math.round(peak));
     push("climber", d, rankOf(peak));
   }
-  facts.challengesSent.forEach((d, i) => push("challenger", d, i + 1));
-  facts.betsWon.forEach((b, i) => { push("punter", b.on, i + 1); push("longshot", b.on, b.odds); });
-  const totals: Record<string, number> = { men: st.targets.men ?? 0, kote: st.targets.kote ?? 0, do: st.targets.do ?? 0, tsuki: st.targets.tsuki ?? 0 };
+  facts.challengesSent.filter((d) => !since || d >= since).forEach((d, i) => push("challenger", d, i + 1));
+  facts.betsWon.filter((b) => !since || b.on >= since).forEach((b, i) => { push("punter", b.on, i + 1); push("longshot", b.on, b.odds); });
+  const strikes = (t: "men" | "kote" | "do" | "tsuki") => (since ? history.reduce((n, h) => n + (h.strikes?.[t] ?? 0), 0) : st.targets[t] ?? 0);
+  const totals: Record<string, number> = { men: strikes("men"), kote: strikes("kote"), do: strikes("do"), tsuki: strikes("tsuki") };
+  return { series, totals, peak, rankOf };
+}
 
-  return catalog.map((def) => {
+function rate(def: AchievementDef, { series, totals, peak, rankOf }: Measured, facts: CommunityFacts): EarnedAchievement {
+  {
     const metric = metricOf(def.metric) ?? METRICS[0];
     if (metric.kind === "manual") {
       const got = Math.max(0, Math.min(3, facts.awards?.[def.key] ?? 0));
@@ -151,7 +170,7 @@ export function computeAchievements(st: Standing, tiers: Tier[], facts: Communit
     const dates = def.levels.map((lvl) => (reached(lvl) && !(metric.key in totals) ? s.find(([, v]) => (tier ? v <= lvl : v >= lvl))?.[0] ?? null : null));
     const got = def.levels.filter(reached).length;
     return { def, metric, medal: got ? MEDALS[got - 1] : null, dates, value, next: got < 3 ? def.levels[got] : null };
-  });
+  }
 }
 
 export const medalPoints = (m: Medal | null) => (m === "gold" ? 3 : m === "silver" ? 2 : m === "bronze" ? 1 : 0);

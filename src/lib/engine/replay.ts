@@ -33,6 +33,8 @@ export interface BoutLine {
   multiplier: number;
   shcDelta: number;
   tierBefore: string;
+  /** Ippon by target in this bout (for per-season technique counts). */
+  strikes?: Partial<Record<"men" | "kote" | "do" | "tsuki" | "hansoku", number>>;
 }
 
 export interface Standing {
@@ -128,15 +130,16 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
         ipponsFor: forI, ipponsAgainst: agI,
         ratingBefore: s.rating, ratingAfter: u.after,
         expected: u.expected, k: u.k, multiplier: u.multiplier,
-        shcDelta: shc, tierBefore: s.tier.name,
+        shcDelta: shc, tierBefore: s.tier.name, strikes: {},
       });
+      const line = s.history[s.history.length - 1];
       s.matches += 1;
       if (score === 1) s.wins += 1; else if (score === 0.5) s.draws += 1; else s.losses += 1;
       s.ipponsFor += forI;
       s.ipponsAgainst += agI;
       for (const mk of marks) {
         const t = markTarget(mk);
-        if (t) s.targets[t] += 1;
+        if (t) { s.targets[t] += 1; line.strikes![t] = (line.strikes![t] ?? 0) + 1; }
       }
       s.shcFromMatches += shc;
     };

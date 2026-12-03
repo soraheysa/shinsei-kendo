@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { isListed, loadDojo, standings } from "@/lib/data";
-import { achievementsFor, catalogOf } from "@/lib/achievementsData";
+import { achievementsFor, catalogOf, seasonStartOf } from "@/lib/achievementsData";
 import { MEDALS, medalPoints, metricOf, METRICS } from "@/lib/engine/achievements";
 import { MedalDot, needText } from "@/components/Achievements";
 import { PlayerLink } from "@/components/ui";
@@ -18,12 +18,29 @@ export default async function Achievements({ params }: { params: Promise<{ dojo:
   const board = [...people].filter((p) => p.pts > 0).sort((a, b) => b.pts - a.pts || b.count - a.count || a.m.name.localeCompare(b.m.name));
   const catalog = catalogOf(d);
   const groups = [...new Set(catalog.map((a) => a.group))];
+  const seasonStart = seasonStartOf(d);
+  const awards = d.rules.titleAwards ?? [];
+  const seasons = [...new Map(awards.map((a) => [a.season, a.seasonName])).entries()].reverse();
+  const memberOf = (id: string) => d.members.find((m) => m.id === id);
   return (
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Achievements</h1>
-        <p className="text-ink-soft">Earned automatically from bouts, challenges and bets, including the whole history. Each one has bronze, silver and gold. Points: bronze 1, silver 2, gold 3.</p>
+        <p className="text-ink-soft">Earned automatically from bouts, challenges and bets. Each one has bronze, silver and gold. Points: bronze 1, silver 2, gold 3. Achievements marked “this season” count only the current semester{seasonStart ? ` (from ${seasonStart})` : ""} and start again at each season reset; the rest count the whole history.</p>
       </div>
+      {seasons.length > 0 && (
+        <section className="card p-4">
+          <h2 className="h-display text-xl font-semibold">Season titles</h2>
+          <div className="mt-2 space-y-2 text-sm">
+            {seasons.map(([id, sname]) => (
+              <div key={id}><b>{sname}:</b> {awards.filter((a) => a.season === id).map((a, i) => {
+                const m = memberOf(a.member);
+                return <span key={i}>{i ? " · " : ""}★ {a.titleName}: {m ? <PlayerLink dojo={dojo} slug={m.slug} name={m.name} /> : "?"}</span>;
+              })}</div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
         <section className="card overflow-x-auto">
           <h2 className="h-display px-4 pt-4 text-xl font-semibold">Leaderboard</h2>
@@ -52,7 +69,7 @@ export default async function Achievements({ params }: { params: Promise<{ dojo:
               <div className="mt-2 divide-y divide-line">
                 {catalog.filter((a) => a.group === g).map((def) => (
                   <div key={def.key} className="py-3">
-                    <div className="font-semibold">{def.name}</div>
+                    <div className="font-semibold">{def.name}{def.seasonal && <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-xs font-normal text-ink-soft">this season</span>}</div>
                     <div className="mt-1 grid gap-1 text-sm sm:grid-cols-3">
                       {MEDALS.map((md, i) => {
                         const holders = people.filter((p) => { const a = p.ach.find((x) => x.def.key === def.key); return a?.medal && MEDALS.indexOf(a.medal) >= i; });

@@ -48,7 +48,7 @@ export function AchievementGrid({ items, tiers }: { items: EarnedAchievement[]; 
           <div key={a.def.key} className={`flex items-center gap-3 rounded-xl border border-line p-3 ${a.medal ? "" : "opacity-60"}`}>
             <MedalDot medal={a.medal} />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold">{a.def.name}{a.medal && <span className="ml-1 text-xs font-normal text-ink-soft">{MEDAL_LABEL[a.medal]}{lastDate ? ` · ${lastDate}` : ""}</span>}</div>
+              <div className="text-sm font-semibold">{a.def.name}{a.def.seasonal && <span className="ml-1 text-xs font-normal text-ink-soft">(this season)</span>}{a.medal && <span className="ml-1 text-xs font-normal text-ink-soft">{MEDAL_LABEL[a.medal]}{lastDate ? ` · ${lastDate}` : ""}</span>}</div>
               <div className="text-xs text-ink-soft">{progressText(a, tiers)}</div>
               {a.next != null && a.metric.kind !== "manual" && <div className="mt-1 h-1.5 rounded-full bg-line"><div className="h-1.5 rounded-full bg-ai" style={{ width: `${pct}%` }} /></div>}
             </div>
