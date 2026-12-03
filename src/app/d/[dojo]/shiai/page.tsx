@@ -30,7 +30,10 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
           <h1 className="h-display text-4xl font-semibold">Shiai log</h1>
           <p className="mt-2 text-ink-soft">Red is listed first. Circled marks (Ⓜ) are the first ippon of the bout.</p>
         </div>
-        {d.mode === "live" && d.me?.memberId && <Link href={`/d/${dojo}/shiai/new`} className="btn btn-primary">Record a bout</Link>}
+        <div className="flex gap-2">
+          {(d.mode === "demo" || isOfficial) && <Link href={`/d/${dojo}/shiai/live`} className="btn btn-primary">{d.mode === "demo" ? "Try the live recorder" : "Live recorder"}</Link>}
+          {d.mode === "live" && isOfficial && <Link href={`/d/${dojo}/shiai/new`} className="btn">Back-fill a bout</Link>}
+        </div>
       </div>
 
       {d.pending.length > 0 && (
@@ -39,7 +42,7 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
           <table className="tbl mt-2">
             <tbody>
               {d.pending.map((m) => {
-                const canConfirm = isOfficial || (d.me?.memberId && [m.red, m.white].includes(d.me.memberId) && m.recordedBy !== d.me.profileId);
+                const canConfirm = isOfficial;
                 return (
                   <tr key={m.id}>
                     <td className="num text-ink-soft">{m.playedOn}</td>
@@ -71,7 +74,7 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
           <table className="tbl mt-1">
             <tbody>
               {list.map((m) => {
-                const o = decideOutcome(countIppons(m.redMarks, "red"), countIppons(m.whiteMarks, "white"));
+                const o = decideOutcome(countIppons(m.redMarks), countIppons(m.whiteMarks));
                 const dr = deltas.get(m.id) ?? 0;
                 return (
                   <tr key={m.id}>

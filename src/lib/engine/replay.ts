@@ -79,8 +79,8 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
   for (const m of ordered) {
     const red = ensure(m.red);
     const white = ensure(m.white);
-    const ri = countIppons(m.redMarks, "red");
-    const wi = countIppons(m.whiteMarks, "white");
+    const ri = countIppons(m.redMarks);
+    const wi = countIppons(m.whiteMarks);
     const outcome = decideOutcome(ri, wi);
     const draw = outcome === "draw";
     const winnerIppons = outcome === "white" ? wi : ri;
@@ -113,7 +113,7 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
       s.ipponsAgainst += agI;
       for (const mk of marks) {
         const t = markTarget(mk);
-        if (t && !(side === "white" && mk === "▲") && !(side === "red" && mk === "△")) s.targets[t] += 1;
+        if (t) s.targets[t] += 1;
       }
       s.shcFromMatches += shc;
     };

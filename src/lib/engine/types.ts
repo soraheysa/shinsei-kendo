@@ -69,10 +69,46 @@ export interface ShcParams {
   /** "elo-stake": delta = round(bet * stakeScale * M * (S - E)). Zero-sum. */
   mode: "elo-stake";
   stakeScale: number;
+  /** Credit given to every active member at the start of a semester. */
+  semesterIncome: number;
+  /** Credits expire this many days after they were earned (oldest spent first). null = off. */
+  expiryDays: number | null;
+  /** After graceDays without a bout, lose percentPerDay % of the balance per
+   *  inactive day, compounding. The next bout stops it. null = off. */
+  decay: { percentPerDay: number; graceDays: number; wipeAfterDays: number | null; startsOn?: string } | null;
+  /** Buy-back when a balance hits 0: challenge gets harder with each buy-back in the window. */
+  buyBack: { windowDays: number; levels: { challenge: string; reward: number }[] };
+}
+
+export interface CoachingParams {
+  /** Radar chart axes, scored 1–10. */
+  dimensions: string[];
+  /** Physical / stamina stats a profile tracks. */
+  bodyMetrics: { key: string; label: string; unit: string; higherIsBetter: boolean | null }[];
+}
+
+export interface RecorderParams {
+  hansokuReasons: string[];
+  cancelReasons: string[];
+  techniques: string[];
+  /** Bout lengths the recorder can choose from, seconds. */
+  boutLengths: number[];
+}
+
+export interface RegistrationParams {
+  /** Email domains that count as verified students, e.g. ["rmit.edu.vn"]. */
+  studentDomains: string[];
+  /** Reject applications whose sign-in email is not a student domain. */
+  requireStudentEmail: boolean;
+  /** Applicants must enter an active invite code (set by admins each semester). */
+  requireInviteCode: boolean;
 }
 
 export interface RuleSet {
   elo: EloParams;
   shc: ShcParams;
   tiers: Tier[];
+  coaching: CoachingParams;
+  recorder: RecorderParams;
+  registration: RegistrationParams;
 }

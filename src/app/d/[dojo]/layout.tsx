@@ -9,13 +9,14 @@ export default async function DojoLayout({ children, params }: { children: React
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const me = d.me;
-  const isOfficial = me?.role && ["owner", "admin", "recorder"].includes(me.role);
+  const isOfficial = me?.role && ["owner", "admin", "recorder", "coach"].includes(me.role);
   const nav = [
     ["Ladder", `/d/${dojo}`],
     ["Shiai", `/d/${dojo}/shiai`],
     ["Wallet", `/d/${dojo}/wallet`],
     ["Market", `/d/${dojo}/shop`],
     ["Research", `/d/${dojo}/research`],
+    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`]] : []),
     ...(isOfficial ? [["Admin", `/d/${dojo}/admin`]] : []),
   ];
   return (
@@ -57,7 +58,7 @@ export default async function DojoLayout({ children, params }: { children: React
         )}
         {d.mode === "live" && me && !me.memberId && (
           <div className="mb-6">
-            <Notice tone="warn">Your login ({me.email}) is not linked to a member of this dojo yet. Ask an admin to add your email.</Notice>
+            <Notice tone="warn">Your login ({me.email}) is not a member of this dojo yet. <Link className="underline" href={`/d/${dojo}/join`}>Apply to join</Link>.</Notice>
           </div>
         )}
         {children}

@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
-import { balances, loadDojo } from "@/lib/data";
+import { balances, lastActive, loadDojo } from "@/lib/data";
+import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
+import { requestBuyBack } from "../actions";
 import { Notice, Stat } from "@/components/ui";
 
-const KIND: Record<string, string> = { opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant", buy_in: "Buy-in", refund: "Refund", adjustment: "Adjustment", transfer: "Transfer" };
+const KIND: Record<string, string> = { opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant", buy_in: "Buy-back reward", refund: "Refund", adjustment: "Adjustment", transfer: "Transfer", income: "Semester income", decay: "Inactivity decay", expiry: "Expired" };
 
 export default async function Wallet({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ m?: string }> }) {
   const { dojo } = await params;
@@ -17,6 +19,15 @@ export default async function Wallet({ params, searchParams }: { params: Promise
   const inflow = rows.filter((l) => l.to === memberId).reduce((s, l) => s + l.amount, 0);
   const outflow = rows.filter((l) => l.from === memberId).reduce((s, l) => s + l.amount, 0);
   const who = (id: string | null) => (id ? byId.get(id)?.name ?? "?" : "Central Bank");
+  const now = new Date();
+  const last = lastActive(d).get(memberId) ?? null;
+  const decay = d.rules.shc.decay;
+  const clockFrom = last && decay?.startsOn && last < decay.startsOn ? decay.startsOn : last;
+  const inactiveDays = clockFrom ? Math.floor((now.getTime() - new Date(clockFrom).getTime()) / 86_400_000) : null;
+  const owed = decayOwed(last, d.ledger.filter((l) => l.kind === "decay" && l.from === memberId).map((l) => l.createdAt).sort().pop() ?? null, now, bal, d.rules.shc);
+  const isMe = d.me?.memberId === memberId;
+  const openBB = d.buyBacks.find((b) => b.memberId === memberId && ["requested", "assigned"].includes(b.status));
+  const nextBB = buyBackLevel(d.buyBacks.filter((b) => b.memberId === memberId && b.status === "completed").map((b) => b.completedAt ?? b.createdAt), now, d.rules.shc);
 
   return (
     <div className="space-y-6">
@@ -36,6 +47,33 @@ export default async function Wallet({ params, searchParams }: { params: Promise
         <Stat label="Earned" value={inflow} />
         <Stat label="Spent / lost" value={outflow} />
       </div>
+      {decay && (
+        <div className="card p-4 text-sm">
+          <b>Stay active.</b> After {decay.graceDays} days without a bout you lose {decay.percentPerDay}% of your balance per day{decay.wipeAfterDays ? `, and ${decay.wipeAfterDays} days without a bout wipes it` : ""}.{" "}
+          {inactiveDays != null && (
+            <span className={inactiveDays > decay.graceDays ? "font-semibold text-shu" : "text-ink-soft"}>
+              {clockFrom === last ? "Last bout" : "Clock started at launch,"} {inactiveDays} day{inactiveDays === 1 ? "" : "s"} ago{owed.amount > 0 ? `: ${owed.amount} ${d.dojo.currency} decay pending.` : "."}
+            </span>
+          )}
+        </div>
+      )}
+
+      {bal <= 0 && (
+        <div className="card border-shu p-4 text-sm">
+          <div className="h-display text-lg font-semibold">Buy back in</div>
+          {openBB ? (
+            <p className="mt-1">Your level {openBB.level} buy-back is <b>{openBB.status}</b>: {openBB.challenge}. An admin credits {openBB.reward} {d.dojo.currency} when it&apos;s done.</p>
+          ) : (
+            <>
+              <p className="mt-1">Your next buy-back is level {nextBB.level}: <b>{nextBB.challenge}</b> for {nextBB.reward} {d.dojo.currency}. Each buy-back within {d.rules.shc.buyBack.windowDays} days makes the next challenge harder.</p>
+              {isMe && d.mode === "live" && (
+                <form action={requestBuyBack} className="mt-3"><input type="hidden" name="dojo" value={dojo} /><button className="btn btn-primary">Request buy-back</button></form>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       <section className="card overflow-x-auto">
         <table className="tbl">
           <thead><tr><th>Date</th><th>What</th><th>Counterparty</th><th>Memo</th><th className="text-right">Amount</th></tr></thead>

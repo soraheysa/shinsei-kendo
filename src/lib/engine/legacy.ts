@@ -3,7 +3,7 @@
  * (Set up / Shiai List / Tier Ranking tabs). Kept so imported history can be
  * reproduced exactly and shown as an archive next to the official Elo.
  */
-import { countIppons, decideOutcome } from "./ippon";
+import { legacyCountIppons, decideOutcome } from "./ippon";
 import { roundHalfAway } from "./round";
 import type { MatchRecord } from "./types";
 
@@ -44,8 +44,8 @@ export interface LegacySideResult {
 
 /** One bout under the legacy rules, using the tiers written on the sheet. */
 export function legacyBout(m: MatchRecord): { outcome: ReturnType<typeof decideOutcome>; red: LegacySideResult; white: LegacySideResult } {
-  const ri = countIppons(m.redMarks, "red");
-  const wi = countIppons(m.whiteMarks, "white");
+  const ri = legacyCountIppons(m.redMarks, "red");
+  const wi = legacyCountIppons(m.whiteMarks, "white");
   const outcome = decideOutcome(ri, wi);
   const side = (me: "red" | "white"): LegacySideResult => {
     const myIppons = me === "red" ? ri : wi;

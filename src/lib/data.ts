@@ -11,7 +11,11 @@ import type { MatchRecord, RuleSet } from "./engine/types";
 import { LEGACY_PSV } from "./demo/legacyPsv";
 import { supabaseConfigured, supabaseServer } from "./supabase/server";
 
-export type Role = "owner" | "admin" | "recorder" | "member";
+export type Role = "owner" | "admin" | "recorder" | "coach" | "member";
+
+export const isRecorder = (r?: Role | null) => r === "owner" || r === "admin" || r === "recorder";
+export const isCoach = (r?: Role | null) => r === "owner" || r === "admin" || r === "coach";
+export const isAdmin = (r?: Role | null) => r === "owner" || r === "admin";
 
 export interface Member {
   id: string;
@@ -54,6 +58,59 @@ export interface OrderRow {
   createdAt: string;
 }
 
+export interface Assessment {
+  id: string;
+  memberId: string;
+  coachId: string | null;
+  assessedOn: string;
+  scores: Record<string, number>;
+  remark: string | null;
+  visibleToMember: boolean;
+}
+
+export interface BodyMetric {
+  id: string;
+  memberId: string;
+  measuredOn: string;
+  metrics: Record<string, number>;
+}
+
+export interface BuyBack {
+  id: string;
+  memberId: string;
+  level: number;
+  challenge: string;
+  reward: number;
+  status: string;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface Registration {
+  id: string;
+  profileId: string;
+  fullName: string;
+  preferredName: string | null;
+  email: string;
+  phone: string | null;
+  dateOfBirth: string | null;
+  studentId: string | null;
+  kendoSince: string | null;
+  dan: number | null;
+  previousDojo: string | null;
+  style: string | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  medicalNotes: string | null;
+  howHeard: string | null;
+  inviteCodeOk: boolean | null;
+  studentEmail: boolean | null;
+  status: string;
+  createdAt: string;
+}
+
 export interface PendingMatch extends MatchRecord {
   status: string;
   recordedBy: string | null;
@@ -69,6 +126,13 @@ export interface DojoData {
   ledger: LedgerRow[];
   shop: ShopItem[];
   orders: OrderRow[];
+  assessments: Assessment[];
+  bodyMetrics: BodyMetric[];
+  buyBacks: BuyBack[];
+  /** Applications visible to this user (own, or all for admins). */
+  registrations: Registration[];
+  /** Full event logs of live-recorded bouts, by match id. */
+  events: Record<string, unknown[]>;
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null } | null;
 }
 
@@ -127,6 +191,11 @@ function demoData(slug: string): DojoData | null {
     ledger,
     shop: DEFAULT_SHOP.map((s, i) => ({ ...s, id: `item-${i}` })),
     orders: [],
+    assessments: [],
+    bodyMetrics: [],
+    buyBacks: [],
+    registrations: [],
+    events: {},
     me: null,
   };
 }
@@ -137,13 +206,17 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
     sb.from("shop_items").select("*").eq("dojo_id", dojo.id).eq("active", true).order("sort"),
     sb.from("orders").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
     sb.from("seasons").select("id, season_entries(member_id, start_rating)").eq("dojo_id", dojo.id).eq("is_active", true).maybeSingle(),
+    sb.from("assessments").select("*").eq("dojo_id", dojo.id).order("assessed_on"),
+    sb.from("body_metrics").select("*").eq("dojo_id", dojo.id).order("measured_on"),
+    sb.from("buy_backs").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    sb.from("registrations").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
   ]);
   const startRatings = new Map<string, number | null>(
     ((season.data?.season_entries as { member_id: string; start_rating: number | null }[] | undefined) ?? []).map((e) => [e.member_id, e.start_rating]),
@@ -156,6 +229,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     status: m.status as string, recordedBy: (m.recorded_by as string | null) ?? null,
   });
   const allMatches = (matches.data ?? []).map(toRecord);
+  const events: Record<string, unknown[]> = {};
+  for (const m of matches.data ?? []) if (Array.isArray(m.events) && m.events.length) events[m.id] = m.events;
   const memberRows: Member[] = (members.data ?? []).map((m) => ({
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
@@ -164,16 +239,45 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   return {
     mode: "live",
     dojo: { id: dojo.id, slug: dojo.slug, name: dojo.name, currency: dojo.currency_code },
-    rules: { ...SHINSEI_RULES, ...(dojo.rules as Partial<RuleSet>) },
+    rules: mergeRules(dojo.rules as Partial<RuleSet>),
     members: memberRows,
     matches: allMatches.filter((m) => m.status === "confirmed"),
     pending: allMatches.filter((m) => m.status !== "confirmed"),
     ledger: (ledger.data ?? []).map((l) => ({ id: l.id, from: l.from_member, to: l.to_member, amount: l.amount, kind: l.kind, memo: l.memo, createdAt: l.created_at })),
     shop: (shop.data ?? []).map((s) => ({ id: s.id, category: s.category, name: s.name, description: s.description, price: s.price, unit: s.unit })),
     orders: (orders.data ?? []).map((o) => ({ id: o.id, memberId: o.member_id, targetId: o.target_member_id, lines: o.lines, total: o.total, status: o.status, note: o.note, createdAt: o.created_at })),
+    assessments: (assessments.data ?? []).map((a) => ({ id: a.id, memberId: a.member_id, coachId: a.coach_id, assessedOn: a.assessed_on, scores: a.scores ?? {}, remark: a.remark, visibleToMember: a.visible_to_member })),
+    bodyMetrics: (bodyMetrics.data ?? []).map((b) => ({ id: b.id, memberId: b.member_id, measuredOn: b.measured_on, metrics: b.metrics ?? {} })),
+    buyBacks: (buyBacks.data ?? []).map((b) => ({ id: b.id, memberId: b.member_id, level: b.level, challenge: b.challenge, reward: b.reward, status: b.status, createdAt: b.created_at, completedAt: b.completed_at })),
+    registrations: (regs.data ?? []).map((r) => ({
+      id: r.id, profileId: r.profile_id, fullName: r.full_name, preferredName: r.preferred_name, email: r.email, phone: r.phone,
+      dateOfBirth: r.date_of_birth, studentId: r.student_id, kendoSince: r.kendo_since, dan: r.dan, previousDojo: r.previous_dojo, style: r.style,
+      heightCm: r.height_cm, weightKg: r.weight_kg, emergencyName: r.emergency_name, emergencyPhone: r.emergency_phone,
+      medicalNotes: r.medical_notes, howHeard: r.how_heard, inviteCodeOk: r.invite_code_ok, studentEmail: r.student_email, status: r.status, createdAt: r.created_at,
+    })),
+    events,
     me: auth.user ? { profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null } : null,
   };
 });
+
+function mergeRules(r: Partial<RuleSet> | null): RuleSet {
+  const x = r ?? {};
+  return {
+    elo: { ...SHINSEI_RULES.elo, ...x.elo },
+    shc: { ...SHINSEI_RULES.shc, ...x.shc },
+    tiers: x.tiers ?? SHINSEI_RULES.tiers,
+    coaching: { ...SHINSEI_RULES.coaching, ...x.coaching },
+    recorder: { ...SHINSEI_RULES.recorder, ...x.recorder },
+    registration: { ...SHINSEI_RULES.registration, ...x.registration },
+  };
+}
+
+/** Last day each member fought a confirmed bout. */
+export function lastActive(d: DojoData): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of d.matches) for (const id of [m.red, m.white]) if ((out.get(id) ?? "") < m.playedOn) out.set(id, m.playedOn);
+  return out;
+}
 
 export function balances(d: DojoData): Map<string, number> {
   const b = new Map<string, number>();

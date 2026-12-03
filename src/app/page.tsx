@@ -11,6 +11,7 @@ export default function Home() {
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link href="/d/shinsei" className="btn btn-primary">Open the ladder</Link>
+        <Link href="/d/shinsei/join" className="btn">Join the dojo</Link>
         <Link href="/login" className="btn">Sign in</Link>
       </div>
       <div className="mt-16 grid gap-4 sm:grid-cols-3">

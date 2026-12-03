@@ -76,15 +76,32 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 | **5. Multi-dojo** | Dojo onboarding, alliance ladder, inter-dojo bouts, public dojo pages | Later |
 | **6. Dojo website** | About, schedule, join form, news | Later |
 
-## 7. Open questions for Sò
+## 7. Round 2 (2026-12-03): rules confirmed and new features
 
-1. Meaning of ▲ and △ marks (red side counts ▲ as an ippon, white side subtracts it).
-2. How SHC is earned besides stakes (hayasuburi, attendance, admin grants?).
-3. Price of each buff, nerf and item.
-4. What a buy-in is.
-5. Who may record bouts (any member with opponent confirmation, or senpai only).
-6. Confirm the proposed starting ratings, tier bands, Tmax = 90 s, and the SHC stake rule.
+**Rules confirmed by Sò**
+- ▲ is a hansoku note, not a point. Two hansoku by the same player give the opponent one ippon (H). On paper only the 1st and 3rd hansoku are written. If both players reach their second hansoku at the same moment while tied (1–1, one hansoku each), both are noted, then removed, and counting starts fresh.
+- Only designated personnel (role recorder, admin or owner) log results.
+- SHC comes from admin awards and semester income, plus match stakes. Unused credit decays: 14 days grace, then 3% per inactive day (compounding), and a whole semester (120 days) without a bout wipes the balance. The clock starts at launch (2026-12-03), not at old sheet bouts.
+- Buy-back: at 0 SHC a member can buy back in by completing a challenge; each buy-back within 120 days makes the next one harder. The challenge ladder is a placeholder until the board sets it.
+
+**Effect on history:** with ▲ read correctly, 3 of the 142 sheet bouts change result (Thông ▲ vs Duy and Sò ▲ vs ▲ Thông become 0–0 draws; Thông ▲ vs ▲Ⓣ Mizuki becomes a Mizuki win) and 3 change scoreline only. The archive of old Rank Points still reproduces the sheet exactly.
+
+**New features**
+| Feature | What it does |
+|---|---|
+| Live shiai recorder | Start/pause (hajime/yame) with a running clock, auto-stop at time and on every ippon, encho, M/K/D/T buttons per side with timestamps, hansoku with reason dropdown, simultaneous hansoku, cancel ippon with reason dropdown, optional technique + note per ippon, undo, survives a page refresh, commit with summary. Stores the full event log with the bout. |
+| Coach assessments | Coaches score 10 dimensions (1–10) and leave remarks. Profile shows a radar chart: latest vs previous vs dojo average. Private to the member and coaches; coaches can mark a remark coaches-only. |
+| Physical stats | Height, weight, grip and pull strength, push-ups and hayasuburi per minute, plank, 2.4 km run, resting heart rate, with change since first measurement. Member or coach can add. Private. |
+| SHC policies | Semester income button, inactivity decay preview and posting, buy-back request and approval. |
+| Registration | Verify email by signing in (email link or Google; @rmit.edu.vn marked as verified student), application form with kendo background and emergency contact, optional semester invite code checked server-side, board approval with welcome credit. Admins can set roles and add members directly. |
+
+## 8. Open questions
+
+1. Market prices: the Tally form hides its item list behind logic, so the catalogue is loaded without prices. Send the price list when ready.
+2. The buy-back challenge ladder and reward per level.
+3. Should @rmit.edu.vn email or the invite code be required, or only shown as a check for the board?
+4. Confirm proposed starting ratings, tier bands, Tmax = 90 s and the SHC stake rule.
 
 ## Summary (again)
 
-The MVP is built, tested against your sheet (all 12 active players' Rank Points and W/D/L match), and makes Kendo Elo the official rank. To go live it needs the GitHub repo, a free Supabase project and a free Vercel project, plus your answers on the six open questions.
+The platform now covers the ladder, live shiai recording, SHC with decay and buy-back, coaching assessments and physical stats, and member registration with verification. To go live it needs a free Supabase project (run the three migrations and the seed) and a free Vercel project.
