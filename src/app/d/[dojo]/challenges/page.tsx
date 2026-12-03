@@ -5,6 +5,7 @@ import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
 import { resolveRules } from "@/lib/engine/modifiers";
 import { decisiveShares, poolTotals, quoteOdds } from "@/lib/engine/betting";
+import { stakeOutcome, usesFlatStake } from "@/lib/engine/stake";
 import { Notice } from "@/components/ui";
 import { WinBar } from "../shiai/live/shared";
 import { respondChallenge, startChallenge } from "../actions";
@@ -21,6 +22,9 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const bal = balances(d);
   const cur = d.dojo.currency;
   const bp = d.rules.betting;
+  const est = { scale: d.rules.elo.scale, regulationSec: d.rules.elo.regulationSec };
+  const stakeCfg = { flat: usesFlatStake(d.rules.shc, new Date().toISOString().slice(0, 10)), winTax: d.rules.shc.winTax ?? 0 };
+  const estimate = (a: string, b: string) => forecast({ eloExpected: expectedScore(rating(a), rating(b), est.scale), rules: resolveRules([]), secondsLeft: est.regulationSec });
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const rating = (id: string) => t.get(id)?.rating ?? d.rules.elo.defaultRating;
   const players = d.members.filter((m) => isListed(m) && m.id !== me && m.bogu).map((m) => ({ id: m.id, name: m.name, rating: rating(m.id) })).sort((a, b) => a.name.localeCompare(b.name));
@@ -33,13 +37,13 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
 
   const Hidden = ({ c, action }: { c: Challenge; action?: string }) => (<><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={c.id} />{action && <input type="hidden" name="action" value={action} />}</>);
   const vs = (c: Challenge) => <><span className="text-shu">{name(c.challenger)}</span> <span className="text-ink-soft">vs</span> {name(c.opponent)}</>;
-  const meta = (c: Challenge) => [c.stake ? `Stake ${c.stake} ${cur}` : "No stake", c.proposedFor ? `proposed for ${c.proposedFor}` : null].filter(Boolean).join(" · ");
+  const meta = (c: Challenge) => [c.stake ? `Stake ${c.stake} ${cur}` : "No stake", c.proposedFor ? `preferred date ${c.proposedFor}` : "date to be set"].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Challenges &amp; betting</h1>
-        <p className="text-ink-soft">Every member can bet on upcoming bouts, including members who aren&apos;t fighting. Bouts get here when a challenge is accepted, or when a court admin opens one for betting. Betting closes when the bout starts.</p>
+        <p className="text-ink-soft">Every member can bet on upcoming bouts, including members who aren&apos;t fighting. Bouts get here when a challenge is accepted, or when a court admin adds a practice bout. Betting closes when the bout starts.</p>
       </div>
       {!live && <Notice>Preview: challenges and betting switch on once the database is connected.</Notice>}
 
@@ -49,7 +53,12 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
           <ul className="mt-3 divide-y divide-line">
             {incoming.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="flex-1"><div className="font-semibold">{name(c.challenger)} challenged you</div><div className="text-sm text-ink-soft">{meta(c)}{c.message && <> · “{c.message}”</>}</div></div>
+                <div className="min-w-[240px] flex-1 space-y-1">
+                  <div className="font-semibold">{name(c.challenger)} challenged you</div>
+                  <div className="text-sm text-ink-soft">{meta(c)}{c.message && <> · “{c.message}”</>}</div>
+                  <WinBar f={estimate(me!, c.challenger)} redName="You" whiteName={name(c.challenger)} compact />
+                  <div className="text-xs text-ink-soft">{stakeOutcome(c.stake, stakeCfg, cur)}</div>
+                </div>
                 <form action={respondChallenge}><Hidden c={c} action="decline" /><button className="btn">Decline</button></form>
                 <form action={respondChallenge}><Hidden c={c} action="accept" /><button className="btn btn-primary" disabled={c.stake > (bal.get(me!) ?? 0)} title={c.stake > (bal.get(me!) ?? 0) ? `You need ${c.stake} ${cur}` : undefined}>Accept</button></form>
               </li>
@@ -60,11 +69,10 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
 
       <section className="space-y-3">
         <h2 className="h-display text-2xl font-semibold">Upcoming bouts · bet here</h2>
-        {upcoming.length === 0 && <p className="card p-4 text-sm text-ink-soft">No bouts are open for betting right now. They appear here when a challenge is accepted or a court admin opens a bout.</p>}
+        {upcoming.length === 0 && <p className="card p-4 text-sm text-ink-soft">No upcoming bouts right now. They appear here when a challenge is accepted or a court admin adds a practice bout.</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {upcoming.map((c) => {
-            const E = expectedScore(rating(c.challenger), rating(c.opponent), d.rules.elo.scale);
-            const f = forecast({ eloExpected: E, rules: resolveRules([]), secondsLeft: d.rules.elo.regulationSec });
+            const f = estimate(c.challenger, c.opponent);
             const shares = decisiveShares(f);
             const odds = { red: quoteOdds(shares.red, bp), white: quoteOdds(shares.white, bp) };
             const bets = d.bets.filter((b) => b.challengeId === c.id);
@@ -83,12 +91,13 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
                 </div>
                 <WinBar f={f} redName={name(c.challenger)} whiteName={name(c.opponent)} compact />
                 <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Pool on {name(c.challenger)}</div><b className="num">{pool.red} {cur}</b></div>
-                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Pool on {name(c.opponent)}</div><b className="num">{pool.white} {cur}</b></div>
+                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on {name(c.challenger)}</div><b className="num">{pool.red} {cur}</b></div>
+                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on {name(c.opponent)}</div><b className="num">{pool.white} {cur}</b></div>
                 </div>
+                {c.stake > 0 && <p className="text-xs text-ink-soft">Fighters&apos; stake: {stakeOutcome(c.stake, stakeCfg, cur)}</p>}
                 {mine.length > 0 && <p className="text-xs">Your bets: {mine.map((b) => `${b.amount} on ${name(b.side === "red" ? c.challenger : c.opponent)}`).join(", ")}</p>}
                 {c.status === "accepted" && me && !fighter && bp.enabled && (
-                  <BetForm dojo={dojo} challenge={c.id} redName={name(c.challenger)} whiteName={name(c.opponent)} odds={odds} currency={cur} max={Math.max(0, Math.min(bp.maxStake - myTotal, bal.get(me) ?? 0))} disabled={!live || bp.maxStake - myTotal <= 0} />
+                  <BetForm dojo={dojo} challenge={c.id} redName={name(c.challenger)} whiteName={name(c.opponent)} odds={odds} chance={shares} winTax={bp.winTax} currency={cur} max={Math.max(0, Math.min(bp.maxStake - myTotal, bal.get(me) ?? 0))} disabled={!live || bp.maxStake - myTotal <= 0} />
                 )}
                 {fighter && c.status === "accepted" && <p className="text-xs text-ink-soft">You are fighting in this bout, so you cannot bet on it.</p>}
                 {official && (
@@ -109,8 +118,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
 
       {official && (
         <section className="card p-4">
-          <h2 className="h-display text-xl font-semibold">Open a bout for betting</h2>
-          <p className="mb-3 text-sm text-ink-soft">For bouts planned at practice that aren&apos;t a challenge. It goes on the upcoming list below, members bet, then you start it in the recorder.</p>
+          <h2 className="h-display text-xl font-semibold">Add a practice bout</h2>
+          <p className="mb-3 text-sm text-ink-soft">For pairings you set at practice that nobody challenged for. It joins the upcoming list above so members can bet on it, then you start it in the recorder like a challenge.</p>
           <ScheduleForm dojo={dojo} players={everyone} currency={cur} />
         </section>
       )}
@@ -122,7 +131,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
       {me && d.me?.bogu && (
         <section className="card p-4">
           <h2 className="h-display mb-3 text-xl font-semibold">Challenge someone</h2>
-          <ChallengeForm dojo={dojo} players={players} currency={cur} balance={bal.get(me) ?? 0} disabled={!live} />
+          <ChallengeForm dojo={dojo} players={players} currency={cur} balance={bal.get(me) ?? 0} disabled={!live} myName={name(me)} myRating={rating(me)} est={est} stakeCfg={stakeCfg} />
           {sent.length > 0 && (
             <ul className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
               {sent.map((c) => (
@@ -140,9 +149,10 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
         <h2 className="h-display text-xl font-semibold">How betting works</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-soft">
           <li>Any member except the two fighters can bet, up to {bp.maxStake} {cur} per bout. Your stake is held by the club until the result.</li>
-          <li>If people bet on both sides, the winners split the losing side&apos;s pool in proportion to their stakes, and get their own stake back.</li>
-          <li>If nobody backed the losing side, the house pays the odds shown when you bet (from the Elo estimate, {Math.round(bp.houseEdge * 100)}% house edge, capped at ×{bp.maxOdds}).</li>
+          <li>You bet against the house. The odds come from the win chance of the side you back (odds = 1 ÷ chance, capped at ×{bp.maxOdds}) and are fixed when you bet. Example: a 25% underdog pays ×4.</li>
+          <li>If your side wins you get your stake back plus the winnings, minus {Math.round(bp.winTax * 100)}% tax on the winnings. Example: 20 {cur} at ×4 wins 60, tax {Math.round(60 * bp.winTax)}, you get {20 + 60 - Math.round(60 * bp.winTax)} back.</li>
           <li>Draws, cancelled and voided bouts refund every bet. Betting closes when the court admin starts the bout.</li>
+          <li>The two fighters&apos; own stake is separate: the loser pays it, the winner gets it minus {Math.round((d.rules.shc.winTax ?? 0) * 100)}% tax.</li>
         </ul>
       </section>
 

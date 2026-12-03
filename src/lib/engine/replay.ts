@@ -8,7 +8,7 @@ import { eloUpdate, expectedScore, ipponFactor, timeFactor } from "./elo";
 import { adjustedExpected } from "./forecast";
 import { isPlainRules, resolveRules } from "./modifiers";
 import { tierFor } from "./tiers";
-import { roundHalfAway } from "./round";
+import { shiaiStake } from "./stake";
 import type { MatchRecord, RuleSet, Tier } from "./types";
 
 export interface PlayerSeed {
@@ -116,9 +116,10 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
     const uRed = eloUpdate(red.rating, white.rating, red.matches, sRed, M, rules.elo, eRed);
     const uWhite = eloUpdate(white.rating, red.rating, white.matches, sWhite, M, rules.elo, eRed == null ? undefined : 1 - eRed);
 
-    // Zero-sum SHC stake settled on the same surprise term as Elo.
-    const shcRed = roundHalfAway(m.bet * rules.shc.stakeScale * M * (sRed - uRed.expected));
-    const shcWhite = -shcRed;
+    // The fighters' SHC stake (flat bet with win tax, or the older Elo-scaled rule).
+    const stake = shiaiStake(rules.shc, m.bet, m.playedOn, sRed, uRed.expected, M);
+    const shcRed = stake.red;
+    const shcWhite = stake.white;
 
     const apply = (s: Standing, side: "red" | "white", opp: Standing, u: typeof uRed, score: number, forI: number, agI: number, marks: string[], shc: number) => {
       s.history.push({

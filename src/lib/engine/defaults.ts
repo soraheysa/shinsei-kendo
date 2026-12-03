@@ -19,7 +19,10 @@ export const SHINSEI_RULES: RuleSet = {
   },
   shc: {
     mode: "elo-stake",
-    stakeScale: 2,
+    stakeScale: 2, // old rule, only for bouts before flatStakeFrom
+    // Sò 2026-12-03: the stake is a straight bet; the winner pays 8% of it to the house.
+    flatStakeFrom: "2026-12-03",
+    winTax: 0.08,
     semesterIncome: 100, // matches the 100 SHC every member started the sheet season with
     expiryDays: null,
     // Sò 2026-12-03: % based inactivity decay; a full semester (~4 months) inactive wipes the balance.
@@ -95,8 +98,9 @@ export const SHINSEI_RULES: RuleSet = {
     referralReward: 50,
     newcomerBonus: 0,
   },
-  // Spectator betting, pool first, house covers the rest (Sò 2026-12-03). Placeholders.
-  betting: { enabled: true, houseEdge: 0.05, minStake: 1, maxStake: 100, maxOdds: 10 },
+  // Spectator betting against the house at fair odds from the win estimate;
+  // 16% tax on winnings (Sò 2026-12-03). Stake limits and odds cap are placeholders.
+  betting: { enabled: true, winTax: 0.16, minStake: 1, maxStake: 100, maxOdds: 10 },
   // Legacy bands translated with rating = 1200 + 2 × Rank Points
   // (180 → 1560, 140 → 1480, 100 → 1400, 60 → 1320, 20 → 1240).
   tiers: [

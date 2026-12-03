@@ -60,7 +60,7 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 ## 5. SHC economy
 
 - **Opening balances** are carried over from the sheet's Current SHC column, plus a 5,000 SHC Central Bank reserve.
-- **Stake settlement (proposal):** both players stake the same amount; on confirmation `ΔSHC = round(stake × 2 × M × (S − E))` moves from loser to winner. Even match: winner gets about the stake. Big upset: up to twice the stake. Favourite beating a novice: almost nothing. It is zero-sum, so SHC does not inflate, and a bet cannot exceed either player's balance.
+- **Stake settlement (Sò, 2026-12-03, `engine/stake.ts`):** both players stake the same amount. From `shc.flatStakeFrom` (2026-12-03) it is a straight bet: the loser pays the stake, the winner receives it minus `shc.winTax` (8%), which goes to the bank. A draw moves nothing. Bouts before that date keep the old rule `round(stake × 2 × M × (S − E))` so settled history stays as paid. A stake cannot exceed either player's balance.
 - **Market:** members build an order; admin approves; credit moves to the Central Bank. Prices are editable data. All 21 catalogue entries from the Tally form are loaded with prices blank.
 - **Grants/charges:** admin posts hayasuburi rewards, attendance, buy-ins or corrections, each logged with who posted it.
 
@@ -107,7 +107,7 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 
 - **Recalibrate** (Admin): bulk-set Elo and SHC. Elo changes are `rating_adjustments` rows (delta, reason) applied at their point in the replay timeline; SHC changes are ledger `adjustment` rows. Nothing is overwritten.
 - **Challenges** (`challenges`): pending → accepted → live → done (or declined / cancelled / void). The opponent is notified; accepted bouts are listed as upcoming; a court admin starts one, which opens the recorder pre-filled and closes betting. Committing links the bout (`matches.challenge_id`).
-- **Betting** (`bets`, `engine/betting.ts`): any member except the fighters, up to `betting.maxStake` per bout; stakes go to the bank. Pool first (winners split the losing pot pro rata, no edge); if nobody backed the loser, the house pays the odds quoted at bet time ((1 − edge)/p, capped). Draw / cancel / void refunds.
+- **Betting** (`bets`, `engine/betting.ts`): any member except the fighters, up to `betting.maxStake` per bout; stakes go to the bank. Every bet is against the house at fair odds fixed when placed (1/p from the plain Elo estimate, draws excluded, capped at `maxOdds`). A winner gets stake + winnings − `betting.winTax` (16%) of the winnings. Losing stakes stay with the bank. Draw / cancel / void refunds. (Replaced the earlier pool-first rule on 2026-12-03.)
 
 ## 7d. Access levels, boards, grades (2026-12-03)
 
