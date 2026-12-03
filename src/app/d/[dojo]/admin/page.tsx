@@ -4,7 +4,7 @@ import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
-import { addMember, restoreMember, deleteMember, decideGradeClaim, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
+import { addMember, restoreMember, deleteMember, approveGradeClaim, rejectGradeClaim, approveAdjustment, rejectAdjustment, confirmRegistration, unpaidRegistration, rejectRegistration, decideGradeClaim, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
 import { AccessRow, GameLinkForm } from "./AccessRow";
 import { SemesterRow } from "./SemesterForm";
 import { clubToday, currentSemester, incomeMemo, nextSemester, semesterDays, sortSemesters } from "@/lib/engine/semester";
@@ -91,9 +91,9 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                     </select>
                     <label className="text-sm">Welcome {d.dojo.currency} <input name="welcome" type="number" min={0} className="input inline w-24" defaultValue={d.rules.shc.semesterIncome} /></label>
                     <input name="note" className="input max-w-xs" placeholder="Note to applicant (optional)" />
-                    <button name="decision" value="approve" className="btn btn-primary">{r.feeDue > 0 ? "Payment received: confirm" : "Confirm"}</button>
-                    {r.feeDue > 0 && <button name="decision" value="unpaid" className="btn">Can&apos;t find payment</button>}
-                    <button name="decision" value="reject" className="btn">Reject</button>
+                    <button formAction={confirmRegistration} className="btn btn-primary">{r.feeDue > 0 ? "Payment received: confirm" : "Confirm"}</button>
+                    {r.feeDue > 0 && <button formAction={unpaidRegistration} className="btn">Can&apos;t find payment</button>}
+                    <button formAction={rejectRegistration} className="btn">Reject</button>
                   </form>
                 </div>
               );
@@ -132,8 +132,8 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                   <form action={decideGradeClaim} className="mt-2 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={c.id} />
                     <input name="note" className="input max-w-xs" placeholder="Note to member (optional)" />
-                    <button name="decision" value="approve" className="btn btn-primary">Confirm grade</button>
-                    <button name="decision" value="reject" className="btn">Reject</button>
+                    <button formAction={approveGradeClaim} className="btn btn-primary">Confirm grade</button>
+                    <button formAction={rejectGradeClaim} className="btn">Reject</button>
                   </form>
                 </div>
               );
@@ -338,8 +338,8 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                       {can(d.me, "adjust_elo") ? (
                         <form action={decideAdjustment} className="flex gap-1">
                           <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={a.id} />
-                          <button name="decision" value="reject" className="btn py-1 text-xs">Reject</button>
-                          <button name="decision" value="approve" className="btn btn-primary py-1 text-xs">Approve</button>
+                          <button formAction={rejectAdjustment} className="btn py-1 text-xs">Reject</button>
+                          <button formAction={approveAdjustment} className="btn btn-primary py-1 text-xs">Approve</button>
                         </form>
                       ) : <span className="text-xs text-ink-soft">Waiting for Admin</span>}
                     </li>

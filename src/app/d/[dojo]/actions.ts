@@ -562,6 +562,13 @@ export async function withdrawApplication(f: FormData) {
  * Writes use the service key after the role check, because activation touches
  * members, seasons, body metrics and the ledger in one go.
  */
+// A submit button's name/value isn't sent when a server action handles the
+// form, so each decision button gets its own action.
+const withDecision = (fn: (f: FormData) => Promise<unknown>, decision: string) => async (f: FormData) => { f.set("decision", decision); await fn(f); };
+export async function confirmRegistration(f: FormData) { await withDecision(decideRegistration, "approve")(f); }
+export async function unpaidRegistration(f: FormData) { await withDecision(decideRegistration, "unpaid")(f); }
+export async function rejectRegistration(f: FormData) { await withDecision(decideRegistration, "reject")(f); }
+
 export async function decideRegistration(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
@@ -732,6 +739,9 @@ async function setGrade(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, me
 }
 
 /** BoT and above: confirm or reject a claimed grade. */
+export async function approveGradeClaim(f: FormData) { await withDecision(decideGradeClaim, "approve")(f); }
+export async function rejectGradeClaim(f: FormData) { await withDecision(decideGradeClaim, "reject")(f); }
+
 export async function decideGradeClaim(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
@@ -1103,6 +1113,9 @@ export async function saveSemester(_: unknown, f: FormData): Promise<{ error?: s
 }
 
 /** Owner/admin: approve or reject an Elo change proposed by BoT. */
+export async function approveAdjustment(f: FormData) { await withDecision(decideAdjustment, "approve")(f); }
+export async function rejectAdjustment(f: FormData) { await withDecision(decideAdjustment, "reject")(f); }
+
 export async function decideAdjustment(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
