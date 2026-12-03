@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isRecorder, loadDojo, standings } from "@/lib/data";
+import { isRecorder, loadDojo, standings, titleOf } from "@/lib/data";
 import { countIppons, decideOutcome } from "@/lib/engine/ippon";
 import { Delta, Marks, PlayerLink } from "@/components/ui";
 import { confirmMatch, voidMatch } from "../actions";
@@ -91,11 +91,11 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
                 const dr = deltas.get(m.id) ?? 0;
                 return (
                   <tr key={m.id}>
-                    <td className="w-1/4"><span className={o === "red" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.red)} name={name(m.red)} /></span></td>
+                    <td className="w-1/4"><span className={o === "red" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.red)} name={name(m.red)} title={titleOf(d, m.red)} /></span></td>
                     <td className="text-right"><Marks marks={m.redMarks} side="red" /></td>
                     <td className="text-center text-xs text-ink-soft">{o === "draw" ? "draw" : "vs"}</td>
                     <td><Marks marks={m.whiteMarks} side="white" /></td>
-                    <td className="w-1/4 text-right"><span className={o === "white" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.white)} name={name(m.white)} /></span></td>
+                    <td className="w-1/4 text-right"><span className={o === "white" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.white)} name={name(m.white)} title={titleOf(d, m.white)} /></span></td>
                     <td className="num text-right text-ink-soft">{m.durationSec != null ? `${m.durationSec}s${m.encho ? " E" : ""}` : ""}</td>
                     <td className="text-right text-xs">red <Delta v={dr} /></td>
                   </tr>

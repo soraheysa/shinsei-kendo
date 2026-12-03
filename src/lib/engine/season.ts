@@ -25,7 +25,8 @@ export const TITLE_METRICS: TitleMetric[] = [
 ];
 export const titleMetricOf = (key: string) => TITLE_METRICS.find((m) => m.key === key);
 
-export interface TitleDef { key: string; name: string; metric: string; enabled?: boolean }
+/** `anytime`: a board-picked title the board can give at any time instead of at the season reset. */
+export interface TitleDef { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean }
 
 export const DEFAULT_TITLES: TitleDef[] = [
   { key: "champion", name: "Season Champion", metric: "rating" },
@@ -35,9 +36,23 @@ export const DEFAULT_TITLES: TitleDef[] = [
   { key: "sharpshooter", name: "Sharpshooter", metric: "ippons" },
   { key: "slayer", name: "Giant Slayer", metric: "upsets" },
   { key: "spirit", name: "Spirit of Shinsei", metric: "manual" },
+  { key: "taikai", name: "Taikai Medallist", metric: "manual", anytime: true },
 ];
 
 export const activeTitles = (list?: TitleDef[]) => (list?.length ? list : DEFAULT_TITLES).filter((t) => t.enabled !== false);
+/** Titles given at the season reset (not the anytime ones). */
+export const seasonTitles = (list?: TitleDef[]) => activeTitles(list).filter((t) => !(t.metric === "manual" && t.anytime));
+
+export type TitleAward = { season: string; seasonName: string; title: string; titleName: string; member: string };
+/** Stable id of an award, used when a member picks the title to show. */
+export const awardId = (a: TitleAward) => `${a.season}:${a.title}`;
+
+/** The title a member chose to show next to their name, if they still hold it. */
+export function shownTitle(awards: TitleAward[] | undefined, shown: Record<string, string> | undefined, member: string): string | null {
+  const pick = shown?.[member];
+  if (!pick) return null;
+  return (awards ?? []).find((a) => a.member === member && awardId(a) === pick)?.titleName ?? null;
+}
 
 export function validateTitles(list: TitleDef[]): string | null {
   const keys = new Set<string>();
@@ -46,6 +61,7 @@ export function validateTitles(list: TitleDef[]): string | null {
     if (!t.key || keys.has(t.key)) return `Duplicate id for ${t.name}.`;
     keys.add(t.key);
     if (!titleMetricOf(t.metric)) return `${t.name}: pick how it is won.`;
+    if (t.anytime && t.metric !== "manual") return `${t.name}: only board-picked titles can be given at any time.`;
   }
   return null;
 }

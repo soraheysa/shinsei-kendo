@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { isAdmin, isListed, loadDojo } from "@/lib/data";
 import { DEFAULT_ACHIEVEMENTS, type AchievementDef } from "@/lib/engine/achievements";
 import { Notice } from "@/components/ui";
-import { AchievementEditor, AwardForm, TierEditor, TitleEditor } from "./editors";
-import { DEFAULT_TITLES, tierBonus, type TitleDef } from "@/lib/engine/season";
+import { AchievementEditor, AwardForm, TierEditor, TitleAwardForm, TitleEditor } from "./editors";
+import { DEFAULT_TITLES, activeTitles, tierBonus, type TitleDef } from "@/lib/engine/season";
 
 export default async function RanksEditor({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -32,6 +32,18 @@ export default async function RanksEditor({ params }: { params: Promise<{ dojo: 
       <section className="card p-4">
         <h2 className="h-display mb-2 text-xl font-semibold">Season titles</h2>
         <TitleEditor key={JSON.stringify(d.rules.titles ?? null)} dojo={dojo} initial={(d.rules.titles as TitleDef[] | undefined)?.length ? (d.rules.titles as TitleDef[]) : DEFAULT_TITLES} custom={Boolean(d.rules.titles?.length)} />
+        {(() => {
+          const anytime = activeTitles(d.rules.titles as TitleDef[] | undefined).filter((t) => t.metric === "manual" && t.anytime);
+          if (!anytime.length) return null;
+          const held = (d.rules.titleAwards ?? []).filter((a) => anytime.some((t) => t.key === a.title));
+          return (
+            <div className="mt-4 space-y-2 border-t border-line pt-3">
+              <h3 className="font-semibold">Give an “any time” title</h3>
+              <TitleAwardForm dojo={dojo} titles={anytime.map((t) => ({ key: t.key, name: t.name }))} members={d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name))} />
+              <p className="text-sm">{held.length ? held.map((a) => `${a.titleName}: ${name(a.member)} (${a.seasonName})`).join(" · ") : <span className="text-ink-soft">Nobody holds one yet.</span>}</p>
+            </div>
+          );
+        })()}
       </section>
       <section className="card p-4">
         <h2 className="h-display mb-2 text-xl font-semibold">Achievements</h2>

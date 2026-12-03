@@ -3,6 +3,7 @@
  * signed-in user. Without them, serves a read-only DEMO built from the
  * imported Google Sheet history so the site can be previewed anywhere.
  */
+import { shownTitle } from "./engine/season";
 import { applySemester, clubToday } from "@/lib/engine/semester";
 import type { TeamPlan } from "@/lib/engine/team";
 import { cache } from "react";
@@ -531,3 +532,6 @@ export function challengeFighters(c: Challenge): string[] {
 export function challengeSides(c: Challenge, name: (id: string) => string): { red: string; white: string } {
   return c.team ? { red: c.team.red.name, white: c.team.white.name } : { red: name(c.challenger), white: name(c.opponent) };
 }
+
+/** Chosen title (if any) to show next to a member's name. */
+export const titleOf = (d: DojoData, memberId: string) => shownTitle(d.rules.titleAwards, d.rules.shownTitles, memberId);

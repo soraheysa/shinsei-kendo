@@ -18,8 +18,8 @@ import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { slugify } from "@/lib/engine/legacyImport";
 import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
-import { incomeMemo, sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
-import { activeTitles, seasonLine, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
+import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
+import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 
@@ -966,7 +966,7 @@ export async function saveTitles(_: unknown, f: FormData): Promise<{ error?: str
   let list: TitleDef[];
   try { list = JSON.parse(str(f, "titles")); } catch { return { error: "Couldn't read the titles." }; }
   if (!Array.isArray(list) || list.length > 50) return { error: "Too many titles (50 max)." };
-  const clean: TitleDef[] = list.map((t) => ({ key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false }));
+  const clean: TitleDef[] = list.map((t) => ({ key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false, anytime: t.metric === "manual" && !!t.anytime }));
   const problem = validateTitles(clean);
   if (problem) return { error: problem };
   const { error } = await patchRules(d, (raw) => ({ ...raw, titles: clean }));
@@ -1008,7 +1008,7 @@ export async function runSeasonReset(_: unknown, f: FormData): Promise<{ error?:
     }
   }
   // Titles: automatic winners plus the board's picks for manual titles.
-  const titles = activeTitles(d.rules.titles as TitleDef[] | undefined);
+  const titles = seasonTitles(d.rules.titles as TitleDef[] | undefined);
   const winners = titleWinners(titles, lines);
   const awards: NonNullable<RuleSet["titleAwards"]> = [];
   for (const t of titles) {
@@ -1033,6 +1033,49 @@ export async function runSeasonReset(_: unknown, f: FormData): Promise<{ error?:
   revalidatePath(`/d/${dojo}`, "layout");
   const paid = lines.filter((l) => l.bonus > 0);
   return { ok: `${sem.name} closed. Rank bonus paid to ${paid.length} members (${paid.reduce((n, l) => n + l.bonus, 0)} ${d.dojo.currency}). ${awards.length} titles given${awards.length ? ` (${awards.map((a) => `${a.titleName}: ${name(a.member)}`).join(", ")})` : ""}. ${incomeNote}` };
+}
+
+/** Owner/admin: give (or take back) a title that can be given at any time. */
+export async function awardTitle(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can give titles." };
+  const t = activeTitles(d.rules.titles as TitleDef[] | undefined).find((x) => x.key === str(f, "title") && x.metric === "manual" && x.anytime);
+  if (!t) return { error: "Pick a title that can be given at any time." };
+  const m = d.members.find((x) => x.id === str(f, "member") && !x.isBank);
+  if (!m) return { error: "Pick a member." };
+  const take = str(f, "take") === "1";
+  const season = `anytime-${clubToday().slice(0, 4)}`;
+  const { error } = await patchRules(d, (raw) => {
+    const list = ((raw.titleAwards as RuleSet["titleAwards"]) ?? []).filter((a) => !(take && a.title === t.key && a.member === m.id));
+    if (!take && !list.some((a) => a.title === t.key && a.member === m.id && a.season === season)) list.push({ season, seasonName: clubToday().slice(0, 4), title: t.key, titleName: t.name, member: m.id });
+    return { ...raw, titleAwards: list };
+  });
+  if (error) return { error: error.message };
+  if (!take) {
+    const { data: row } = await supabaseService().from("members").select("profile_id").eq("id", m.id).maybeSingle();
+    await notify(d.dojo.id, row?.profile_id, `You earned the title "${t.name}"`, "", `/d/${dojo}/me#title`);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: take ? `${t.name} taken back from ${m.name}.` : `${t.name} given to ${m.name}.` };
+}
+
+/** A member picks which of their titles shows next to their name (or none). */
+export async function setShownTitle(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  const me = d?.me?.memberId;
+  if (!d || d.mode !== "live" || !me) return { error: "Sign in as a member first." };
+  const pick = str(f, "award");
+  if (pick && !(d.rules.titleAwards ?? []).some((a) => a.member === me && awardId(a) === pick)) return { error: "You don't hold that title." };
+  const { error } = await patchRules(d, (raw) => {
+    const shown = { ...((raw.shownTitles as Record<string, string>) ?? {}) };
+    if (pick) shown[me] = pick; else delete shown[me];
+    return { ...raw, shownTitles: shown };
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: pick ? "Your title now shows next to your name." : "No title shown next to your name." };
 }
 
 // ───────────── semesters ─────────────
