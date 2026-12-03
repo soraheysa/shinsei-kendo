@@ -1187,6 +1187,42 @@ export async function setMemberPassword(_: unknown, f: FormData): Promise<{ erro
   return { ok: `${created ? "Account created for" : "Password set for"} ${m.name}.${mustChange ? " They must choose their own at next sign-in." : ""}` };
 }
 
+// ───────────── market items ─────────────
+
+type MarketRow = { id?: string; category: string; name: string; description?: string | null; price: number | null; unit?: string | null; stock?: number | null; active: boolean; sort: number };
+const SHOP_CATEGORIES = ["buff", "nerf", "item", "haya_skip", "haya_grant"];
+
+/** Owner, admins and SHC granters (EMB, BoA): edit market items and prices. Items are hidden, never deleted (orders refer to them). */
+export async function saveMarket(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !can(d.me, "grant_shc")) return { error: "Only the owner, admins, EMB and BoA can edit the market." };
+  let rows: MarketRow[];
+  try { rows = JSON.parse(str(f, "items")); } catch { return { error: "Couldn't read the items." }; }
+  if (!Array.isArray(rows) || rows.length > 300) return { error: "Too many items." };
+  const clean = rows.map((r, i) => ({
+    id: r.id || undefined, dojo_id: d.dojo.id, category: String(r.category), name: String(r.name ?? "").trim().slice(0, 80),
+    description: String(r.description ?? "").trim().slice(0, 300) || null,
+    price: r.price == null || String(r.price) === "" ? null : Math.round(Number(r.price)),
+    unit: String(r.unit ?? "").trim().slice(0, 30) || null,
+    stock: r.stock == null || String(r.stock) === "" ? null : Math.round(Number(r.stock)),
+    active: r.active !== false, sort: i,
+  }));
+  for (const r of clean) {
+    if (!r.name) return { error: "Every item needs a name." };
+    if (!SHOP_CATEGORIES.includes(r.category)) return { error: `${r.name}: pick a category.` };
+    if (r.price != null && (!Number.isFinite(r.price) || r.price < 0)) return { error: `${r.name}: the price must be 0 or more (or empty for "not set").` };
+    if (r.stock != null && (!Number.isFinite(r.stock) || r.stock < 0)) return { error: `${r.name}: stock must be 0 or more (or empty for unlimited).` };
+  }
+  const svc = supabaseService();
+  const existing = clean.filter((r) => r.id), fresh = clean.filter((r) => !r.id).map(({ id: _id, ...r }) => r);
+  if (existing.length) { const { error } = await svc.from("shop_items").upsert(existing); if (error) return { error: error.message }; }
+  if (fresh.length) { const { error } = await svc.from("shop_items").insert(fresh); if (error) return { error: error.message }; }
+  revalidatePath(`/d/${dojo}`, "layout");
+  const priced = clean.filter((r) => r.active && r.price != null).length;
+  return { ok: `Market saved. ${priced} of ${clean.filter((r) => r.active).length} visible items have a price.` };
+}
+
 export async function addMember(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
