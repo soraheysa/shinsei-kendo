@@ -29,12 +29,12 @@ type Modal =
   | null;
 
 export function Bout({
-  dojo, canSave, currency, cfg, players, bout, setEvents, regulationSec, bet, playedOn, eloExpected, teamMatchId, heading, onDone, onDiscard,
+  dojo, canSave, currency, cfg, players, bout, setEvents, regulationSec, bet, playedOn, eloExpected, teamMatchId, challengeId, heading, onDone, onDiscard,
 }: {
   dojo: string; canSave: boolean; currency: string; cfg: RecorderParams; players: P[];
   bout: BoutSetup; setEvents: (fn: (ev: LiveEvent[]) => LiveEvent[]) => void;
   regulationSec: number; bet: number; playedOn: string; eloExpected: number;
-  teamMatchId: string | null; heading?: string;
+  teamMatchId: string | null; challengeId?: string | null; heading?: string;
   onDone: (r: BoutResult) => void; onDiscard: () => void;
 }) {
   const events = bout.events;
@@ -108,7 +108,7 @@ export function Bout({
     startTransition(async () => {
       const res = await commitLiveMatch({
         dojo, red: bout.red, white: bout.white, bet, regulationSec, playedOn, events, endedAt,
-        modifiers: bout.modifiers, teamMatchId, teamPosition: bout.label || null,
+        modifiers: bout.modifiers, teamMatchId, teamPosition: bout.label || null, challengeId: challengeId ?? null,
       });
       if (res.error) setError(res.error);
       else { setModal(null); onDone({ outcome: res.outcome ?? outcome, ippons: res.ippons ?? ippons }); }

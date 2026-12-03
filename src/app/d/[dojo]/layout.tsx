@@ -16,6 +16,7 @@ export default async function DojoLayout({ children, params }: { children: React
   const nav: [string, string, number?][] = [
     ["Ladder", `/d/${dojo}`],
     ["Shiai", `/d/${dojo}/shiai`],
+    ["Challenges", `/d/${dojo}/challenges`, me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0],
     ["Wallet", `/d/${dojo}/wallet`],
     ["Market", `/d/${dojo}/shop`],
     ["Research", `/d/${dojo}/research`],

@@ -103,6 +103,12 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 - **Team matches** (`engine/team.ts`, table `team_matches`): any X vs Y; positional (wins, then ippon, then daihyōsen) or kachinuki (winner stays, a draw sends both off). The daihyōsen is ippon shōbu. Every bout is also an individual bout for Elo.
 - **Storage** (migration 0006): `matches.modifiers`, `matches.outcome`, `matches.team_match_id`, `matches.team_position`. The server re-derives the result from the event log under the bout's rules.
 
+## 7c. Recalibration, challenges, spectator betting (2026-12-03)
+
+- **Recalibrate** (Admin): bulk-set Elo and SHC. Elo changes are `rating_adjustments` rows (delta, reason) applied at their point in the replay timeline; SHC changes are ledger `adjustment` rows. Nothing is overwritten.
+- **Challenges** (`challenges`): pending → accepted → live → done (or declined / cancelled / void). The opponent is notified; accepted bouts are listed as upcoming; a court admin starts one, which opens the recorder pre-filled and closes betting. Committing links the bout (`matches.challenge_id`).
+- **Betting** (`bets`, `engine/betting.ts`): any member except the fighters, up to `betting.maxStake` per bout; stakes go to the bank. Pool first (winners split the losing pot pro rata, no edge); if nobody backed the loser, the house pays the odds quoted at bet time ((1 − edge)/p, capped). Draw / cancel / void refunds.
+
 ## 8. Open questions
 
 1. Market prices: the Tally form hides its item list behind logic, so the catalogue is loaded without prices. Send the price list when ready.

@@ -52,7 +52,10 @@ export interface Standing {
   history: BoutLine[];
 }
 
-export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: RuleSet): Map<string, Standing> {
+/** A manual rating correction, applied at its point in the timeline. */
+export interface RatingAdjustment { id: string; member: string; delta: number; playedOn: string; seq: number }
+
+export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: RuleSet, adjustments: RatingAdjustment[] = []): Map<string, Standing> {
   const table = new Map<string, Standing>();
   const ensure = (id: string, name = id): Standing => {
     let s = table.get(id);
@@ -78,7 +81,19 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
   players.forEach((p) => ensure(p.id, p.name));
 
   const ordered = [...matches].sort((a, b) => a.playedOn.localeCompare(b.playedOn) || a.seq - b.seq);
+  const adj = [...adjustments].sort((a, b) => a.playedOn.localeCompare(b.playedOn) || a.seq - b.seq);
+  let ai = 0;
+  const applyAdjustmentsBefore = (playedOn: string | null, seq: number) => {
+    while (ai < adj.length && (playedOn == null || adj[ai].playedOn < playedOn || (adj[ai].playedOn === playedOn && adj[ai].seq < seq))) {
+      const a = adj[ai++];
+      const s = ensure(a.member);
+      s.rating += a.delta;
+      s.peakRating = Math.max(s.peakRating, s.rating);
+      s.tier = tierFor(s.rating, rules.tiers);
+    }
+  };
   for (const m of ordered) {
+    applyAdjustmentsBefore(m.playedOn, m.seq);
     const red = ensure(m.red);
     const white = ensure(m.white);
     const ri = countIppons(m.redMarks);
@@ -132,5 +147,6 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
       s.tier = tierFor(s.rating, rules.tiers);
     }
   }
+  applyAdjustmentsBefore(null, 0);
   return table;
 }

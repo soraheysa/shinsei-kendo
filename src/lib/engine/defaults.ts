@@ -95,6 +95,8 @@ export const SHINSEI_RULES: RuleSet = {
     referralReward: 50,
     newcomerBonus: 0,
   },
+  // Spectator betting, pool first, house covers the rest (Sò 2026-12-03). Placeholders.
+  betting: { enabled: true, houseEdge: 0.05, minStake: 1, maxStake: 100, maxOdds: 10 },
   // Legacy bands translated with rating = 1200 + 2 × Rank Points
   // (180 → 1560, 140 → 1480, 100 → 1400, 60 → 1320, 20 → 1240).
   tiers: [
