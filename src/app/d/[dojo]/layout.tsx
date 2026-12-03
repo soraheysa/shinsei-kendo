@@ -26,7 +26,7 @@ export default async function DojoLayout({ children, params }: { children: React
     ...(me && d.mode === "live" ? [["Inbox", `/d/${dojo}/inbox`, unread] as [string, string, number]] : []),
   ];
   return (
-    <div className="min-h-dvh">
+    <div className="flex min-h-dvh flex-col">
       <header className="brand-band sticky top-0 z-10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>
@@ -56,7 +56,7 @@ export default async function DojoLayout({ children, params }: { children: React
         </div>
         <div className="brand-rule" />
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         {d.mode === "demo" && (
           <div className="mb-6">
             <Notice>
@@ -72,7 +72,7 @@ export default async function DojoLayout({ children, params }: { children: React
         )}
         {children}
       </main>
-      <footer className="mx-auto flex max-w-6xl items-center gap-3 px-4 pb-10 pt-4 text-xs text-ink-soft">
+      <footer className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 pb-6 pt-4 text-xs text-ink-soft">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
         <span>RMIT Shinsei Kendo Club · 新生</span>

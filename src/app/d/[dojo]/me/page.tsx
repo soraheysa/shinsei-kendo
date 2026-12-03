@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { ProfileForm, type ProfileValues } from "./ProfileForm";
+import { ProfileForm } from "./ProfileForm";
+import { profileValues } from "./values";
 
 export default async function MyProfile({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -17,15 +18,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
   }
   const m = d.members.find((x) => x.id === memberId)!;
   const det = d.details.find((x) => x.memberId === memberId);
-  const body = d.bodyMetrics.filter((b) => b.memberId === memberId);
-  const last = (k: string) => [...body].reverse().find((b) => b.metrics[k] != null)?.metrics[k];
-  const s = (x: unknown) => (x == null ? "" : String(x));
-  const v: ProfileValues = {
-    displayName: m.name, fullName: s(det?.fullName), phone: s(det?.phone), dateOfBirth: s(det?.dateOfBirth), studentId: s(det?.studentId),
-    kendoSince: s(m.kendoSince).slice(0, 7), grade: s(m.grade), gradeIssuedOn: s(det?.gradeIssuedOn), gradeIssuedPlace: s(det?.gradeIssuedPlace), hasCertificate: Boolean(det?.certificatePath), vkfNumber: s(det?.vkfNumber), style: s(m.style), previousDojo: s(det?.previousDojo),
-    heightCm: s(last("height_cm")), weightKg: s(last("weight_kg")),
-    emergencyName: s(det?.emergencyName), emergencyPhone: s(det?.emergencyPhone), medicalNotes: s(det?.medicalNotes),
-  };
+  const v = profileValues(d, memberId);
   const missing = [!det?.emergencyName && "emergency contact", !m.kendoSince && "kendo start date"].filter(Boolean);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
