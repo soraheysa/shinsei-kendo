@@ -36,7 +36,7 @@ Browser ──► Next.js on Vercel (server components + server actions)
 |---|---|
 | `alliances`, `dojos` | Tenancy. `dojos.rules` holds the RuleSet JSON. |
 | `profiles` | One per login (Supabase auth user). |
-| `members` | A person in a dojo: role (owner/admin/recorder/member), dan, start date, `invite_email` for auto-linking on first login, `is_bank` for the Central Bank. |
+| `members` | A person in a dojo: role (owner/admin/recorder/coach/emb/member), membership number, personal referral code, who referred them, dan, start date, `invite_email` for auto-linking on first login, `is_bank` for the Central Bank. |
 | `seasons`, `season_entries` | Season windows and each member's starting rating. |
 | `matches` | Red/white, ippon marks as arrays (`{Ⓜ,K}`), duration, encho, stake, status (pending → confirmed / disputed / void), who recorded and confirmed. |
 | `ledger` | Every SHC movement: opening, match, purchase, grant, buy_in, refund, adjustment, transfer. Balance = sum. |
@@ -76,15 +76,32 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 | **5. Multi-dojo** | Dojo onboarding, alliance ladder, inter-dojo bouts, public dojo pages | Later |
 | **6. Dojo website** | About, schedule, join form, news | Later |
 
-## 7. Open questions for Sò
+## 7. Round 2 (2026-12-03): rules confirmed and new features
 
-1. Meaning of ▲ and △ marks (red side counts ▲ as an ippon, white side subtracts it).
-2. How SHC is earned besides stakes (hayasuburi, attendance, admin grants?).
-3. Price of each buff, nerf and item.
-4. What a buy-in is.
-5. Who may record bouts (any member with opponent confirmation, or senpai only).
-6. Confirm the proposed starting ratings, tier bands, Tmax = 90 s, and the SHC stake rule.
+**Rules confirmed by Sò**
+- ▲ is a hansoku note, not a point. Two hansoku by the same player give the opponent one ippon (H). On paper only the 1st and 3rd hansoku are written. If both players reach their second hansoku at the same moment while tied (1–1, one hansoku each), both are noted, then removed, and counting starts fresh.
+- Only designated personnel (role recorder, admin or owner) log results.
+- SHC comes from admin awards and semester income, plus match stakes. Unused credit decays: 14 days grace, then 3% per inactive day (compounding), and a whole semester (120 days) without a bout wipes the balance. The clock starts at launch (2026-12-03), not at old sheet bouts.
+- Buy-back: at 0 SHC a member can buy back in by completing a challenge; each buy-back within 120 days makes the next one harder. The challenge ladder is a placeholder until the board sets it.
+
+**Effect on history:** with ▲ read correctly, 3 of the 142 sheet bouts change result (Thông ▲ vs Duy and Sò ▲ vs ▲ Thông become 0–0 draws; Thông ▲ vs ▲Ⓣ Mizuki becomes a Mizuki win) and 3 change scoreline only. The archive of old Rank Points still reproduces the sheet exactly.
+
+**New features**
+| Feature | What it does |
+|---|---|
+| Live shiai recorder | Start/pause (hajime/yame) with a running clock, auto-stop at time and on every ippon, encho, M/K/D/T buttons per side with timestamps, hansoku with reason dropdown, simultaneous hansoku, cancel ippon with reason dropdown, optional technique + note per ippon, undo, survives a page refresh, commit with summary. Stores the full event log with the bout. |
+| Coach assessments | Coaches score 10 dimensions (1–10) and leave remarks. Profile shows a radar chart: latest vs previous vs dojo average. Private to the member and coaches; coaches can mark a remark coaches-only. |
+| Physical stats | Height, weight, grip and pull strength, push-ups and hayasuburi per minute, plank, 2.4 km run, resting heart rate, with change since first measurement. Member or coach can add. Private. |
+| SHC policies | Semester income button, inactivity decay preview and posting, buy-back request and approval. |
+| Registration | Shinsei Challengers sign-up, kept short because most applicants are already club members. **RMIT student / staff**: sign in with an @rmit.edu.vn email (enforced server-side), display name, optional invitation code. **Alumni / Others**: any email, full name, display name, optional invitation code. The EMB team (`emb` role, plus owner/admin) gets an in-app notification and a badge on Admin, then confirms or rejects. Confirming gives a membership number and a personal invitation (referral) code, and pays the referrer the referral reward (default 50 SHC). `/join?ref=CODE` pre-fills the code. Everything else (contact, kendo background, emergency contact, medical notes, height/weight) is filled in on **My profile** after confirmation; private fields live in `member_details`, readable only by the member, the board and coaches. An optional per-type fee with a bank-transfer step is still supported in `rules.registration` but is off by default. |
+
+## 8. Open questions
+
+1. Market prices: the Tally form hides its item list behind logic, so the catalogue is loaded without prices. Send the price list when ready.
+2. The buy-back challenge ladder and reward per level.
+3. The referral reward (placeholder 50 SHC) and whether newcomers who use a code also get a bonus (placeholder 0). Fees are off by default; set one per type if the program ever charges.
+4. Confirm proposed starting ratings, tier bands, Tmax = 90 s and the SHC stake rule.
 
 ## Summary (again)
 
-The MVP is built, tested against your sheet (all 12 active players' Rank Points and W/D/L match), and makes Kendo Elo the official rank. To go live it needs the GitHub repo, a free Supabase project and a free Vercel project, plus your answers on the six open questions.
+The platform now covers the ladder, live shiai recording, SHC with decay and buy-back, coaching assessments and physical stats, and member registration with verification. To go live it needs a free Supabase project (run the five migrations and the seed) and a free Vercel project.

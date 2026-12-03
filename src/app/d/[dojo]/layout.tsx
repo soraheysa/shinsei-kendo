@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadDojo } from "@/lib/data";
+import { isEmb, isOfficial, loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
+import { NavLink } from "@/components/NavLink";
 import { signOut } from "./actions";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
@@ -9,35 +10,41 @@ export default async function DojoLayout({ children, params }: { children: React
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const me = d.me;
-  const isOfficial = me?.role && ["owner", "admin", "recorder"].includes(me.role);
-  const nav = [
+  const official = isOfficial(me?.role);
+  const toConfirm = isEmb(me?.role) ? d.registrations.filter((r) => r.status === "payment_submitted").length : 0;
+  const unread = d.notifications.filter((n) => !n.readAt).length;
+  const nav: [string, string, number?][] = [
     ["Ladder", `/d/${dojo}`],
     ["Shiai", `/d/${dojo}/shiai`],
     ["Wallet", `/d/${dojo}/wallet`],
     ["Market", `/d/${dojo}/shop`],
     ["Research", `/d/${dojo}/research`],
-    ...(isOfficial ? [["Admin", `/d/${dojo}/admin`]] : []),
+    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`] as [string, string]] : [["My profile", `/d/${dojo}/me`] as [string, string]]),
+    ...(official ? [["Admin", `/d/${dojo}/admin`, toConfirm] as [string, string, number]] : []),
+    ...(me && d.mode === "live" ? [["Inbox", `/d/${dojo}/inbox`, unread] as [string, string, number]] : []),
   ];
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--washi)_88%,transparent)] backdrop-blur">
+      <header className="brand-band sticky top-0 z-10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <Link href={`/d/${dojo}`} className="h-display text-lg font-semibold">
-            <span className="text-shu">真正</span> {d.dojo.name.replace("RMIT ", "")}
+          <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-horizontal.svg" alt="RMIT Shinsei Kendo Club" className="h-10 w-auto sm:h-11" />
           </Link>
           <nav className="flex flex-wrap gap-1 text-sm">
-            {nav.map(([label, href]) => (
-              <Link key={href} href={href} className="rounded-lg px-2.5 py-1.5 text-ink-soft hover:bg-paper hover:text-ink">
+            {nav.map(([label, href, badge]) => (
+              <NavLink key={href} href={href} exact={href === `/d/${dojo}`}>
                 {label}
-              </Link>
+                {badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${badge} waiting`}>{badge}</span> : null}
+              </NavLink>
             ))}
           </nav>
           <div className="ml-auto text-sm">
             {d.mode === "demo" ? (
-              <span className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-soft">Demo data</span>
+              <span className="rounded-full border border-white/20 px-2.5 py-1 text-xs text-band-ink-soft">Demo data</span>
             ) : me ? (
               <form action={signOut} className="flex items-center gap-2">
-                <span className="text-ink-soft">{me.email}</span>
+                <span className="text-band-ink-soft">{me.email}</span>
                 <button className="btn py-1 text-xs">Sign out</button>
               </form>
             ) : (
@@ -45,6 +52,7 @@ export default async function DojoLayout({ children, params }: { children: React
             )}
           </div>
         </div>
+        <div className="brand-rule" />
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8">
         {d.mode === "demo" && (
@@ -57,11 +65,16 @@ export default async function DojoLayout({ children, params }: { children: React
         )}
         {d.mode === "live" && me && !me.memberId && (
           <div className="mb-6">
-            <Notice tone="warn">Your login ({me.email}) is not linked to a member of this dojo yet. Ask an admin to add your email.</Notice>
+            <Notice tone="warn">Your login ({me.email}) is not a member of this dojo yet. <Link className="underline" href={`/d/${dojo}/join`}>Apply to join</Link>.</Notice>
           </div>
         )}
         {children}
       </main>
+      <footer className="mx-auto flex max-w-6xl items-center gap-3 px-4 pb-10 pt-4 text-xs text-ink-soft">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
+        <span>RMIT Shinsei Kendo Club · 新生</span>
+      </footer>
     </div>
   );
 }

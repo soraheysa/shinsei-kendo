@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 import { balances, loadDojo, standings } from "@/lib/data";
 import { Delta, PlayerLink, Sparkline, Stat, TierBadge } from "@/components/ui";
+import { isCoach } from "@/lib/data";
+import { Coaching } from "./Coaching";
+import { Radar } from "@/components/Radar";
 
 export default async function Profile({ params }: { params: Promise<{ dojo: string; slug: string }> }) {
   const { dojo, slug } = await params;
@@ -30,6 +33,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
           <h1 className="h-display text-4xl font-semibold">{member.name}</h1>
+          {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <TierBadge tier={s.tier} />
             {member.dan != null && <span>{member.dan > 0 ? `${member.dan}-dan` : "Mudansha"}</span>}
@@ -81,6 +85,22 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
           </table>
         </section>
       </div>
+
+      {d.mode === "demo" ? (
+        <div className="card grid items-center gap-4 p-4 md:grid-cols-[1fr_360px]">
+          <div>
+            <h2 className="h-display text-xl font-semibold">Coach assessment &amp; physical stats</h2>
+            <p className="mt-2 text-sm text-ink-soft">Once the database is connected, coaches score each member on the club&apos;s ten dimensions, leave remarks, and track measurements such as weight, height, grip and pull strength, push-ups and hayasuburi per minute. These are private to the member and the coaching team.</p>
+            <p className="mt-2 text-xs text-ink-soft">The chart shows the layout with sample numbers. It is not a real assessment.</p>
+          </div>
+          <Radar axes={d.rules.coaching.dimensions} series={[
+            { label: "Previous (sample)", values: Object.fromEntries(d.rules.coaching.dimensions.map((k, i) => [k, 4 + ((i * 3) % 4)])), color: "var(--gold)", dashed: true },
+            { label: "Latest (sample)", values: Object.fromEntries(d.rules.coaching.dimensions.map((k, i) => [k, 5 + ((i * 7) % 5)])), color: "var(--ai)" },
+          ]} />
+        </div>
+      ) : (
+        (isCoach(d.me?.role) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} />
+      )}
 
       <section className="card overflow-x-auto">
         <h2 className="h-display px-4 pt-4 text-xl font-semibold">Bout history</h2>

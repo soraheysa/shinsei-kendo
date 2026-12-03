@@ -15,6 +15,7 @@ type P = { id: string; name: string; balance: number };
 export function RecordForm({ dojo, players, me, lockSelf, currency, regulation }: { dojo: string; players: P[]; me: string; lockSelf: boolean; currency: string; regulation: number }) {
   const [state, action, pending] = useActionState(recordMatch, {} as { error?: string });
   const [red, setRed] = useState(me);
+  void lockSelf;
   const [white, setWhite] = useState("");
   const [rm, setRm] = useState<string[]>([]);
   const [wm, setWm] = useState<string[]>([]);
@@ -74,7 +75,7 @@ export function RecordForm({ dojo, players, me, lockSelf, currency, regulation }
         <label className="text-sm sm:col-span-4">Notes<input className="input mt-1" name="notes" placeholder="Buffs or nerfs used, shinpan, anything worth remembering" /></label>
       </div>
       {state?.error && <p className="text-sm font-medium text-shu">{state.error}</p>}
-      <button className="btn btn-primary" disabled={pending || !white || !red}>{pending ? "Saving…" : "Submit for confirmation"}</button>
+      <button className="btn btn-primary" disabled={pending || !white || !red} aria-busy={pending}>{pending ? "Saving…" : "Save bout"}</button>
     </form>
   );
 }

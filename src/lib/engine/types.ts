@@ -69,10 +69,56 @@ export interface ShcParams {
   /** "elo-stake": delta = round(bet * stakeScale * M * (S - E)). Zero-sum. */
   mode: "elo-stake";
   stakeScale: number;
+  /** Credit given to every active member at the start of a semester. */
+  semesterIncome: number;
+  /** Credits expire this many days after they were earned (oldest spent first). null = off. */
+  expiryDays: number | null;
+  /** After graceDays without a bout, lose percentPerDay % of the balance per
+   *  inactive day, compounding. The next bout stops it. null = off. */
+  decay: { percentPerDay: number; graceDays: number; wipeAfterDays: number | null; startsOn?: string } | null;
+  /** Buy-back when a balance hits 0: challenge gets harder with each buy-back in the window. */
+  buyBack: { windowDays: number; levels: { challenge: string; reward: number }[] };
 }
+
+export interface CoachingParams {
+  /** Radar chart axes, scored 1–10. */
+  dimensions: string[];
+  /** Physical / stamina stats a profile tracks. */
+  bodyMetrics: { key: string; label: string; unit: string; higherIsBetter: boolean | null }[];
+}
+
+export interface RecorderParams {
+  hansokuReasons: string[];
+  cancelReasons: string[];
+  techniques: string[];
+  /** Bout lengths the recorder can choose from, seconds. */
+  boutLengths: number[];
+}
+
+export interface RegistrationParams {
+  /** RMIT email domains. "rmit" applicants (students / staff) must sign in with one. */
+  studentDomains: string[];
+  /** Applicants must enter an existing member's referral code. */
+  requireReferralCode: boolean;
+  /** Who may apply, and an optional fee paid by bank transfer (0 = no payment step). */
+  memberTypes: { key: MemberType; label: string; fee: number }[];
+  /** Currency of the membership fee, e.g. "VND". */
+  feeCurrency: string;
+  /** Where applicants send the fee. null = not set up yet (EMB collects it in person). */
+  bank: { bankName: string; accountName: string; accountNumber: string; note: string } | null;
+  /** SHC credited to the referrer when EMB approves someone they referred. */
+  referralReward: number;
+  /** SHC credited to the newcomer who used a referral code. */
+  newcomerBonus: number;
+}
+
+export type MemberType = "rmit" | "alumni" | "other";
 
 export interface RuleSet {
   elo: EloParams;
   shc: ShcParams;
   tiers: Tier[];
+  coaching: CoachingParams;
+  recorder: RecorderParams;
+  registration: RegistrationParams;
 }

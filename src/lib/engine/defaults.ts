@@ -17,7 +17,84 @@ export const SHINSEI_RULES: RuleSet = {
     regulationSec: 90,
     timeWeight: 0.5,
   },
-  shc: { mode: "elo-stake", stakeScale: 2 },
+  shc: {
+    mode: "elo-stake",
+    stakeScale: 2,
+    semesterIncome: 100, // matches the 100 SHC every member started the sheet season with
+    expiryDays: null,
+    // Sò 2026-12-03: % based inactivity decay; a full semester (~4 months) inactive wipes the balance.
+    // startsOn: inactivity is counted from the platform launch, not from the last sheet bout.
+    decay: { percentPerDay: 3, graceDays: 14, wipeAfterDays: 120, startsOn: "2026-12-03" },
+    // PLACEHOLDER challenges: the club will set the real ladder.
+    buyBack: {
+      windowDays: 120,
+      levels: [
+        { challenge: "100 hayasuburi in one set", reward: 50 },
+        { challenge: "200 hayasuburi + 5 rounds kirikaeshi", reward: 50 },
+        { challenge: "300 hayasuburi + 10 rounds kirikaeshi", reward: 50 },
+        { challenge: "500 hayasuburi + 3 min kakari-geiko", reward: 50 },
+      ],
+    },
+  },
+  coaching: {
+    dimensions: ["Kamae & posture", "Footwork", "Seme", "Timing & maai", "Shikake-waza", "Oji-waza", "Zanshin", "Kiai & spirit", "Stamina", "Shiai mindset"],
+    bodyMetrics: [
+      { key: "height_cm", label: "Height", unit: "cm", higherIsBetter: null },
+      { key: "weight_kg", label: "Weight", unit: "kg", higherIsBetter: null },
+      { key: "grip_kg", label: "Grip strength", unit: "kg", higherIsBetter: true },
+      { key: "pull_kg", label: "Pull strength", unit: "kg", higherIsBetter: true },
+      { key: "pushups_1min", label: "Push-ups in 1 min", unit: "reps", higherIsBetter: true },
+      { key: "haya_1min", label: "Hayasuburi in 1 min", unit: "reps", higherIsBetter: true },
+      { key: "plank_s", label: "Plank hold", unit: "s", higherIsBetter: true },
+      { key: "run_2400_s", label: "2.4 km run", unit: "s", higherIsBetter: false },
+      { key: "resting_hr", label: "Resting heart rate", unit: "bpm", higherIsBetter: false },
+    ],
+  },
+  recorder: {
+    hansokuReasons: [
+      "Out of bounds (jōgai)",
+      "Dropped shinai",
+      "Touching opponent's shinai",
+      "Wakare-related hansoku",
+      "Slamming shinai on the floor",
+      "Passive play / stalling",
+      "Overly aggressive or rough play",
+      "Improper tsubazeriai",
+      "Other",
+    ],
+    cancelReasons: [
+      "Celebration / gattsu pose",
+      "Not enough quality after kōgi",
+      "Bad zanshin",
+      "Wrong target / not datotsu-bui",
+      "Hit with the wrong part of the shinai",
+      "Recorder error",
+      "Other",
+    ],
+    techniques: [
+      "Men", "Kote", "Dō", "Tsuki",
+      "Debana men", "Debana kote", "Kote-men", "Nidan waza", "Harai men", "Harai kote",
+      "Hiki men", "Hiki kote", "Hiki dō",
+      "Men kaeshi dō", "Kote kaeshi men", "Men suriage men", "Kote suriage men", "Men nuki dō", "Men uchi otoshi",
+      "Katate waza", "Jōdan", "Nitō", "Aiuchi decision",
+    ],
+    boutLengths: [90, 120, 180, 300],
+  },
+  registration: {
+    studentDomains: ["rmit.edu.vn"],
+    requireReferralCode: false,
+    // Most applicants are already club members, so no fee by default. A fee > 0
+    // turns on the bank-transfer step for that type.
+    memberTypes: [
+      { key: "rmit", label: "RMIT student / staff", fee: 0 },
+      { key: "alumni", label: "RMIT alumni", fee: 0 },
+      { key: "other", label: "Others", fee: 0 },
+    ],
+    feeCurrency: "VND",
+    bank: null,
+    referralReward: 50,
+    newcomerBonus: 0,
+  },
   // Legacy bands translated with rating = 1200 + 2 × Rank Points
   // (180 → 1560, 140 → 1480, 100 → 1400, 60 → 1320, 20 → 1240).
   tiers: [

@@ -6,8 +6,11 @@ Shiai tracking, Kendo Elo ranking and the SHC (Shinsei Hayasuburi Credit) econom
 |---|---|
 | **Ladder** | Official rank = Kendo Elo (expected score, dynamic K = 800/(N+20)+10, match multiplier M = Ippon factor × Time factor). Tiers Challenger → Bronze from rating bands. |
 | **Profiles** | Rating journey, record, ippon for/against, men/kote/dō/tsuki split, head-to-head, bout history with win probability and K × M. |
-| **Shiai log** | Record a bout by tapping strikes (first ippon auto-circled), stake SHC, opponent or a recorder confirms. |
-| **SHC wallet** | Every credit is a ledger row: openings, stake settlements, purchases, grants. Balance = sum of ledger. |
+| **Live recorder** | Courtside timer for designated recorders: hajime/yame, ippon timestamps, hansoku and cancellation reasons, technique notes, encho, commit. |
+| **Shiai log** | Every bout by day, with marks and rating change. Recorders can back-fill bouts. |
+| **Coaching** | Coach radar assessments and remarks, physical/stamina stats (private to member + coaches). |
+| **Registration** | Email-verified applications with optional student-domain and semester invite-code checks, board approval, role management. |
+| **SHC wallet** | Every credit is a ledger row: openings, stakes, purchases, grants, semester income, inactivity decay, buy-backs. Balance = sum of ledger. |
 | **Challenger Market** | Buffs, nerfs, hayasuburi skip/grant and club items. Orders are approved by an admin before credit moves. |
 | **Research lab** | Replays all bouts with any Elo parameters and reports Brier score, log-loss and favourite-win rate (MSc groundwork). |
 
@@ -26,7 +29,7 @@ npm run elo:report   # print the Elo ladder from the imported history
 
 ### Connect a real database
 
-1. Create a free Supabase project. In **SQL editor**, run `supabase/migrations/0001_init.sql`, then `supabase/seed.sql` (regenerate with `npm run gen:seed`).
+1. Create a free Supabase project. In **SQL editor**, run the files in `supabase/migrations/` in order (0001 → 0005, each file on its own; 0005 grants the API roles table access, which newer Supabase projects no longer do by default), then `supabase/seed.sql` (regenerate with `npm run gen:seed`).
 2. In **Authentication → Providers** enable Email (magic link) and optionally Google. Set the Site URL to your deployed URL.
 3. Give each member an `invite_email` in the `members` table; on first login their account links automatically. Set your own role to `owner`.
 4. Copy `.env.example` to `.env.local` (or Vercel env vars) and fill in the URL, anon key and service-role key.
