@@ -4,7 +4,7 @@ import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
-import { addMember, setMemberListed, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
+import { addMember, restoreMember, deleteMember, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
 import { AccessRow, GameLinkForm } from "./AccessRow";
 import { gradeLabel } from "@/lib/engine/access";
 
@@ -109,10 +109,10 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                     return (
                       <li key={m.id} className="flex flex-wrap items-center gap-2">
                         <span className="flex-1">{m.name}</span>
-                        <form action={setMemberListed} className="flex gap-1">
+                        <form action={restoreMember} className="flex gap-1">
                           <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="member" value={m.id} />
-                          <button name="action" value="restore" className="btn py-1 text-xs">Restore</button>
-                          {!history && <button name="action" value="delete" className="btn py-1 text-xs" title="No bouts or credit history, so it can be deleted for good">Delete for good</button>}
+                          <button className="btn py-1 text-xs">Restore</button>
+                          {!history && <button formAction={deleteMember} className="btn py-1 text-xs" title="No bouts or credit history, so it can be deleted for good">Delete for good</button>}
                         </form>
                       </li>
                     );
