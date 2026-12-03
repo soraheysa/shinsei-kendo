@@ -2,6 +2,7 @@
 import { useActionState, useState } from "react";
 import type { RegistrationParams } from "@/lib/engine/types";
 import { applyToJoin, submitPayment } from "../actions";
+import { ClaimFields } from "../me/GradeClaimForm";
 
 const F = ({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) => (
   <label className={`block text-sm ${wide ? "sm:col-span-2" : ""}`}>{label}<div className="mt-1">{children}</div></label>
@@ -65,9 +66,14 @@ export function JoinForm({ dojo, email, reg, referral, disabled }: { dojo: strin
           </F>
           <BankDetails reg={reg} fee={fee} />
         </div>
+        <details className="rounded-xl border border-line p-4">
+          <summary className="cursor-pointer text-sm font-semibold">I already hold 2 kyu or above</summary>
+          <p className="mt-2 text-xs text-ink-soft">Add your certificate so the Board of Training can verify it after you&apos;re confirmed. Lower kyu are given by the board after a club exam.</p>
+          <div className="mt-3"><ClaimFields optional /></div>
+        </details>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required className="mt-1" /> I agree to the Shinsei Challengers rules and to the club storing my details to run the program.</label>
       </fieldset>
-      <p className="text-xs text-ink-soft">Kendo background, contact and emergency details, and body stats go on your profile after you&apos;re confirmed.</p>
+      <p className="text-xs text-ink-soft">Contact and emergency details, and body stats go on your profile after you&apos;re confirmed.</p>
       {state?.error && <p className="text-sm font-medium text-shu">{state.error}</p>}
       <button className="btn btn-primary" disabled={disabled || pending || !emailOk}>{pending ? "Sending…" : "Register"}</button>
     </form>

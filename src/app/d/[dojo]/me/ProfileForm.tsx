@@ -1,12 +1,12 @@
 "use client";
-import { useActionState, useState } from "react";
-import { GRADES, gradeLabel, needsCertificate } from "@/lib/engine/access";
+import { useActionState } from "react";
+import { gradeLabel } from "@/lib/engine/access";
 import { updateMemberAsAdmin, updateMyProfile } from "../actions";
 
 export interface ProfileValues {
   displayName: string; fullName: string; phone: string; dateOfBirth: string; studentId: string;
   kendoSince: string; grade: string; style: string; previousDojo: string;
-  gradeIssuedOn: string; gradeIssuedPlace: string; hasCertificate: boolean; vkfNumber: string;
+  gradeVerified: boolean; gradeIssuedOn: string; gradeIssuedPlace: string; hasCertificate: boolean; vkfNumber: string;
   heightCm: string; weightKg: string; emergencyName: string; emergencyPhone: string; medicalNotes: string;
 }
 
@@ -14,11 +14,9 @@ const F = ({ label, hint, children, wide }: { label: string; hint?: string; chil
   <label className={`block text-sm ${wide ? "sm:col-span-2" : ""}`}>{label}<div className="mt-1">{children}</div>{hint && <span className="mt-1 block text-xs text-ink-soft">{hint}</span>}</label>
 );
 
-/** admin: an owner/admin editing someone else's record (adds email, relaxes the certificate rule). */
+/** admin: an owner/admin editing someone else's record (adds email). */
 export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: ProfileValues; disabled?: boolean; admin?: { memberId: string; email: string; linked: boolean } }) {
   const [state, action, pending] = useActionState(admin ? updateMemberAsAdmin : updateMyProfile, {} as { error?: string; ok?: boolean });
-  const [grade, setGrade] = useState(v.grade);
-  const cert = needsCertificate(grade);
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="dojo" value={dojo} />
@@ -40,22 +38,13 @@ export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: Pro
         <section className="card grid gap-4 p-5 sm:grid-cols-2">
           <h2 className="h-display text-xl font-semibold sm:col-span-2">Kendo background</h2>
           <F label="Started kendo (month)"><input className="input" name="kendo_since" type="month" defaultValue={v.kendoSince} /></F>
-          <F label="Grade (kyu / dan)" hint={cert ? "2 kyu and above: add the certificate below." : undefined}>
-            <select className="input" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)}>
-              <option value="">No grade yet</option>
-              {GRADES.map((g) => <option key={g} value={g}>{gradeLabel(g)}</option>)}
-            </select>
-          </F>
-          {cert && (
-            <div className="grid gap-4 rounded-xl border border-line bg-washi p-3 sm:col-span-2 sm:grid-cols-3">
-              <F label="Certificate image *" hint={v.hasCertificate ? "Already uploaded. Choose a file only to replace it." : "JPG, PNG or PDF, up to 5 MB."}>
-                <input className="input" name="certificate" type="file" accept="image/*,application/pdf" required={!admin && !v.hasCertificate} />
-              </F>
-              <F label="Date issued *"><input className="input" name="grade_issued_on" type="date" required={!admin} defaultValue={v.gradeIssuedOn} /></F>
-              <F label="Place issued *" hint="e.g. VKF, Ho Chi Minh City"><input className="input" name="grade_issued_place" required={!admin} defaultValue={v.gradeIssuedPlace} /></F>
+          <div className="text-sm">Grade (kyu / dan)
+            <div className="mt-1 rounded-xl border border-line bg-washi px-3 py-2">
+              <b>{gradeLabel(v.grade || null)}</b>
+              {v.grade && <span className={`ml-2 text-xs ${v.gradeVerified ? "text-ok" : "text-ink-soft"}`}>{v.gradeVerified ? "✓ verified by the board" : "self-declared, not verified yet"}</span>}
             </div>
-          )}
-          {!cert && <><input type="hidden" name="grade_issued_on" value={v.gradeIssuedOn} /><input type="hidden" name="grade_issued_place" value={v.gradeIssuedPlace} /></>}
+            <span className="mt-1 block text-xs text-ink-soft">{admin ? "Grades are set on the Admin desk (Grades), by the Board of Training and above." : "Grades are given by the Board of Training. Already 2 kyu or above? Send your certificate below."}</span>
+          </div>
           <F label="VKF member number (optional)" hint="Vietnam Kendo Federation, so the board can update VKF records."><input className="input" name="vkf_number" defaultValue={v.vkfNumber} maxLength={40} /></F>
           <F label="Style"><select className="input" name="style" defaultValue={v.style}><option value="">Ittō (one sword)</option><option value="nito">Nitō (two swords)</option><option value="jodan">Jōdan</option></select></F>
           <F label="Previous dojo"><input className="input" name="previous_dojo" defaultValue={v.previousDojo} /></F>

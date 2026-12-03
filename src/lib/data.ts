@@ -36,10 +36,10 @@ export const BOARDS: { key: Board; label: string; hint: string }[] = [
 export const levelLabel = (r: Role | null | undefined) =>
   LEVELS.find((l) => l.role === r)?.label ?? (r === "member" ? "Shiaisha" : r ? `${r[0].toUpperCase()}${r.slice(1)} (legacy)` : "—");
 
-export type Perm = "manage" | "approve_members" | "grant_shc" | "adjust_elo" | "propose_elo" | "discipline";
+export type Perm = "manage" | "approve_members" | "grant_shc" | "adjust_elo" | "propose_elo" | "discipline" | "grade";
 type Who = { role: Role | null; boards?: Board[] } | null | undefined;
 
-/** Mirrors public.can() in the database (migration 0009). */
+/** Mirrors public.can() in the database (migrations 0009, 0012). */
 export function can(who: Who, perm: Perm): boolean {
   if (!who?.role) return false;
   const r = who.role, b = who.boards ?? [];
@@ -51,6 +51,8 @@ export function can(who: Who, perm: Perm): boolean {
     case "grant_shc": return r === "emb" || (board && (b.includes("emb") || b.includes("boa")));
     case "propose_elo": return board && b.includes("bot");
     case "discipline": return board && b.includes("boa");
+    /** Assign grades and confirm grade claims: BoT and above. */
+    case "grade": return board && b.includes("bot");
     default: return false;
   }
 }
@@ -80,7 +82,29 @@ export interface Member {
   bogu?: boolean;
   /** "3kyu", "1dan" … */
   grade?: string | null;
+  /** false = entered by the member before grades were board-assigned. */
+  gradeVerified?: boolean;
 }
+
+/** A 2 kyu+ grade claimed with a certificate, waiting for BoT and above. */
+export interface GradeClaim {
+  id: string;
+  profileId: string | null;
+  memberId: string | null;
+  registrationId: string | null;
+  grade: string;
+  issuedOn: string;
+  issuedPlace: string;
+  certificatePath: string;
+  /** pending → approved | rejected | withdrawn */
+  status: string;
+  note: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+/** One change to a member's grade. */
+export interface GradeEvent { id: string; memberId: string; from: string | null; to: string | null; source: "claim" | "assigned"; note: string | null; createdAt: string }
 
 /** On the club list: not the bank, not removed. */
 export const isListed = (m: { isBank: boolean; active?: boolean }) => !m.isBank && m.active !== false;
@@ -267,6 +291,10 @@ export interface DojoData {
   /** Full event logs of live-recorded bouts, by match id. */
   events: Record<string, unknown[]>;
   boards: BoardSeat[];
+  /** Grade claims visible to this user (own, or all for BoT and above / EMB), newest first. */
+  gradeClaims: GradeClaim[];
+  /** Grade history, oldest first. */
+  gradeEvents: GradeEvent[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
   pendingAdjustments: { id: string; member: string; delta: number; reason: string; createdAt: string }[];
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean } | null;
@@ -337,7 +365,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [],
+    boards: [], gradeClaims: [], gradeEvents: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -350,7 +378,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -368,6 +396,9 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("bets").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(1000),
     sb.from("rating_adjustments").select("*").eq("dojo_id", dojo.id).order("played_on").order("seq"),
     sb.from("board_memberships").select("*").eq("dojo_id", dojo.id),
+    // Missing tables (migration 0012 not run yet) just mean no claims or history.
+    sb.from("grade_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(300),
+    sb.from("grade_events").select("*").eq("dojo_id", dojo.id).order("created_at"),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -392,7 +423,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
-    bogu: Boolean(m.bogu), grade: m.grade ?? null, active: m.active !== false,
+    bogu: Boolean(m.bogu), grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
   return {
@@ -439,6 +470,12 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     pendingAdjustments: (adjustments.data ?? []).filter((a) => a.status === "pending")
       .map((a) => ({ id: a.id, member: a.member_id, delta: Number(a.delta), reason: a.reason, createdAt: a.created_at })),
     boards: boardRows,
+    gradeClaims: (claims.data ?? []).map((c) => ({
+      id: c.id, profileId: c.profile_id, memberId: c.member_id, registrationId: c.registration_id, grade: c.grade,
+      issuedOn: c.issued_on, issuedPlace: c.issued_place, certificatePath: c.certificate_path, status: c.status,
+      note: c.note, createdAt: c.created_at, decidedAt: c.decided_at,
+    })),
+    gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {
       profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null,

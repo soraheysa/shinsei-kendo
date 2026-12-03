@@ -4,11 +4,13 @@ import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
 import { fmtFee } from "../join/JoinForm";
-import { addMember, restoreMember, deleteMember, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
+import { addMember, restoreMember, deleteMember, decideGradeClaim, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
 import { AccessRow, GameLinkForm } from "./AccessRow";
 import { SemesterRow } from "./SemesterForm";
 import { clubToday, currentSemester, incomeMemo, nextSemester, semesterDays, sortSemesters } from "@/lib/engine/semester";
 import { gradeLabel } from "@/lib/engine/access";
+import { AssignGradeForm } from "./GradeForms";
+import { supabaseService } from "@/lib/supabase/server";
 
 export default async function Admin({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -38,6 +40,14 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
   const nextSem = nextSemester(sems, today);
   const incomeDue = curSem && !d.ledger.some((l) => l.kind === "income" && l.memo === incomeMemo(curSem)) ? curSem : null;
   const openBuyBacks = d.buyBacks.filter((b) => ["requested", "assigned"].includes(b.status));
+  const grader = can(d.me, "grade");
+  const claimsToCheck = grader && d.mode === "live" ? d.gradeClaims.filter((c) => c.status === "pending" && c.memberId) : [];
+  const certUrls = new Map<string, string>();
+  for (const c of claimsToCheck) {
+    const { data } = await supabaseService().storage.from("certificates").createSignedUrl(c.certificatePath, 600);
+    if (data?.signedUrl) certUrls.set(c.id, data.signedUrl);
+  }
+  const recentGrades = [...d.gradeEvents].reverse().slice(0, 8);
 
   return (
     <div className="space-y-6">
@@ -68,6 +78,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                     <span className="rounded-full border border-line px-2 text-xs text-ok">✓ email verified</span>
                     {r.rmitEmail ? <span className="rounded-full border border-line px-2 text-xs text-ok">✓ RMIT email</span> : <span className="rounded-full border border-line px-2 text-xs text-ink-soft">personal email</span>}
                     {referrer && <span className="rounded-full border border-line px-2 text-xs text-ai">referred by {referrer.name}</span>}
+                    {d.gradeClaims.filter((c) => c.registrationId === r.id && c.status === "pending").map((c) => <span key={c.id} className="rounded-full border border-line px-2 text-xs">claims {gradeLabel(c.grade)}, BoT verifies after you confirm</span>)}
                   </div>
                   <div className="mt-2 text-sm">{r.email} · registered {r.createdAt.slice(0, 10)}</div>
                   {r.feeDue > 0 && (
@@ -96,6 +107,50 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
               </details>
             )}
           </div>
+        </section>
+      )}
+
+      {grader && (
+        <section id="grades" className="card space-y-4 p-4">
+          <div>
+            <h2 className="h-display text-xl font-semibold">Grades (Board of Training and above)</h2>
+            <p className="text-xs text-ink-soft">Members can&apos;t set their own grade. Assign 9 kyu to 3 kyu after club exams; confirm 2 kyu and above from the certificate members send. Every change is kept in the grade history.</p>
+          </div>
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold">Certificates to check ({claimsToCheck.length})</h3>
+            {claimsToCheck.length === 0 && <p className="text-sm text-ink-soft">Nothing waiting.</p>}
+            {claimsToCheck.map((c) => {
+              const m = byId.get(c.memberId!);
+              return (
+                <div key={c.id} className="rounded-xl border border-line p-3">
+                  <div className="flex flex-wrap items-baseline gap-2 text-sm">
+                    <b>{m?.name ?? "Member"}</b><span>claims <b>{gradeLabel(c.grade)}</b></span>
+                    <span className="text-ink-soft">now {gradeLabel(m?.grade)}{m?.grade && !m.gradeVerified ? " (self-declared)" : ""}</span>
+                    <span className="text-ink-soft">· issued {c.issuedOn}, {c.issuedPlace} · sent {c.createdAt.slice(0, 10)}</span>
+                    {certUrls.get(c.id) ? <a className="underline" href={certUrls.get(c.id)} target="_blank" rel="noreferrer">View certificate</a> : <span className="text-shu">certificate link unavailable</span>}
+                  </div>
+                  <form action={decideGradeClaim} className="mt-2 flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={c.id} />
+                    <input name="note" className="input max-w-xs" placeholder="Note to member (optional)" />
+                    <button name="decision" value="approve" className="btn btn-primary">Confirm grade</button>
+                    <button name="decision" value="reject" className="btn">Reject</button>
+                  </form>
+                </div>
+              );
+            })}
+          </div>
+          <div className="space-y-2 border-t border-line pt-3">
+            <h3 className="text-sm font-semibold">Assign a grade</h3>
+            <AssignGradeForm dojo={dojo} members={d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name, grade: m.grade ?? null }))} />
+          </div>
+          {recentGrades.length > 0 && (
+            <details className="border-t border-line pt-3 text-sm">
+              <summary className="cursor-pointer text-ink-soft">Recent grade changes</summary>
+              <ul className="mt-2 space-y-1">
+                {recentGrades.map((g) => <li key={g.id}>{g.createdAt.slice(0, 10)} · {byId.get(g.memberId)?.name ?? "?"}: {gradeLabel(g.from)} → <b>{gradeLabel(g.to)}</b> · {g.source === "claim" ? "certificate confirmed" : "assigned"}{g.note ? ` · ${g.note}` : ""}</li>)}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 

@@ -6,7 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
-import { GRADES, needsCertificate, validateAccess, type Seat } from "@/lib/engine/access";
+import { GRADES, danOf, gradeLabel, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, type AppliedModifier } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
@@ -451,6 +451,27 @@ async function notify(dojoId: string, profileId: string | null | undefined, titl
   await supabaseService().from("notifications").insert({ dojo_id: dojoId, profile_id: profileId, title, body, link });
 }
 
+/** Owner, Admin and BoT seats: the people who verify grades. */
+async function notifyGraders(dojoId: string, title: string, body: string, link: string) {
+  const svc = supabaseService();
+  const { data: seats } = await svc.from("board_memberships").select("member_id").eq("dojo_id", dojoId).eq("board", "bot");
+  const botIds = (seats ?? []).map((x) => x.member_id);
+  const { data: people } = await svc.from("members").select("id, profile_id, role").eq("dojo_id", dojoId).eq("active", true).not("profile_id", "is", null);
+  const rows = (people ?? []).filter((p) => ["owner", "admin"].includes(p.role) || (p.role === "board" && botIds.includes(p.id)))
+    .map((p) => ({ dojo_id: dojoId, profile_id: p.profile_id, title, body, link }));
+  if (rows.length) await svc.from("notifications").insert(rows);
+}
+
+/** Uploads a certificate (image or PDF, 5 MB max) to the private bucket. */
+async function uploadCertificate(file: File, folder: string): Promise<{ path: string } | { error: string }> {
+  if (file.size > 5 * 1024 * 1024) return { error: "Certificate must be 5 MB or smaller." };
+  if (!/^image\/|^application\/pdf$/.test(file.type)) return { error: "Certificate must be an image (JPG, PNG…) or a PDF." };
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
+  const path = `${folder}/certificate-${Date.now()}.${ext}`;
+  const { error } = await supabaseService().storage.from("certificates").upload(path, file, { contentType: file.type, upsert: false });
+  return error ? { error: error.message } : { path };
+}
+
 export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
@@ -478,14 +499,30 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
     if (!hit) return { error: "We couldn't find that invitation code. Check it with the member who gave it to you, or leave it blank." };
     referredBy = hit.id;
   } else if (reg.requireReferralCode) return { error: "An invitation code from a current member is required." };
+  // Optional: an existing 2 kyu+ grade, verified later by BoT and above.
+  const claimGrade = str(f, "claim_grade");
+  const claimFile = f.get("certificate");
+  if (claimGrade) {
+    const problem = validateClaim({ grade: claimGrade, issuedOn: str(f, "grade_issued_on"), issuedPlace: str(f, "grade_issued_place"), hasFile: claimFile instanceof File && claimFile.size > 0 });
+    if (problem) return { error: problem };
+  }
   const fee = feeFor(reg, memberType);
   const status = statusAfterApply(fee, null);
-  const { error } = await svc.from("registrations").insert({
+  const { data: created, error } = await svc.from("registrations").insert({
     dojo_id: d.dojo.id, profile_id: d.me.profileId, member_type: memberType, email: d.me.email,
     rmit_email: rmitEmail, display_name: displayName, full_name: fullName,
     referral_code_used: code || null, referred_by: referredBy, fee_due: fee, consent: true, status,
-  });
+  }).select("id").single();
   if (error) return { error: error.message.includes("registrations_one_open") ? "You already have a registration in progress." : error.message };
+  if (claimGrade && claimFile instanceof File) {
+    const up = await uploadCertificate(claimFile, `${d.dojo.id}/applicants/${d.me.profileId}`);
+    if ("error" in up) return { error: `Your registration was sent, but the certificate didn't upload (${up.error}). Add it from your profile once you're confirmed.` };
+    const { error: ce } = await svc.from("grade_claims").insert({
+      dojo_id: d.dojo.id, profile_id: d.me.profileId, registration_id: created.id, grade: claimGrade,
+      issued_on: str(f, "grade_issued_on"), issued_place: str(f, "grade_issued_place").slice(0, 120), certificate_path: up.path,
+    });
+    if (ce) return { error: `Your registration was sent, but the grade claim wasn't saved (${ce.message}). Add it from your profile once you're confirmed.` };
+  }
   if (status === "payment_submitted")
     await notifyEmb(d.dojo.id, "New registration to confirm", `${displayName} (${reg.memberTypes.find((t) => t.key === memberType)?.label}).`, `/d/${dojo}/admin#applications`);
   revalidatePath(`/d/${dojo}`, "layout");
@@ -562,6 +599,9 @@ export async function decideRegistration(f: FormData) {
       if (le) throw new Error(le.message);
     }
     await svc.from("registrations").update({ status: "approved", member_id: member.id, decided_by: d.me.profileId, decided_at: now, admin_note: note }).eq("id", id);
+    // A grade claimed at sign-up now belongs to the member and waits for BoT and above.
+    const { data: linked } = await svc.from("grade_claims").update({ member_id: member.id }).eq("registration_id", r.id).eq("status", "pending").select("grade");
+    if (linked?.length) await notifyGraders(d.dojo.id, "Grade to verify", `${display} claims ${gradeLabel(linked[0].grade)} (certificate attached).`, `/d/${dojo}/admin#grades`);
     await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.`, `/d/${dojo}/me`);
     if (r.referredBy && reg.referralReward > 0) {
       const referrer = await svc.from("members").select("profile_id").eq("id", r.referredBy).maybeSingle();
@@ -573,6 +613,7 @@ export async function decideRegistration(f: FormData) {
     await notify(d.dojo.id, r.profileId, "Please check your membership payment", note ?? "We couldn't find your transfer yet.", link);
   } else {
     await svc.from("registrations").update({ status: "rejected", decided_by: d.me.profileId, decided_at: now, admin_note: note }).eq("id", id);
+    await svc.from("grade_claims").update({ status: "withdrawn" }).eq("registration_id", r.id).eq("status", "pending");
     await notify(d.dojo.id, r.profileId, "Your application was not approved", note ?? "Talk to a board member for details.", link);
   }
   revalidatePath(`/d/${dojo}`, "layout");
@@ -583,7 +624,7 @@ export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Only registered members can edit a profile." };
-  return saveProfile(d, d.me.memberId, f, false);
+  return saveProfile(d, d.me.memberId, f);
 }
 
 /** Owner/admin: edit any member's profile, personal details and email. */
@@ -610,46 +651,27 @@ export async function updateMemberAsAdmin(_: unknown, f: FormData): Promise<{ er
     const { error: ie } = await svc.from("members").update({ invite_email: email || null }).eq("id", m.id);
     if (ie) return { error: ie.message };
   }
-  const r = await saveProfile(d, m.id, f, true);
+  const r = await saveProfile(d, m.id, f);
   if (r.ok) revalidatePath(`/d/${dojo}/admin/members`, "layout");
   return r;
 }
 
-async function saveProfile(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, f: FormData, asAdmin: boolean): Promise<{ error?: string; ok?: boolean }> {
+async function saveProfile(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, f: FormData): Promise<{ error?: string; ok?: boolean }> {
   const t = (k: string) => str(f, k) || null;
   const n = (k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
   const displayName = str(f, "display_name");
   if (!displayName) return { error: "Display name can't be empty." };
-  const grade = str(f, "grade") || null;
-  if (grade && !GRADES.includes(grade)) return { error: "Pick a grade from the list." };
-  const prevDetails = d.details.find((x) => x.memberId === memberId);
-  const issuedOn = t("grade_issued_on"), issuedPlace = t("grade_issued_place");
-  let certificatePath = prevDetails?.certificatePath ?? null;
-  const file = f.get("certificate");
-  if (file instanceof File && file.size > 0) {
-    if (file.size > 5 * 1024 * 1024) return { error: "Certificate image must be 5 MB or smaller." };
-    if (!/^image\/|^application\/pdf$/.test(file.type)) return { error: "Certificate must be an image (JPG, PNG…) or a PDF." };
-    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
-    const path = `${d.dojo.id}/${memberId}/certificate-${Date.now()}.${ext}`;
-    const { error: ue } = await supabaseService().storage.from("certificates").upload(path, file, { contentType: file.type, upsert: false });
-    if (ue) return { error: `Upload failed: ${ue.message}` };
-    certificatePath = path;
-  }
-  // Admins may record a grade before the member uploads the certificate.
-  if (!asAdmin && needsCertificate(grade) && (!certificatePath || !issuedOn || !issuedPlace))
-    return { error: "For 2 kyu and above, add the certificate image, the date it was issued and where it was issued." };
-  const danNum = grade?.endsWith("dan") ? Number(grade.replace("dan", "")) : 0;
+  // Grade and certificate are not edited here: BoT and above assign grades (requestGradeVerification / assignGrade).
   // Authorisation is checked by the caller; the service key writes only this member's rows.
   const svc = supabaseService();
   const { error: me } = await svc.from("members").update({
-    display_name: displayName, grade, dan: danNum, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
+    display_name: displayName, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
   }).eq("id", memberId).eq("dojo_id", d.dojo.id);
   if (me) return { error: me.message };
   const { error: de } = await svc.from("member_details").upsert({
     member_id: memberId, dojo_id: d.dojo.id, full_name: t("full_name"), phone: t("phone"), date_of_birth: t("date_of_birth"),
     student_id: t("student_id"), previous_dojo: t("previous_dojo"), emergency_name: t("emergency_name"),
     emergency_phone: t("emergency_phone"), medical_notes: t("medical_notes"), updated_at: new Date().toISOString(),
-    grade_issued_on: issuedOn, grade_issued_place: issuedPlace, certificate_path: certificatePath,
     vkf_number: (t("vkf_number") ?? "")?.slice(0, 40) || null,
   });
   if (de) return { error: de.message };
@@ -662,6 +684,93 @@ async function saveProfile(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>,
   }
   revalidatePath(`/d/${d.dojo.slug}`, "layout");
   return { ok: true };
+}
+
+/** A member asks BoT and above to verify a 2 kyu+ grade they already hold. */
+export async function requestGradeVerification(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Only registered members can do this." };
+  const memberId = d.me.memberId;
+  if (d.gradeClaims.some((c) => c.memberId === memberId && c.status === "pending")) return { error: "You already have a grade waiting for the board. Withdraw it first to send a new one." };
+  const file = f.get("certificate");
+  const grade = str(f, "grade"), issuedOn = str(f, "grade_issued_on"), issuedPlace = str(f, "grade_issued_place");
+  const problem = validateClaim({ grade, issuedOn, issuedPlace, hasFile: file instanceof File && file.size > 0 });
+  if (problem) return { error: problem };
+  const up = await uploadCertificate(file as File, `${d.dojo.id}/${memberId}`);
+  if ("error" in up) return { error: `Upload failed: ${up.error}` };
+  const { error } = await supabaseService().from("grade_claims").insert({
+    dojo_id: d.dojo.id, profile_id: d.me.profileId, member_id: memberId, grade, issued_on: issuedOn, issued_place: issuedPlace.slice(0, 120), certificate_path: up.path,
+  });
+  if (error) return { error: error.message };
+  const me = d.members.find((m) => m.id === memberId);
+  await notifyGraders(d.dojo.id, "Grade to verify", `${me?.name ?? "A member"} claims ${gradeLabel(grade)} (certificate attached).`, `/d/${dojo}/admin#grades`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: true };
+}
+
+export async function withdrawGradeClaim(f: FormData) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d?.me?.memberId) throw new Error("Sign in first");
+  await supabaseService().from("grade_claims").update({ status: "withdrawn" })
+    .eq("id", str(f, "id")).eq("member_id", d.me.memberId).eq("status", "pending");
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+/** Writes a member's new grade and its history row. Caller has checked can(…, "grade"). */
+async function setGrade(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, grade: string | null, source: "claim" | "assigned", claimId: string | null, note: string | null) {
+  const svc = supabaseService();
+  const before = d.members.find((m) => m.id === memberId)?.grade ?? null;
+  const { error } = await svc.from("members").update({ grade, dan: danOf(grade), grade_verified: grade != null }).eq("id", memberId).eq("dojo_id", d.dojo.id);
+  if (error) return error.message;
+  const { error: he } = await svc.from("grade_events").insert({
+    dojo_id: d.dojo.id, member_id: memberId, from_grade: before, to_grade: grade, source, claim_id: claimId, note, created_by: d.me!.profileId,
+  });
+  return he?.message ?? null;
+}
+
+/** BoT and above: confirm or reject a claimed grade. */
+export async function decideGradeClaim(f: FormData) {
+  const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !can(d.me, "grade")) throw new Error("Board of Training and above only");
+  const c = d.gradeClaims.find((x) => x.id === id);
+  if (!c || c.status !== "pending" || !c.memberId) throw new Error("This claim isn't waiting for a decision");
+  const m = d.members.find((x) => x.id === c.memberId);
+  if (!m) throw new Error("Member not found");
+  const note = str(f, "note") || null;
+  const svc = supabaseService();
+  const now = new Date().toISOString();
+  if (decision === "approve") {
+    const err = await setGrade(d, m.id, c.grade, "claim", c.id, note);
+    if (err) throw new Error(err);
+    await svc.from("member_details").upsert({ member_id: m.id, dojo_id: d.dojo.id, grade_issued_on: c.issuedOn, grade_issued_place: c.issuedPlace, certificate_path: c.certificatePath, updated_at: now });
+  }
+  await svc.from("grade_claims").update({ status: decision === "approve" ? "approved" : "rejected", decided_by: d.me.profileId, decided_at: now, note }).eq("id", c.id).eq("status", "pending");
+  const profile = (await svc.from("members").select("profile_id").eq("id", m.id).maybeSingle()).data?.profile_id;
+  await notify(d.dojo.id, profile, decision === "approve" ? `Grade confirmed: ${gradeLabel(c.grade)}` : "Your grade claim wasn't confirmed",
+    note ?? (decision === "approve" ? "The Board of Training checked your certificate." : "Talk to the Board of Training for details."), `/d/${dojo}/me`);
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+/** BoT and above: give a member a grade (e.g. after a club exam), or clear it. */
+export async function assignGrade(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !can(d.me, "grade")) return { error: "Only the Board of Training and above can assign grades." };
+  const m = d.members.find((x) => x.id === str(f, "member") && isListed(x));
+  if (!m) return { error: "Pick a member." };
+  const grade = str(f, "grade") || null;
+  if (grade && !GRADES.includes(grade)) return { error: "Pick a grade from the list." };
+  if (grade === (m.grade ?? null) && m.gradeVerified) return { error: `${m.name} already holds ${gradeLabel(grade)}.` };
+  const note = str(f, "note").slice(0, 200) || null;
+  const err = await setGrade(d, m.id, grade, "assigned", null, note);
+  if (err) return { error: err };
+  const profile = (await supabaseService().from("members").select("profile_id").eq("id", m.id).maybeSingle()).data?.profile_id;
+  await notify(d.dojo.id, profile, grade ? `New grade: ${gradeLabel(grade)}` : "Your grade was cleared", note ?? "Set by the Board of Training.", `/d/${dojo}/me`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `${m.name}: ${gradeLabel(grade)}` };
 }
 
 export async function markNotificationsRead(f: FormData) {
