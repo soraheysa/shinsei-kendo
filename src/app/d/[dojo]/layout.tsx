@@ -24,14 +24,15 @@ export default async function DojoLayout({ children, params }: { children: React
   ];
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--washi)_88%,transparent)] backdrop-blur">
+      <header className="brand-band sticky top-0 z-10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <Link href={`/d/${dojo}`} className="h-display text-lg font-semibold">
-            <span className="text-shu">新生</span> {d.dojo.name.replace("RMIT ", "")}
+          <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-horizontal.svg" alt="RMIT Shinsei Kendo Club" className="h-10 w-auto sm:h-11" />
           </Link>
           <nav className="flex flex-wrap gap-1 text-sm">
             {nav.map(([label, href, badge]) => (
-              <Link key={href} href={href} className="rounded-lg px-2.5 py-1.5 text-ink-soft hover:bg-paper hover:text-ink">
+              <Link key={href} href={href} className="rounded-lg px-2.5 py-1.5 text-band-ink-soft hover:bg-white/10 hover:text-band-ink">
                 {label}
                 {badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${badge} waiting`}>{badge}</span> : null}
               </Link>
@@ -39,10 +40,10 @@ export default async function DojoLayout({ children, params }: { children: React
           </nav>
           <div className="ml-auto text-sm">
             {d.mode === "demo" ? (
-              <span className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-soft">Demo data</span>
+              <span className="rounded-full border border-white/20 px-2.5 py-1 text-xs text-band-ink-soft">Demo data</span>
             ) : me ? (
               <form action={signOut} className="flex items-center gap-2">
-                <span className="text-ink-soft">{me.email}</span>
+                <span className="text-band-ink-soft">{me.email}</span>
                 <button className="btn py-1 text-xs">Sign out</button>
               </form>
             ) : (
@@ -50,6 +51,7 @@ export default async function DojoLayout({ children, params }: { children: React
             )}
           </div>
         </div>
+        <div className="brand-rule" />
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8">
         {d.mode === "demo" && (
@@ -67,6 +69,11 @@ export default async function DojoLayout({ children, params }: { children: React
         )}
         {children}
       </main>
+      <footer className="mx-auto flex max-w-6xl items-center gap-3 px-4 pb-10 pt-4 text-xs text-ink-soft">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
+        <span>RMIT Shinsei Kendo Club · 新生</span>
+      </footer>
     </div>
   );
 }
