@@ -4,7 +4,7 @@ import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { requestBuyBack } from "../actions";
 import { Notice, Stat } from "@/components/ui";
 
-const KIND: Record<string, string> = { opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant", buy_in: "Buy-back reward", refund: "Refund", adjustment: "Adjustment", transfer: "Transfer", income: "Semester income", decay: "Inactivity decay", expiry: "Expired" };
+const KIND: Record<string, string> = { opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant", buy_in: "Buy-back reward", refund: "Refund", adjustment: "Adjustment", transfer: "Transfer", income: "Semester income", referral: "Referral reward", decay: "Inactivity decay", expiry: "Expired" };
 
 export default async function Wallet({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ m?: string }> }) {
   const { dojo } = await params;
@@ -26,6 +26,9 @@ export default async function Wallet({ params, searchParams }: { params: Promise
   const inactiveDays = clockFrom ? Math.floor((now.getTime() - new Date(clockFrom).getTime()) / 86_400_000) : null;
   const owed = decayOwed(last, d.ledger.filter((l) => l.kind === "decay" && l.from === memberId).map((l) => l.createdAt).sort().pop() ?? null, now, bal, d.rules.shc);
   const isMe = d.me?.memberId === memberId;
+  const meRow = byId.get(memberId);
+  const referred = d.members.filter((x) => x.referredBy === memberId);
+  const referralEarned = rows.filter((l) => l.to === memberId && l.kind === "referral").reduce((s, l) => s + l.amount, 0);
   const openBB = d.buyBacks.find((b) => b.memberId === memberId && ["requested", "assigned"].includes(b.status));
   const nextBB = buyBackLevel(d.buyBacks.filter((b) => b.memberId === memberId && b.status === "completed").map((b) => b.completedAt ?? b.createdAt), now, d.rules.shc);
 
@@ -47,6 +50,18 @@ export default async function Wallet({ params, searchParams }: { params: Promise
         <Stat label="Earned" value={inflow} />
         <Stat label="Spent / lost" value={outflow} />
       </div>
+      {isMe && meRow?.referralCode && (
+        <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
+          <div>
+            <div className="text-xs uppercase tracking-wider text-ink-soft">Your referral code{meRow.membershipNo ? ` · member #${meRow.membershipNo}` : ""}</div>
+            <div className="num mt-1 text-2xl font-semibold tracking-wider">{meRow.referralCode}</div>
+          </div>
+          <p className="flex-1 text-ink-soft">
+            Recruit a newcomer: they enter this code when they apply (or open <span className="num">/d/{dojo}/join?ref={meRow.referralCode}</span>). When the EMB team activates them you earn <b>{d.rules.registration.referralReward} {d.dojo.currency}</b>.
+            {referred.length > 0 && <> So far: {referred.map((x) => x.name).join(", ")} (+{referralEarned}).</>}
+          </p>
+        </div>
+      )}
       {decay && (
         <div className="card p-4 text-sm">
           <b>Stay active.</b> After {decay.graceDays} days without a bout you lose {decay.percentPerDay}% of your balance per day{decay.wipeAfterDays ? `, and ${decay.wipeAfterDays} days without a bout wipes it` : ""}.{" "}

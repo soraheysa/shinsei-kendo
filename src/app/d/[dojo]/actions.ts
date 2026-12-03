@@ -5,10 +5,11 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { balances, isAdmin, isCoach, isRecorder, lastActive, loadDojo } from "@/lib/data";
+import { balances, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo } from "@/lib/data";
 import { marksFromState, reduceLive, type LiveEvent } from "@/lib/engine/live";
 import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { slugify } from "@/lib/engine/legacyImport";
+import { OPEN_STATUSES, feeFor, isMemberType, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 
@@ -297,6 +298,19 @@ export async function decideBuyBack(f: FormData) {
 
 // ───────────── registration & roster ─────────────
 
+/** Tell every EMB member (owner/admin/emb) about something waiting for them. */
+async function notifyEmb(dojoId: string, title: string, body: string, link: string) {
+  const svc = supabaseService();
+  const { data: board } = await svc.from("members").select("profile_id").eq("dojo_id", dojoId).in("role", ["owner", "admin", "emb"]).not("profile_id", "is", null);
+  const rows = (board ?? []).map((b) => ({ dojo_id: dojoId, profile_id: b.profile_id, title, body, link }));
+  if (rows.length) await svc.from("notifications").insert(rows);
+}
+
+async function notify(dojoId: string, profileId: string | null | undefined, title: string, body: string, link: string) {
+  if (!profileId) return;
+  await supabaseService().from("notifications").insert({ dojo_id: dojoId, profile_id: profileId, title, body, link });
+}
+
 export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
@@ -305,71 +319,139 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
   if (f.get("consent_data") !== "on" || f.get("consent_safety") !== "on") return { error: "Please tick both consent boxes." };
   const n = (k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
   const t = (k: string) => str(f, k) || null;
-  // Verification: the email is already proven by the sign-in link / Google.
-  const email = (d.me.email ?? "").toLowerCase();
   const reg = d.rules.registration;
+  const memberType = str(f, "member_type") || "student";
+  if (!isMemberType(reg, memberType)) return { error: "Please choose who you are joining as." };
+  // Verification layer 1: the email is already proven by the sign-in link / Google.
+  const email = (d.me.email ?? "").toLowerCase();
   const studentEmail = reg.studentDomains.some((dom) => email.endsWith("@" + dom.toLowerCase()));
-  if (reg.requireStudentEmail && !studentEmail) return { error: `Please sign in with your student email (${reg.studentDomains.map((x) => "@" + x).join(", ")}).` };
-  let inviteCodeOk: boolean | null = null;
-  const code = str(f, "invite_code").toUpperCase();
-  if (code || reg.requireInviteCode) {
-    inviteCodeOk = false;
-    if (code) {
-      // Codes are admin-only data, so the check runs with the service key.
-      const svc = supabaseService();
-      const today = new Date().toISOString().slice(0, 10);
-      const { data: hit } = await svc.from("invite_codes").select("id, expires_on").eq("dojo_id", d.dojo.id).eq("active", true).eq("code", code).maybeSingle();
-      inviteCodeOk = Boolean(hit && (!hit.expires_on || hit.expires_on >= today));
-    }
-    if (reg.requireInviteCode && !inviteCodeOk) return { error: "That invite code is not valid. Ask a board member for this semester's code." };
-  }
-  const sb = await supabaseServer();
-  const { error } = await sb.from("registrations").insert({
-    dojo_id: d.dojo.id, profile_id: d.me.profileId,
+  if (reg.requireStudentEmail && (memberType === "student" || memberType === "staff") && !studentEmail)
+    return { error: `Please sign in with your RMIT email (${reg.studentDomains.map((x) => "@" + x).join(", ")}).` };
+  if (memberType === "student" && !str(f, "student_id")) return { error: "Please add your student ID." };
+  // Referral codes belong to members; applicants can't read the roster, so check with the service key.
+  const svc = supabaseService();
+  const code = normaliseCode(str(f, "referral_code"));
+  let referredBy: string | null = null;
+  if (code) {
+    const { data: hit } = await svc.from("members").select("id").eq("dojo_id", d.dojo.id).eq("referral_code", code).maybeSingle();
+    if (!hit) return { error: "We couldn't find that referral code. Check it with the member who gave it to you, or leave it blank." };
+    referredBy = hit.id;
+  } else if (reg.requireReferralCode) return { error: "A referral code from a current member is required." };
+  const fee = feeFor(reg, memberType);
+  const paymentReference = t("payment_reference");
+  const status = statusAfterApply(fee, paymentReference);
+  const { error } = await svc.from("registrations").insert({
+    dojo_id: d.dojo.id, profile_id: d.me.profileId, member_type: memberType,
     full_name: str(f, "full_name"), preferred_name: t("preferred_name"), email: d.me.email ?? str(f, "email"),
     phone: t("phone"), date_of_birth: t("date_of_birth"), student_id: t("student_id"),
     kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null, dan: n("dan"), previous_dojo: t("previous_dojo"), style: t("style"),
     height_cm: n("height_cm"), weight_kg: n("weight_kg"),
     emergency_name: t("emergency_name"), emergency_phone: t("emergency_phone"), medical_notes: t("medical_notes"), how_heard: t("how_heard"),
-    consent_data: true, consent_safety: true, status: "pending",
-    student_email: studentEmail, invite_code_ok: inviteCodeOk,
+    consent_data: true, consent_safety: true, status,
+    student_email: studentEmail, referral_code_used: code || null, referred_by: referredBy,
+    fee_due: fee, payment_reference: paymentReference, payment_submitted_at: status === "payment_submitted" && fee > 0 ? new Date().toISOString() : null,
   });
-  if (error) return { error: error.message.includes("registrations_one_open") ? "Your application is already waiting for review." : error.message };
-  revalidatePath(`/d/${dojo}/join`);
+  if (error) return { error: error.message.includes("registrations_one_open") ? "You already have an application in progress." : error.message };
+  if (status === "payment_submitted")
+    await notifyEmb(d.dojo.id, "New member to confirm", `${str(f, "full_name")} (${memberType})${fee > 0 ? ` sent transfer ref ${paymentReference}` : ""}.`, `/d/${dojo}/admin#applications`);
+  revalidatePath(`/d/${dojo}`, "layout");
   return { ok: true };
 }
 
+/** Applicant submits the bank-transfer reference after paying. */
+export async function submitPayment(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me) return { error: "Please sign in first." };
+  const ref = str(f, "payment_reference");
+  if (ref.length < 4) return { error: "Please paste the reference from your bank transfer." };
+  const mine = d.registrations.find((r) => r.profileId === d.me!.profileId && r.status === "pending_payment");
+  if (!mine) return { error: "No application is waiting for payment." };
+  const { error } = await supabaseService().from("registrations")
+    .update({ payment_reference: ref, payment_submitted_at: new Date().toISOString(), status: "payment_submitted" })
+    .eq("id", mine.id).eq("profile_id", d.me.profileId).eq("status", "pending_payment");
+  if (error) return { error: error.message };
+  await notifyEmb(d.dojo.id, "Membership fee to confirm", `${mine.preferredName || mine.fullName} paid, ref ${ref}.`, `/d/${dojo}/admin#applications`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: true };
+}
+
+export async function withdrawApplication(f: FormData) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d?.me) throw new Error("Sign in first");
+  await supabaseService().from("registrations").update({ status: "withdrawn" })
+    .eq("dojo_id", d.dojo.id).eq("profile_id", d.me.profileId).in("status", OPEN_STATUSES);
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+/**
+ * EMB confirms the fee transfer and activates the member (or rejects / sends back for payment).
+ * Writes use the service key after the role check, because activation touches
+ * members, seasons, body metrics and the ledger in one go.
+ */
 export async function decideRegistration(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
+  if (!d?.me || !isEmb(d.me.role)) throw new Error("EMB team only");
   const r = d.registrations.find((x) => x.id === id);
-  if (!r || r.status !== "pending") throw new Error("Application is not pending");
-  const sb = await supabaseServer();
+  if (!r || !OPEN_STATUSES.includes(r.status as never)) throw new Error("Application is not open");
+  const svc = supabaseService();
+  const now = new Date().toISOString();
+  const note = str(f, "note") || null;
+  const link = `/d/${dojo}/join`;
   if (decision === "approve") {
+    const reg = d.rules.registration;
     const display = r.preferredName || r.fullName;
     let slug = slugify(display) || "member";
     if (d.members.some((m) => m.slug === slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
-    const { data: member, error } = await sb.from("members").insert({
+    const { data: codes } = await svc.from("members").select("referral_code, membership_no").eq("dojo_id", d.dojo.id);
+    const referralCode = makeReferralCode(display, (codes ?? []).map((c) => c.referral_code).filter(Boolean));
+    const membershipNo = nextMembershipNo((codes ?? []).map((c) => c.membership_no));
+    const { data: member, error } = await svc.from("members").insert({
       dojo_id: d.dojo.id, profile_id: r.profileId, invite_email: r.email, slug, display_name: display, role: "member",
       dan: r.dan, kendo_since: r.kendoSince, style: r.style, registration_id: r.id,
+      member_type: r.memberType, membership_no: membershipNo, referral_code: referralCode, referred_by: r.referredBy,
     }).select("id").single();
     if (error) throw new Error(error.message);
-    const { data: season } = await sb.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
-    if (season) await sb.from("season_entries").insert({ season_id: season.id, member_id: member.id, start_rating: null });
+    const { data: season } = await svc.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
+    if (season) await svc.from("season_entries").insert({ season_id: season.id, member_id: member.id, start_rating: null });
     const metrics: Record<string, number> = {};
     if (r.heightCm != null) metrics.height_cm = Number(r.heightCm);
     if (r.weightKg != null) metrics.weight_kg = Number(r.weightKg);
-    if (Object.keys(metrics).length) await sb.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: member.id, metrics, created_by: d.me.profileId });
+    if (Object.keys(metrics).length) await svc.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: member.id, metrics, created_by: d.me.profileId });
+    const bank = d.members.find((m) => m.isBank);
+    const credits: { to: string; amount: number; kind: string; memo: string }[] = [];
     const welcome = Number(str(f, "welcome") || 0);
-    if (welcome > 0) {
-      const bank = d.members.find((m) => m.isBank);
-      await sb.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: member.id, amount: welcome, kind: "income", memo: "Welcome credit", created_by: d.me.profileId });
+    if (welcome > 0) credits.push({ to: member.id, amount: welcome, kind: "income", memo: "Welcome credit" });
+    for (const c of referralCredits(reg, r.referredBy, member.id)) credits.push({ ...c, kind: "referral", memo: c.to === member.id ? c.memo : `${c.memo}: ${display}` });
+    if (credits.length) {
+      const { error: le } = await svc.from("ledger").insert(credits.map((c) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: c.to, amount: c.amount, kind: c.kind, memo: c.memo, created_by: d.me!.profileId })));
+      if (le) throw new Error(le.message);
     }
-    await sb.from("registrations").update({ status: "approved", member_id: member.id, decided_by: d.me.profileId, decided_at: new Date().toISOString(), admin_note: str(f, "note") || null }).eq("id", id);
+    await svc.from("registrations").update({ status: "approved", member_id: member.id, decided_by: d.me.profileId, decided_at: now, admin_note: note }).eq("id", id);
+    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your referral code is ${referralCode}.`, `/d/${dojo}/wallet`);
+    if (r.referredBy && reg.referralReward > 0) {
+      const referrer = await svc.from("members").select("profile_id").eq("id", r.referredBy).maybeSingle();
+      await notify(d.dojo.id, referrer.data?.profile_id, `+${reg.referralReward} ${d.dojo.currency} referral reward`, `${display} joined with your code.`, `/d/${dojo}/wallet`);
+    }
+  } else if (decision === "unpaid") {
+    // Transfer not found: send it back to the applicant to fix the reference.
+    await svc.from("registrations").update({ status: "pending_payment", admin_note: note ?? "We couldn't find your transfer. Please check the reference." }).eq("id", id);
+    await notify(d.dojo.id, r.profileId, "Please check your membership payment", note ?? "We couldn't find your transfer yet.", link);
   } else {
-    await sb.from("registrations").update({ status: "rejected", decided_by: d.me.profileId, decided_at: new Date().toISOString(), admin_note: str(f, "note") || null }).eq("id", id);
+    await svc.from("registrations").update({ status: "rejected", decided_by: d.me.profileId, decided_at: now, admin_note: note }).eq("id", id);
+    await notify(d.dojo.id, r.profileId, "Your application was not approved", note ?? "Talk to a board member for details.", link);
   }
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+export async function markNotificationsRead(f: FormData) {
+  const dojo = str(f, "dojo");
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  if (!auth.user) return;
+  await sb.from("notifications").update({ read_at: new Date().toISOString() }).eq("profile_id", auth.user.id).is("read_at", null);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
@@ -396,14 +478,4 @@ export async function addMember(f: FormData) {
   const { error } = await sb.from("members").insert({ dojo_id: d.dojo.id, slug, display_name: name, invite_email: str(f, "email") || null, role: "member" });
   if (error) throw new Error(error.message);
   revalidatePath(`/d/${dojo}`, "layout");
-}
-
-export async function saveInviteCode(f: FormData) {
-  const dojo = str(f, "dojo");
-  const d = await loadDojo(dojo);
-  if (!d?.me || !isAdmin(d.me.role)) throw new Error("Admins only");
-  const sb = await supabaseServer();
-  const { error } = await sb.from("invite_codes").insert({ dojo_id: d.dojo.id, code: str(f, "code").toUpperCase(), label: str(f, "label") || null, expires_on: str(f, "expires") || null });
-  if (error) throw new Error(error.message);
-  revalidatePath(`/d/${dojo}/admin`);
 }

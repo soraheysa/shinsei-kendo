@@ -1,9 +1,5 @@
 -- Round 2: live recorder, coaching (assessments + body metrics), SHC policies.
 
-alter type public.member_role add value if not exists 'coach';
-alter type public.ledger_kind add value if not exists 'income';
-alter type public.ledger_kind add value if not exists 'decay';
-alter type public.ledger_kind add value if not exists 'expiry';
 
 -- Live recorder: full event log (timer, ippon timestamps, hansoku reasons,
 -- cancellations with reasons, technique notes) stored with the bout.

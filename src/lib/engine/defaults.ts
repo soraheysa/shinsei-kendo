@@ -80,7 +80,22 @@ export const SHINSEI_RULES: RuleSet = {
     ],
     boutLengths: [90, 120, 180, 300],
   },
-  registration: { studentDomains: ["rmit.edu.vn"], requireStudentEmail: false, requireInviteCode: false },
+  registration: {
+    studentDomains: ["rmit.edu.vn"],
+    requireStudentEmail: false,
+    requireReferralCode: false,
+    // PLACEHOLDER fees: waiting on the board's real numbers and bank account.
+    memberTypes: [
+      { key: "student", label: "RMIT student", fee: 0 },
+      { key: "staff", label: "RMIT staff", fee: 0 },
+      { key: "alumni", label: "RMIT alumni", fee: 0 },
+      { key: "other", label: "Guest / other", fee: 0 },
+    ],
+    feeCurrency: "VND",
+    bank: null,
+    referralReward: 50,
+    newcomerBonus: 0,
+  },
   // Legacy bands translated with rating = 1200 + 2 × Rank Points
   // (180 → 1560, 140 → 1480, 100 → 1400, 60 → 1320, 20 → 1240).
   tiers: [

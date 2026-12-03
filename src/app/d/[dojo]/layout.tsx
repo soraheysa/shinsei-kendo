@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadDojo } from "@/lib/data";
+import { isEmb, isOfficial, loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { signOut } from "./actions";
 
@@ -9,15 +9,18 @@ export default async function DojoLayout({ children, params }: { children: React
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const me = d.me;
-  const isOfficial = me?.role && ["owner", "admin", "recorder", "coach"].includes(me.role);
-  const nav = [
+  const official = isOfficial(me?.role);
+  const toConfirm = isEmb(me?.role) ? d.registrations.filter((r) => r.status === "payment_submitted").length : 0;
+  const unread = d.notifications.filter((n) => !n.readAt).length;
+  const nav: [string, string, number?][] = [
     ["Ladder", `/d/${dojo}`],
     ["Shiai", `/d/${dojo}/shiai`],
     ["Wallet", `/d/${dojo}/wallet`],
     ["Market", `/d/${dojo}/shop`],
     ["Research", `/d/${dojo}/research`],
-    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`]] : []),
-    ...(isOfficial ? [["Admin", `/d/${dojo}/admin`]] : []),
+    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`] as [string, string]] : []),
+    ...(official ? [["Admin", `/d/${dojo}/admin`, toConfirm] as [string, string, number]] : []),
+    ...(me && d.mode === "live" ? [["Inbox", `/d/${dojo}/inbox`, unread] as [string, string, number]] : []),
   ];
   return (
     <div className="min-h-dvh">
@@ -27,9 +30,10 @@ export default async function DojoLayout({ children, params }: { children: React
             <span className="text-shu">真正</span> {d.dojo.name.replace("RMIT ", "")}
           </Link>
           <nav className="flex flex-wrap gap-1 text-sm">
-            {nav.map(([label, href]) => (
+            {nav.map(([label, href, badge]) => (
               <Link key={href} href={href} className="rounded-lg px-2.5 py-1.5 text-ink-soft hover:bg-paper hover:text-ink">
                 {label}
+                {badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${badge} waiting`}>{badge}</span> : null}
               </Link>
             ))}
           </nav>

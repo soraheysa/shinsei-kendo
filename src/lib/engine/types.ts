@@ -100,9 +100,21 @@ export interface RegistrationParams {
   studentDomains: string[];
   /** Reject applications whose sign-in email is not a student domain. */
   requireStudentEmail: boolean;
-  /** Applicants must enter an active invite code (set by admins each semester). */
-  requireInviteCode: boolean;
+  /** Applicants must enter an existing member's referral code. */
+  requireReferralCode: boolean;
+  /** Who may apply, and the membership fee each pays by bank transfer (0 = free, skips payment). */
+  memberTypes: { key: MemberType; label: string; fee: number }[];
+  /** Currency of the membership fee, e.g. "VND". */
+  feeCurrency: string;
+  /** Where applicants send the fee. null = not set up yet (EMB collects it in person). */
+  bank: { bankName: string; accountName: string; accountNumber: string; note: string } | null;
+  /** SHC credited to the referrer when EMB approves someone they referred. */
+  referralReward: number;
+  /** SHC credited to the newcomer who used a referral code. */
+  newcomerBonus: number;
 }
+
+export type MemberType = "student" | "staff" | "alumni" | "other";
 
 export interface RuleSet {
   elo: EloParams;
