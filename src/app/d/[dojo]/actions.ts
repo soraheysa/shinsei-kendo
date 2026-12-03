@@ -1155,6 +1155,38 @@ export async function createDefaultLogins(_: unknown, f: FormData): Promise<{ er
   return { ok: `Created ${done.length} account${done.length === 1 ? "" : "s"}${done.length ? `: ${done.join(", ")}` : ""}. They sign in with their email and the temporary password, then must choose their own.${failed.length ? ` Not created: ${failed.join("; ")}.` : ""}` };
 }
 
+/** Owner only: set a member's sign-in password (creates the account if they have an email but none yet). Logged. */
+export async function setMemberPassword(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || d.me?.role !== "owner") return { error: "Only the owner can manage passwords." };
+  const m = d.members.find((x) => x.id === str(f, "member") && !x.isBank);
+  if (!m) return { error: "Member not found." };
+  const password = String(f.get("password") ?? "");
+  if (password.length < 8) return { error: "Use at least 8 characters." };
+  const mustChange = f.get("must_change") === "on";
+  const svc = supabaseService();
+  const { data: row } = await svc.from("members").select("profile_id, invite_email").eq("id", m.id).single();
+  let created = false;
+  if (row?.profile_id) {
+    const { data: u } = await svc.auth.admin.getUserById(row.profile_id);
+    const { error } = await svc.auth.admin.updateUserById(row.profile_id, { password, user_metadata: { ...(u.user?.user_metadata ?? {}), must_change_password: mustChange } });
+    if (error) return { error: error.message };
+  } else {
+    const email = String(row?.invite_email ?? "").trim().toLowerCase();
+    if (!email) return { error: `${m.name} has no email on file. Add one above first.` };
+    const { error } = await svc.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { must_change_password: mustChange } });
+    if (error) return { error: error.message };
+    created = true;
+  }
+  const at = new Date().toISOString();
+  await patchRules(d, (raw) => ({ ...raw, passwordResets: [...(((raw.passwordResets as unknown[]) ?? []).slice(-99)), { member: m.id, by: d.me!.memberId, at, mustChange, created }] }));
+  const { data: prof } = await svc.from("members").select("profile_id").eq("id", m.id).maybeSingle();
+  await notify(d.dojo.id, prof?.profile_id, "Your password was changed by the club owner", mustChange ? "You'll be asked to choose your own password when you next sign in." : "Ask the owner for your new password.", `/account/password`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `${created ? "Account created for" : "Password set for"} ${m.name}.${mustChange ? " They must choose their own at next sign-in." : ""}` };
+}
+
 export async function addMember(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
