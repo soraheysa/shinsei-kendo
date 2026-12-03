@@ -443,7 +443,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   };
 });
 
-function mergeRules(r: Partial<RuleSet> | null): RuleSet {
+export function mergeRules(r: Partial<RuleSet> | null): RuleSet {
   const x = r ?? {};
   return {
     elo: { ...SHINSEI_RULES.elo, ...x.elo },

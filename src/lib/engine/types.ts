@@ -73,9 +73,15 @@ export interface EloParams {
 }
 
 export interface ShcParams {
-  /** "elo-stake": delta = round(bet * stakeScale * M * (S - E)). Zero-sum. */
+  /** "elo-stake": delta = round(bet * stakeScale * M * (S - E)). Zero-sum.
+   *  Only used for bouts before flatStakeFrom. */
   mode: "elo-stake";
   stakeScale: number;
+  /** From this date (YYYY-MM-DD) the stake is a flat bet: loser pays the stake,
+   *  winner gets it minus winTax, the tax goes to the house. */
+  flatStakeFrom?: string;
+  /** Share of a won shiai stake paid to the house (0.08 = 8%). */
+  winTax?: number;
   /** Credit given to every active member at the start of a semester. */
   semesterIncome: number;
   /** Credits expire this many days after they were earned (oldest spent first). null = off. */

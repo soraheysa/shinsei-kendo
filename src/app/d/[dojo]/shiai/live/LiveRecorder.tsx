@@ -56,8 +56,8 @@ const resize = (a: string[], n: number) => Array.from({ length: n }, (_, i) => a
 
 export interface ChallengeStart { id: string; red: string; white: string; stake: number }
 
-export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stakeScale, challenge }: {
-  dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stakeScale: number;
+export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge }: {
+  dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stake: { scale: number; flat: boolean; winTax: number };
   challenge?: ChallengeStart | null;
 }) {
   const key = `live:v2:${dojo}`;
@@ -330,7 +330,9 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
       const p = side === "red" ? red : white;
       const e = side === "red" ? eAdj : 1 - eAdj;
       const k = kFactor(p?.matches ?? 0, elo);
-      return { win: k * (1 - e), draw: k * (0.5 - e), loss: -k * e, shcWin: Math.round(flow.bet * stakeScale * (1 - e)), shcLoss: -Math.round(flow.bet * stakeScale * e) };
+      return { win: k * (1 - e), draw: k * (0.5 - e), loss: -k * e, ...(stake.flat
+        ? { shcWin: flow.bet - Math.round(flow.bet * stake.winTax), shcLoss: -flow.bet }
+        : { shcWin: Math.round(flow.bet * stake.scale * (1 - e)), shcLoss: -Math.round(flow.bet * stake.scale * e) }) };
     };
     const sign = (x: number) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(1);
     return (

@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, standings } from "@/lib/data";
+import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings } from "@/lib/data";
 import { GRADES, needsCertificate, validateAccess, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, resolveRules, type AppliedModifier } from "@/lib/engine/modifiers";
@@ -220,11 +220,16 @@ async function settleShc(dojo: string, matchId: string) {
         modifiers: m.modifiers ?? [], outcome: m.outcome ?? null, regulationSec: m.regulation_sec ?? null,
       }];
   const table = replay(players, matches, d.rules, d.ratingAdjustments);
-  const line = table.get(m.red_id)?.history.find((h) => h.matchId === matchId);
-  const delta = line?.shcDelta ?? 0;
-  if (delta !== 0) {
-    const [from, to] = delta > 0 ? [m.white_id, m.red_id] : [m.red_id, m.white_id];
-    await svc.from("ledger").insert({ dojo_id: m.dojo_id, from_member: from, to_member: to, amount: Math.abs(delta), kind: "match", match_id: matchId, memo: "Shiai stake settlement" });
+  const redDelta = table.get(m.red_id)?.history.find((h) => h.matchId === matchId)?.shcDelta ?? 0;
+  const whiteDelta = table.get(m.white_id)?.history.find((h) => h.matchId === matchId)?.shcDelta ?? 0;
+  if (redDelta !== 0 || whiteDelta !== 0) {
+    // Loser pays the winner; anything the loser pays beyond the winner's gain is the win tax, to the house.
+    const [winner, loser, gain, loss] = redDelta > 0 ? [m.red_id, m.white_id, redDelta, -whiteDelta] : [m.white_id, m.red_id, whiteDelta, -redDelta];
+    const rows: Record<string, unknown>[] = [];
+    if (gain > 0) rows.push({ dojo_id: m.dojo_id, from_member: loser, to_member: winner, amount: gain, kind: "match", match_id: matchId, memo: "Shiai stake settlement" });
+    const bank = d.members.find((x) => x.isBank);
+    if (loss > gain && bank) rows.push({ dojo_id: m.dojo_id, from_member: loser, to_member: bank.id, amount: loss - gain, kind: "match", match_id: matchId, memo: `Shiai win tax (${Math.round((d.rules.shc.winTax ?? 0) * 100)}% of the stake)` });
+    if (rows.length) await svc.from("ledger").insert(rows);
   }
   await svc.from("matches").update({ shc_settled: true }).eq("id", matchId);
 }
@@ -942,7 +947,9 @@ async function settleChallengeBets(dojoId: string, challengeId: string, outcome:
   const { data: open } = await svc.from("bets").select("*").eq("challenge_id", challengeId).eq("status", "open");
   if (!open?.length) return;
   const { data: bank } = await svc.from("members").select("id").eq("dojo_id", dojoId).eq("is_bank", true).maybeSingle();
-  const results = settleBets(open.map((b) => ({ id: b.id, member: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds) })), outcome);
+  const { data: dj } = await svc.from("dojos").select("rules").eq("id", dojoId).single();
+  const winTax = mergeRules(dj?.rules ?? null).betting.winTax;
+  const results = settleBets(open.map((b) => ({ id: b.id, member: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds) })), outcome, winTax);
   const now = new Date().toISOString();
   for (const r of results) {
     // Mark first so a retry can't pay twice.
@@ -950,7 +957,7 @@ async function settleChallengeBets(dojoId: string, challengeId: string, outcome:
     if (!marked?.length || r.payout <= 0) continue;
     await svc.from("ledger").insert({
       dojo_id: dojoId, from_member: bank?.id ?? null, to_member: r.member, amount: r.payout, kind: "bet",
-      memo: r.status === "refunded" ? "Bet refunded" : "Bet won",
+      memo: r.status === "refunded" ? "Bet refunded" : `Bet won (after ${r.tax} tax on the winnings)`,
     });
   }
 }
