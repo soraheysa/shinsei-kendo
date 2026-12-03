@@ -34,7 +34,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
       <div>
         <h1 className="h-display text-4xl font-semibold">My profile</h1>
         <p className="mt-2 text-ink-soft">
-          {m.membershipNo ? `Member #${m.membershipNo}` : "Member"}{m.referralCode && <> · invitation code <b className="num">{m.referralCode}</b></>} · <Link className="underline" href={`/d/${dojo}/p/${m.slug}`}>public profile</Link>
+          {m.membershipNo ? `Member #${m.membershipNo}` : "Member"}{m.referralCode && <> · invitation code <b className="num">{m.referralCode}</b></>} · <Link className="underline" href={`/d/${dojo}/p/${m.slug}`}>public profile</Link> · <Link className="underline" href="/account/password">set or change password</Link>
         </p>
       </div>
       {demo && <Notice>Preview only: editing opens once the database is connected.</Notice>}
