@@ -82,14 +82,13 @@ export const SHINSEI_RULES: RuleSet = {
   },
   registration: {
     studentDomains: ["rmit.edu.vn"],
-    requireStudentEmail: false,
     requireReferralCode: false,
-    // PLACEHOLDER fees: waiting on the board's real numbers and bank account.
+    // Most applicants are already club members, so no fee by default. A fee > 0
+    // turns on the bank-transfer step for that type.
     memberTypes: [
-      { key: "student", label: "RMIT student", fee: 0 },
-      { key: "staff", label: "RMIT staff", fee: 0 },
+      { key: "rmit", label: "RMIT student / staff", fee: 0 },
       { key: "alumni", label: "RMIT alumni", fee: 0 },
-      { key: "other", label: "Guest / other", fee: 0 },
+      { key: "other", label: "Others", fee: 0 },
     ],
     feeCurrency: "VND",
     bank: null,

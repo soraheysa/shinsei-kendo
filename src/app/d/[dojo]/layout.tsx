@@ -18,7 +18,7 @@ export default async function DojoLayout({ children, params }: { children: React
     ["Wallet", `/d/${dojo}/wallet`],
     ["Market", `/d/${dojo}/shop`],
     ["Research", `/d/${dojo}/research`],
-    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`] as [string, string]] : []),
+    ...(!me?.memberId ? [["Join", `/d/${dojo}/join`] as [string, string]] : [["My profile", `/d/${dojo}/me`] as [string, string]]),
     ...(official ? [["Admin", `/d/${dojo}/admin`, toConfirm] as [string, string, number]] : []),
     ...(me && d.mode === "live" ? [["Inbox", `/d/${dojo}/inbox`, unread] as [string, string, number]] : []),
   ];

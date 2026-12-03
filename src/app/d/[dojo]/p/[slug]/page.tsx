@@ -33,6 +33,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
           <h1 className="h-display text-4xl font-semibold">{member.name}</h1>
+          {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <TierBadge tier={s.tier} />
             {member.dan != null && <span>{member.dan > 0 ? `${member.dan}-dan` : "Mudansha"}</span>}

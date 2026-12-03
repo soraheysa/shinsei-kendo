@@ -35,8 +35,8 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
 
       {emb && (
         <section id="applications" className="card overflow-x-auto">
-          <h2 className="h-display px-4 pt-4 text-xl font-semibold">EMB: members to confirm ({toConfirm.length})</h2>
-          <p className="px-4 text-xs text-ink-soft">Check the transfer reference against the club account, then activate. Activation gives a member number and referral code{reg.referralReward > 0 ? `, and pays the referrer ${reg.referralReward} ${d.dojo.currency}` : ""}.</p>
+          <h2 className="h-display px-4 pt-4 text-xl font-semibold">EMB: registrations to confirm ({toConfirm.length})</h2>
+          <p className="px-4 text-xs text-ink-soft">Check the person is a club member (and the transfer, if a fee applies), then confirm. Confirming gives a member number and referral code{reg.referralReward > 0 ? `, and pays the referrer ${reg.referralReward} ${d.dojo.currency}` : ""}.</p>
           <div className="space-y-3 p-4">
             {toConfirm.length === 0 && <p className="text-sm text-ink-soft">Nobody waiting.</p>}
             {toConfirm.map((r) => {
@@ -44,27 +44,21 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
               return (
                 <div key={r.id} className="rounded-xl border border-line p-4">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <b className="text-lg">{r.fullName}</b>{r.preferredName && <span className="text-ink-soft">“{r.preferredName}”</span>}
+                    <b className="text-lg">{r.displayName}</b>{r.fullName && <span className="text-ink-soft">{r.fullName}</span>}
                     <span className="rounded-full border border-line px-2 text-xs">{typeLabel(r.memberType)}</span>
                     <span className="rounded-full border border-line px-2 text-xs text-ok">✓ email verified</span>
-                    {r.studentEmail ? <span className="rounded-full border border-line px-2 text-xs text-ok">✓ RMIT email</span> : <span className="rounded-full border border-line px-2 text-xs text-ink-soft">not an RMIT email</span>}
+                    {r.rmitEmail ? <span className="rounded-full border border-line px-2 text-xs text-ok">✓ RMIT email</span> : <span className="rounded-full border border-line px-2 text-xs text-ink-soft">personal email</span>}
                     {referrer && <span className="rounded-full border border-line px-2 text-xs text-ai">referred by {referrer.name}</span>}
                   </div>
-                  <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm">
-                    {r.feeDue > 0 ? <>Fee <b>{fmtFee(r.feeDue, reg.feeCurrency)}</b> · transfer ref <b className="num">{r.paymentReference}</b> · submitted {r.paymentSubmittedAt?.slice(0, 10)}</> : <>No fee for {typeLabel(r.memberType).toLowerCase()}.</>}
-                  </div>
-                  <div className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                    <div>{r.email}{r.phone && ` · ${r.phone}`}</div>
-                    <div>{r.studentId ? `ID ${r.studentId}` : "No ID"}{r.dateOfBirth && ` · born ${r.dateOfBirth}`}</div>
-                    <div>{r.dan ? `${r.dan}-dan` : "Mudansha"}{r.kendoSince && ` · since ${r.kendoSince.slice(0, 7)}`}{r.previousDojo && ` · ${r.previousDojo}`}</div>
-                    <div>Emergency: {r.emergencyName} {r.emergencyPhone}</div>
-                    {r.medicalNotes && <div className="sm:col-span-2 text-shu">Medical: {r.medicalNotes}</div>}
-                  </div>
+                  <div className="mt-2 text-sm">{r.email} · registered {r.createdAt.slice(0, 10)}</div>
+                  {r.feeDue > 0 && (
+                    <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm">Fee <b>{fmtFee(r.feeDue, reg.feeCurrency)}</b> · transfer ref <b className="num">{r.paymentReference}</b> · submitted {r.paymentSubmittedAt?.slice(0, 10)}</div>
+                  )}
                   <form action={decideRegistration} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={r.id} />
                     <label className="text-sm">Welcome {d.dojo.currency} <input name="welcome" type="number" min={0} className="input inline w-24" defaultValue={d.rules.shc.semesterIncome} /></label>
                     <input name="note" className="input max-w-xs" placeholder="Note to applicant (optional)" />
-                    <button name="decision" value="approve" className="btn btn-primary">Payment received: activate</button>
+                    <button name="decision" value="approve" className="btn btn-primary">{r.feeDue > 0 ? "Payment received: confirm" : "Confirm"}</button>
                     {r.feeDue > 0 && <button name="decision" value="unpaid" className="btn">Can&apos;t find payment</button>}
                     <button name="decision" value="reject" className="btn">Reject</button>
                   </form>
@@ -75,7 +69,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
               <details className="text-sm">
                 <summary className="cursor-pointer text-ink-soft">Applied, waiting for payment ({awaitingPayment.length})</summary>
                 <ul className="mt-2 space-y-1">
-                  {awaitingPayment.map((r) => <li key={r.id}>{r.fullName} · {typeLabel(r.memberType)} · {fmtFee(r.feeDue, reg.feeCurrency)} · applied {r.createdAt.slice(0, 10)}{r.adminNote && <span className="text-shu"> · {r.adminNote}</span>}</li>)}
+                  {awaitingPayment.map((r) => <li key={r.id}>{r.displayName} · {typeLabel(r.memberType)} · {fmtFee(r.feeDue, reg.feeCurrency)} · applied {r.createdAt.slice(0, 10)}{r.adminNote && <span className="text-shu"> · {r.adminNote}</span>}</li>)}
                 </ul>
               </details>
             )}

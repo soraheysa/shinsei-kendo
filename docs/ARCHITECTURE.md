@@ -93,13 +93,13 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 | Coach assessments | Coaches score 10 dimensions (1–10) and leave remarks. Profile shows a radar chart: latest vs previous vs dojo average. Private to the member and coaches; coaches can mark a remark coaches-only. |
 | Physical stats | Height, weight, grip and pull strength, push-ups and hayasuburi per minute, plank, 2.4 km run, resting heart rate, with change since first measurement. Member or coach can add. Private. |
 | SHC policies | Semester income button, inactivity decay preview and posting, buy-back request and approval. |
-| Registration | 1) Verify email by signing in (email link or Google; @rmit.edu.vn flagged as RMIT). 2) Apply: member type (student / staff / alumni / guest), kendo background, emergency contact, optional referral code (checked server-side; `/join?ref=CODE` pre-fills it). 3) Pay the membership fee by bank transfer and paste the reference (types with fee 0 skip this). 4) The EMB team (new `emb` role, plus owner/admin) gets an in-app notification and a badge on Admin, matches the transfer, then activates the member, sends it back ("can't find payment") or rejects. Activation gives a membership number and a personal referral code, and pays the referrer the referral reward (default 50 SHC) from the Central Bank. Fees, bank details, referral reward and newcomer bonus live in `rules.registration`. |
+| Registration | Shinsei Challengers sign-up, kept short because most applicants are already club members. **RMIT student / staff**: sign in with an @rmit.edu.vn email (enforced server-side), display name, optional invitation code. **Alumni / Others**: any email, full name, display name, optional invitation code. The EMB team (`emb` role, plus owner/admin) gets an in-app notification and a badge on Admin, then confirms or rejects. Confirming gives a membership number and a personal invitation (referral) code, and pays the referrer the referral reward (default 50 SHC). `/join?ref=CODE` pre-fills the code. Everything else (contact, kendo background, emergency contact, medical notes, height/weight) is filled in on **My profile** after confirmation; private fields live in `member_details`, readable only by the member, the board and coaches. An optional per-type fee with a bank-transfer step is still supported in `rules.registration` but is off by default. |
 
 ## 8. Open questions
 
 1. Market prices: the Tally form hides its item list behind logic, so the catalogue is loaded without prices. Send the price list when ready.
 2. The buy-back challenge ladder and reward per level.
-3. Membership fee per member type (students; staff assumed free), the club bank account to show applicants, the referral reward (placeholder 50 SHC) and whether newcomers also get a bonus (placeholder 0).
+3. The referral reward (placeholder 50 SHC) and whether newcomers who use a code also get a bonus (placeholder 0). Fees are off by default; set one per type if the program ever charges.
 4. Confirm proposed starting ratings, tier bands, Tmax = 90 s and the SHC stake rule.
 
 ## Summary (again)

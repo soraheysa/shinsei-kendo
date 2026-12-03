@@ -96,13 +96,11 @@ export interface RecorderParams {
 }
 
 export interface RegistrationParams {
-  /** Email domains that count as verified students, e.g. ["rmit.edu.vn"]. */
+  /** RMIT email domains. "rmit" applicants (students / staff) must sign in with one. */
   studentDomains: string[];
-  /** Reject applications whose sign-in email is not a student domain. */
-  requireStudentEmail: boolean;
   /** Applicants must enter an existing member's referral code. */
   requireReferralCode: boolean;
-  /** Who may apply, and the membership fee each pays by bank transfer (0 = free, skips payment). */
+  /** Who may apply, and an optional fee paid by bank transfer (0 = no payment step). */
   memberTypes: { key: MemberType; label: string; fee: number }[];
   /** Currency of the membership fee, e.g. "VND". */
   feeCurrency: string;
@@ -114,7 +112,7 @@ export interface RegistrationParams {
   newcomerBonus: number;
 }
 
-export type MemberType = "student" | "staff" | "alumni" | "other";
+export type MemberType = "rmit" | "alumni" | "other";
 
 export interface RuleSet {
   elo: EloParams;

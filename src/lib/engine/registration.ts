@@ -17,6 +17,11 @@ export function isMemberType(p: RegistrationParams, type: string): type is Membe
   return p.memberTypes.some((t) => t.key === type);
 }
 
+export function isRmitEmail(p: RegistrationParams, email: string): boolean {
+  const e = email.trim().toLowerCase();
+  return p.studentDomains.some((dom) => e.endsWith("@" + dom.toLowerCase()));
+}
+
 /** Free memberships go straight to the EMB queue; paid ones wait for a transfer reference. */
 export function statusAfterApply(fee: number, paymentReference: string | null): RegistrationStatus {
   return fee <= 0 || (paymentReference ?? "").trim() !== "" ? "payment_submitted" : "pending_payment";

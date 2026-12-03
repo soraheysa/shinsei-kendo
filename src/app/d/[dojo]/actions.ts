@@ -9,7 +9,7 @@ import { balances, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo } f
 import { marksFromState, reduceLive, type LiveEvent } from "@/lib/engine/live";
 import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { slugify } from "@/lib/engine/legacyImport";
-import { OPEN_STATUSES, feeFor, isMemberType, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
+import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 
@@ -315,45 +315,39 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me) return { error: "Please sign in first." };
-  if (d.me.memberId) return { error: "You are already a member." };
-  if (f.get("consent_data") !== "on" || f.get("consent_safety") !== "on") return { error: "Please tick both consent boxes." };
-  const n = (k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
-  const t = (k: string) => str(f, k) || null;
+  if (d.me.memberId) return { error: "You are already registered." };
+  if (f.get("consent") !== "on") return { error: "Please tick the consent box." };
   const reg = d.rules.registration;
-  const memberType = str(f, "member_type") || "student";
+  const memberType = str(f, "member_type");
   if (!isMemberType(reg, memberType)) return { error: "Please choose who you are joining as." };
-  // Verification layer 1: the email is already proven by the sign-in link / Google.
+  // The email is already proven by the sign-in link / Google.
   const email = (d.me.email ?? "").toLowerCase();
-  const studentEmail = reg.studentDomains.some((dom) => email.endsWith("@" + dom.toLowerCase()));
-  if (reg.requireStudentEmail && (memberType === "student" || memberType === "staff") && !studentEmail)
-    return { error: `Please sign in with your RMIT email (${reg.studentDomains.map((x) => "@" + x).join(", ")}).` };
-  if (memberType === "student" && !str(f, "student_id")) return { error: "Please add your student ID." };
+  const rmitEmail = isRmitEmail(reg, email);
+  if (memberType === "rmit" && !rmitEmail)
+    return { error: `RMIT students and staff register with their RMIT email (${reg.studentDomains.map((x) => "@" + x).join(", ")}). Sign out and sign in with it.` };
+  const displayName = str(f, "display_name");
+  const fullName = str(f, "full_name") || null;
+  if (!displayName) return { error: "Please choose a display name." };
+  if (memberType !== "rmit" && !fullName) return { error: "Please add your full name." };
   // Referral codes belong to members; applicants can't read the roster, so check with the service key.
   const svc = supabaseService();
   const code = normaliseCode(str(f, "referral_code"));
   let referredBy: string | null = null;
   if (code) {
     const { data: hit } = await svc.from("members").select("id").eq("dojo_id", d.dojo.id).eq("referral_code", code).maybeSingle();
-    if (!hit) return { error: "We couldn't find that referral code. Check it with the member who gave it to you, or leave it blank." };
+    if (!hit) return { error: "We couldn't find that invitation code. Check it with the member who gave it to you, or leave it blank." };
     referredBy = hit.id;
-  } else if (reg.requireReferralCode) return { error: "A referral code from a current member is required." };
+  } else if (reg.requireReferralCode) return { error: "An invitation code from a current member is required." };
   const fee = feeFor(reg, memberType);
-  const paymentReference = t("payment_reference");
-  const status = statusAfterApply(fee, paymentReference);
+  const status = statusAfterApply(fee, null);
   const { error } = await svc.from("registrations").insert({
-    dojo_id: d.dojo.id, profile_id: d.me.profileId, member_type: memberType,
-    full_name: str(f, "full_name"), preferred_name: t("preferred_name"), email: d.me.email ?? str(f, "email"),
-    phone: t("phone"), date_of_birth: t("date_of_birth"), student_id: t("student_id"),
-    kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null, dan: n("dan"), previous_dojo: t("previous_dojo"), style: t("style"),
-    height_cm: n("height_cm"), weight_kg: n("weight_kg"),
-    emergency_name: t("emergency_name"), emergency_phone: t("emergency_phone"), medical_notes: t("medical_notes"), how_heard: t("how_heard"),
-    consent_data: true, consent_safety: true, status,
-    student_email: studentEmail, referral_code_used: code || null, referred_by: referredBy,
-    fee_due: fee, payment_reference: paymentReference, payment_submitted_at: status === "payment_submitted" && fee > 0 ? new Date().toISOString() : null,
+    dojo_id: d.dojo.id, profile_id: d.me.profileId, member_type: memberType, email: d.me.email,
+    rmit_email: rmitEmail, display_name: displayName, full_name: fullName,
+    referral_code_used: code || null, referred_by: referredBy, fee_due: fee, consent: true, status,
   });
-  if (error) return { error: error.message.includes("registrations_one_open") ? "You already have an application in progress." : error.message };
+  if (error) return { error: error.message.includes("registrations_one_open") ? "You already have a registration in progress." : error.message };
   if (status === "payment_submitted")
-    await notifyEmb(d.dojo.id, "New member to confirm", `${str(f, "full_name")} (${memberType})${fee > 0 ? ` sent transfer ref ${paymentReference}` : ""}.`, `/d/${dojo}/admin#applications`);
+    await notifyEmb(d.dojo.id, "New registration to confirm", `${displayName} (${reg.memberTypes.find((t) => t.key === memberType)?.label}).`, `/d/${dojo}/admin#applications`);
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: true };
 }
@@ -371,7 +365,7 @@ export async function submitPayment(_: unknown, f: FormData): Promise<{ error?: 
     .update({ payment_reference: ref, payment_submitted_at: new Date().toISOString(), status: "payment_submitted" })
     .eq("id", mine.id).eq("profile_id", d.me.profileId).eq("status", "pending_payment");
   if (error) return { error: error.message };
-  await notifyEmb(d.dojo.id, "Membership fee to confirm", `${mine.preferredName || mine.fullName} paid, ref ${ref}.`, `/d/${dojo}/admin#applications`);
+  await notifyEmb(d.dojo.id, "Membership fee to confirm", `${mine.displayName} paid, ref ${ref}.`, `/d/${dojo}/admin#applications`);
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: true };
 }
@@ -402,7 +396,7 @@ export async function decideRegistration(f: FormData) {
   const link = `/d/${dojo}/join`;
   if (decision === "approve") {
     const reg = d.rules.registration;
-    const display = r.preferredName || r.fullName;
+    const display = r.displayName;
     let slug = slugify(display) || "member";
     if (d.members.some((m) => m.slug === slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     const { data: codes } = await svc.from("members").select("referral_code, membership_no").eq("dojo_id", d.dojo.id);
@@ -410,16 +404,13 @@ export async function decideRegistration(f: FormData) {
     const membershipNo = nextMembershipNo((codes ?? []).map((c) => c.membership_no));
     const { data: member, error } = await svc.from("members").insert({
       dojo_id: d.dojo.id, profile_id: r.profileId, invite_email: r.email, slug, display_name: display, role: "member",
-      dan: r.dan, kendo_since: r.kendoSince, style: r.style, registration_id: r.id,
+      registration_id: r.id,
       member_type: r.memberType, membership_no: membershipNo, referral_code: referralCode, referred_by: r.referredBy,
     }).select("id").single();
     if (error) throw new Error(error.message);
     const { data: season } = await svc.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
     if (season) await svc.from("season_entries").insert({ season_id: season.id, member_id: member.id, start_rating: null });
-    const metrics: Record<string, number> = {};
-    if (r.heightCm != null) metrics.height_cm = Number(r.heightCm);
-    if (r.weightKg != null) metrics.weight_kg = Number(r.weightKg);
-    if (Object.keys(metrics).length) await svc.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: member.id, metrics, created_by: d.me.profileId });
+    await svc.from("member_details").insert({ member_id: member.id, dojo_id: d.dojo.id, full_name: r.fullName });
     const bank = d.members.find((m) => m.isBank);
     const credits: { to: string; amount: number; kind: string; memo: string }[] = [];
     const welcome = Number(str(f, "welcome") || 0);
@@ -430,7 +421,7 @@ export async function decideRegistration(f: FormData) {
       if (le) throw new Error(le.message);
     }
     await svc.from("registrations").update({ status: "approved", member_id: member.id, decided_by: d.me.profileId, decided_at: now, admin_note: note }).eq("id", id);
-    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your referral code is ${referralCode}.`, `/d/${dojo}/wallet`);
+    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.`, `/d/${dojo}/me`);
     if (r.referredBy && reg.referralReward > 0) {
       const referrer = await svc.from("members").select("profile_id").eq("id", r.referredBy).maybeSingle();
       await notify(d.dojo.id, referrer.data?.profile_id, `+${reg.referralReward} ${d.dojo.currency} referral reward`, `${display} joined with your code.`, `/d/${dojo}/wallet`);
@@ -444,6 +435,41 @@ export async function decideRegistration(f: FormData) {
     await notify(d.dojo.id, r.profileId, "Your application was not approved", note ?? "Talk to a board member for details.", link);
   }
   revalidatePath(`/d/${dojo}`, "layout");
+}
+
+/** A member edits their own profile: public fields on members, private ones in member_details. */
+export async function updateMyProfile(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Only registered members can edit a profile." };
+  const memberId = d.me.memberId;
+  const t = (k: string) => str(f, k) || null;
+  const n = (k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
+  const displayName = str(f, "display_name");
+  if (!displayName) return { error: "Display name can't be empty." };
+  const dan = n("dan");
+  if (dan != null && (!Number.isInteger(dan) || dan < 0 || dan > 8)) return { error: "Grade must be 0–8 dan." };
+  // members is board-managed under RLS; the service key writes only these columns of the caller's own row.
+  const { error: me } = await supabaseService().from("members").update({
+    display_name: displayName, dan, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
+  }).eq("id", memberId).eq("dojo_id", d.dojo.id);
+  if (me) return { error: me.message };
+  const sb = await supabaseServer();
+  const { error: de } = await sb.from("member_details").upsert({
+    member_id: memberId, dojo_id: d.dojo.id, full_name: t("full_name"), phone: t("phone"), date_of_birth: t("date_of_birth"),
+    student_id: t("student_id"), previous_dojo: t("previous_dojo"), emergency_name: t("emergency_name"),
+    emergency_phone: t("emergency_phone"), medical_notes: t("medical_notes"), updated_at: new Date().toISOString(),
+  });
+  if (de) return { error: de.message };
+  const metrics: Record<string, number> = {};
+  for (const k of ["height_cm", "weight_kg"]) { const v = n(k); if (v != null && v > 0) metrics[k] = v; }
+  const latest = [...d.bodyMetrics].filter((b) => b.memberId === memberId).pop()?.metrics ?? {};
+  if (Object.entries(metrics).some(([k, v]) => latest[k] !== v)) {
+    const { error: be } = await sb.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: memberId, metrics, created_by: d.me.profileId });
+    if (be) return { error: be.message };
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: true };
 }
 
 export async function markNotificationsRead(f: FormData) {

@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { SHINSEI_RULES } from "./defaults";
-import { feeFor, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "./registration";
+import { feeFor, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "./registration";
 
 const reg = SHINSEI_RULES.registration;
 
 describe("registration", () => {
+  it("defaults to three member types with no fee", () => {
+    expect(reg.memberTypes.map((t) => t.key)).toEqual(["rmit", "alumni", "other"]);
+    expect(reg.memberTypes.every((t) => t.fee === 0)).toBe(true);
+  });
+
   it("free memberships skip the payment step", () => {
     expect(statusAfterApply(0, null)).toBe("payment_submitted");
     expect(statusAfterApply(300000, null)).toBe("pending_payment");
@@ -13,9 +18,9 @@ describe("registration", () => {
   });
 
   it("looks up fees by member type", () => {
-    const p = { ...reg, memberTypes: [{ key: "student" as const, label: "S", fee: 300000 }, { key: "staff" as const, label: "T", fee: 0 }] };
-    expect(feeFor(p, "student")).toBe(300000);
-    expect(feeFor(p, "staff")).toBe(0);
+    const p = { ...reg, memberTypes: [{ key: "other" as const, label: "O", fee: 300000 }, { key: "rmit" as const, label: "R", fee: 0 }] };
+    expect(feeFor(p, "other")).toBe(300000);
+    expect(feeFor(p, "rmit")).toBe(0);
     expect(feeFor(p, "unknown")).toBe(0);
   });
 
@@ -29,6 +34,12 @@ describe("registration", () => {
     expect(code).toMatch(/^MIZUKI-[2-9A-Z]{4}$/);
     expect(code.split("-")[1]).not.toMatch(/[01OIL]/);
     expect(normaliseCode(" mizuki-7q3m ")).toBe("MIZUKI-7Q3M");
+  });
+
+  it("recognises RMIT emails", () => {
+    expect(isRmitEmail(reg, "s3912345@RMIT.edu.vn ")).toBe(true);
+    expect(isRmitEmail(reg, "someone@gmail.com")).toBe(false);
+    expect(isRmitEmail(reg, "x@fake-rmit.edu.vn")).toBe(false);
   });
 
   it("numbers members in order", () => {
