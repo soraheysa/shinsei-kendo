@@ -1,11 +1,12 @@
 "use client";
 import { useActionState, useState } from "react";
-import { awardAchievement, resetAchievements, saveAchievements, saveTiers } from "../../actions";
+import { awardAchievement, resetAchievements, resetTitles, saveAchievements, saveTiers, saveTitles } from "../../actions";
+import { TITLE_METRICS, type TitleDef } from "@/lib/engine/season";
 import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
 
 type Res = { error?: string; ok?: string };
-type TierRow = { name: string; role: string; min: number; color?: string };
+type TierRow = { name: string; role: string; min: number; color?: string; bonus?: number };
 
 export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[] }) {
   const [rows, setRows] = useState<TierRow[]>(initial);
@@ -17,8 +18,8 @@ export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[]
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="tiers" value={JSON.stringify(rows)} />
       <div className="overflow-x-auto">
-        <table className="tbl min-w-[640px]">
-          <thead><tr><th>Badge</th><th>Tier name</th><th>Training role</th><th>From Elo</th><th>Colour</th><th /></tr></thead>
+        <table className="tbl min-w-[720px]">
+          <thead><tr><th>Badge</th><th>Tier name</th><th>Training role</th><th>From Elo</th><th>Season bonus</th><th>Colour</th><th /></tr></thead>
           <tbody>
             {sorted.map(({ r, i }, pos) => (
               <tr key={i}>
@@ -27,6 +28,7 @@ export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[]
                 <td><input className="input py-1 text-sm" value={r.role} onChange={(e) => set(i, { role: e.target.value })} maxLength={40} /></td>
                 <td>{pos === sorted.length - 1 ? <span className="text-xs text-ink-soft">0 (everyone below)</span>
                   : <input className="input w-24 py-1 text-sm" type="number" min={1} value={r.min} onChange={(e) => set(i, { min: Number(e.target.value) })} />}</td>
+                <td><input className="input w-20 py-1 text-sm" type="number" min={0} step={1} value={r.bonus ?? 0} onChange={(e) => set(i, { bonus: Number(e.target.value) })} aria-label="Season bonus" /></td>
                 <td>
                   <select className="input py-1 text-sm" value={r.color ?? ""} onChange={(e) => set(i, { color: e.target.value || undefined })}>
                     <option value="">By name</option>
@@ -43,7 +45,7 @@ export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[]
         <button type="button" className="btn" onClick={() => setRows([...rows, { name: "", role: "", min: Math.max(...rows.map((r) => r.min)) + 80 }])}>Add tier</button>
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save tiers"}</button>
       </div>
-      <p className="text-xs text-ink-soft">Tiers are ordered by their starting Elo; the lowest one always starts at 0. Changing bands re-tiers everyone immediately (Elo itself doesn&apos;t change).</p>
+      <p className="text-xs text-ink-soft">Tiers are ordered by their starting Elo; the lowest one always starts at 0. Changing bands re-tiers everyone immediately (Elo itself doesn&apos;t change). Season bonus = SHC paid at the season reset to members who finish the season in that tier (with at least one bout that season).</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>
@@ -63,14 +65,15 @@ export function AchievementEditor({ dojo, initial, custom }: { dojo: string; ini
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="catalog" value={JSON.stringify(rows)} />
       <div className="overflow-x-auto">
-        <table className="tbl min-w-[900px]">
-          <thead><tr><th>On</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th /></tr></thead>
+        <table className="tbl min-w-[980px]">
+          <thead><tr><th>On</th><th title="Resets each season">Season</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const m = metricOf(r.metric);
               return (
                 <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
                   <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
+                  <td><input type="checkbox" checked={!!r.seasonal} onChange={(e) => set(i, { seasonal: e.target.checked })} aria-label="Resets each season" /></td>
                   <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
                   <td><input className="input w-28 py-1 text-sm" value={r.group} onChange={(e) => set(i, { group: e.target.value })} maxLength={30} list="ach-groups" /></td>
                   <td>
@@ -95,7 +98,7 @@ export function AchievementEditor({ dojo, initial, custom }: { dojo: string; ini
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save achievements"}</button>
         {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default achievements? Your edits will be lost.")) e.preventDefault(); }}>Reset to defaults</button>}
       </div>
-      <p className="text-xs text-ink-soft">For “peak tier”, use tier numbers (1 = top tier), going down from bronze to gold. “Awarded by the board” achievements are given by hand below. Turning one off hides it without losing its settings.</p>
+      <p className="text-xs text-ink-soft">For “peak tier”, use tier numbers (1 = top tier), going down from bronze to gold. “Awarded by the board” achievements are given by hand below. Turning one off hides it without losing its settings. Ticked “Season” achievements count only the current semester and start again at each season reset; the rest count the whole history.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>
@@ -113,6 +116,48 @@ export function AwardForm({ dojo, achievements, members }: { dojo: string; achie
       <button className="btn btn-primary" disabled={pending} aria-busy={pending}>Save</button>
       {state.error && <p className="w-full text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="w-full text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: TitleDef[]; custom: boolean }) {
+  const [rows, setRows] = useState<TitleDef[]>(initial.map((t) => ({ ...t, enabled: t.enabled !== false })));
+  const [saved, action, saving] = useActionState(saveTitles, {} as Res);
+  const [reset, resetAction, resetting] = useActionState(resetTitles, {} as Res);
+  const state = reset.ok || reset.error ? reset : saved;
+  const pending = saving || resetting;
+  const set = (i: number, patch: Partial<TitleDef>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="titles" value={JSON.stringify(rows)} />
+      <div className="overflow-x-auto">
+        <table className="tbl min-w-[560px]">
+          <thead><tr><th>On</th><th>Title</th><th>Won by</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
+                <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
+                <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
+                <td>
+                  <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value })}>
+                    {TITLE_METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                  </select>
+                </td>
+                <td><button type="button" className="btn py-1 text-xs" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Delete</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn" onClick={() => setRows([...rows, { key: `t${Date.now().toString(36)}`, name: "", metric: "manual", enabled: true }])}>Add title</button>
+        <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save titles"}</button>
+        {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default titles?")) e.preventDefault(); }}>Reset to defaults</button>}
+      </div>
+      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it; at least one bout needed). “Picked by the board” titles are chosen on the season reset page. Titles already given stay on profiles.</p>
+      {state.error && <p className="text-sm text-shu">{state.error}</p>}
+      {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>
   );
 }

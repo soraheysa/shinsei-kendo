@@ -29,6 +29,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   }
   const ach = achievementsFor(d, s);
   const medals = ach.filter((a) => a.medal).length;
+  const titles = (d.rules.titleAwards ?? []).filter((a) => a.member === member.id).reverse();
   const points = [s.history[0]?.ratingBefore ?? s.rating, ...s.history.map((h) => h.ratingAfter)];
 
   // Head-to-head
@@ -48,6 +49,11 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
           <h1 className="h-display text-4xl font-semibold">{member.name}</h1>
+          {titles.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {titles.map((t, i) => <span key={i} className="rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-2 py-0.5 text-xs" title={`${t.seasonName} season`}>★ {t.titleName} <span className="text-ink-soft">· {t.seasonName}</span></span>)}
+            </div>
+          )}
           {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <TierBadge tier={s.tier} />

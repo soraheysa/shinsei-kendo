@@ -48,6 +48,8 @@ export interface Tier {
   min: number;
   /** Badge colour: challenger, diamond, platinum, gold, silver, bronze (defaults by name). */
   color?: string;
+  /** SHC paid at the season reset to members who finish the season in this tier. */
+  bonus?: number;
 }
 
 export interface EloParams {
@@ -141,11 +143,17 @@ export interface RuleSet {
   registration: RegistrationParams;
   betting: BettingParams;
   /** Achievement catalog edited on the Admin desk (engine/achievements.ts). Missing = defaults. */
-  achievements?: { key: string; name: string; group: string; metric: string; levels: [number, number, number]; enabled?: boolean }[];
+  achievements?: { key: string; name: string; group: string; metric: string; levels: [number, number, number]; enabled?: boolean; seasonal?: boolean }[];
   /** Medals given by hand for "manual" achievements: achievement key → member id → 1..3. */
   achievementAwards?: Record<string, Record<string, number>>;
   /** Semester calendar set by the board (engine/semester.ts). */
   semesters?: { id: string; name: string; startsOn: string; endsOn: string }[];
+  /** Season titles catalog (engine/season.ts). */
+  titles?: { key: string; name: string; metric: string; enabled?: boolean }[];
+  /** Titles given at each season reset. */
+  titleAwards?: { season: string; seasonName: string; title: string; titleName: string; member: string }[];
+  /** Semester ids whose season reset has been run. */
+  closedSeasons?: string[];
   /** Links and small extras edited from the admin desk. */
   extras?: { kendoGameUrl?: string | null; kendoGameNote?: string | null };
 }

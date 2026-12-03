@@ -249,6 +249,23 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         </div>
       </section>
 
+      {(() => {
+        const closed = new Set(d.rules.closedSeasons ?? []);
+        const toClose = sems.filter((x) => x.endsOn < today && !closed.has(x.id));
+        return (
+          <section id="season-reset" className="card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="h-display text-xl font-semibold">Season reset</h2>
+              <a className="btn" href={`/d/${dojo}/admin/season`}>Open season reset</a>
+            </div>
+            <p className="text-sm text-ink-soft">Each season is one semester. Closing a season pays the rank bonus by end-of-season tier, gives the season titles, pays the next semester&apos;s income, and starts the seasonal achievements again. Elo carries over.</p>
+            {toClose.length > 0
+              ? <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Ready to close:</b> {toClose.map((x) => <a key={x.id} className="underline" href={`/d/${dojo}/admin/season?semester=${x.id}`}>{x.name}</a>).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, ", ", el] : [el]), [])}</p>
+              : <p className="mt-2 text-sm text-ink-soft">{curSem ? `${curSem.name} closes after ${curSem.endsOn}.` : "No finished season waiting."}</p>}
+          </section>
+        );
+      })()}
+
       {canShc && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="card p-4">

@@ -111,12 +111,12 @@ export const SHINSEI_RULES: RuleSet = {
   // Legacy bands translated with rating = 1200 + 2 × Rank Points
   // (180 → 1560, 140 → 1480, 100 → 1400, 60 → 1320, 20 → 1240).
   tiers: [
-    { rank: 1, name: "Challenger", role: "Dai Senpai", min: 1560 },
-    { rank: 2, name: "Diamond", role: "Senior Senpai", min: 1480 },
-    { rank: 3, name: "Platinum", role: "Junior Senpai", min: 1400 },
-    { rank: 4, name: "Gold", role: "Senior Kouhai", min: 1320 },
-    { rank: 5, name: "Silver", role: "Junior Kouhai", min: 1240 },
-    { rank: 6, name: "Bronze", role: "New Bogu", min: 0 },
+    { rank: 1, name: "Challenger", role: "Dai Senpai", min: 1560, bonus: 100 },
+    { rank: 2, name: "Diamond", role: "Senior Senpai", min: 1480, bonus: 80 },
+    { rank: 3, name: "Platinum", role: "Junior Senpai", min: 1400, bonus: 60 },
+    { rank: 4, name: "Gold", role: "Senior Kouhai", min: 1320, bonus: 40 },
+    { rank: 5, name: "Silver", role: "Junior Kouhai", min: 1240, bonus: 25 },
+    { rank: 6, name: "Bronze", role: "New Bogu", min: 0, bonus: 10 },
   ],
 };
 

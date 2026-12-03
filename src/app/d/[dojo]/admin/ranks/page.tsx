@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { isAdmin, isListed, loadDojo } from "@/lib/data";
 import { DEFAULT_ACHIEVEMENTS, type AchievementDef } from "@/lib/engine/achievements";
 import { Notice } from "@/components/ui";
-import { AchievementEditor, AwardForm, TierEditor } from "./editors";
+import { AchievementEditor, AwardForm, TierEditor, TitleEditor } from "./editors";
+import { DEFAULT_TITLES, tierBonus, type TitleDef } from "@/lib/engine/season";
 
 export default async function RanksEditor({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -26,7 +27,11 @@ export default async function RanksEditor({ params }: { params: Promise<{ dojo: 
       {d.mode !== "live" && <Notice>Preview: saving works once the database is connected.</Notice>}
       <section className="card p-4">
         <h2 className="h-display mb-2 text-xl font-semibold">Rank tiers</h2>
-        <TierEditor key={JSON.stringify(d.rules.tiers)} dojo={dojo} initial={[...d.rules.tiers].sort((a, b) => a.rank - b.rank).map((t) => ({ name: t.name, role: t.role, min: t.min, color: t.color }))} />
+        <TierEditor key={JSON.stringify(d.rules.tiers)} dojo={dojo} initial={[...d.rules.tiers].sort((a, b) => a.rank - b.rank).map((t) => ({ name: t.name, role: t.role, min: t.min, color: t.color, bonus: tierBonus(t) }))} />
+      </section>
+      <section className="card p-4">
+        <h2 className="h-display mb-2 text-xl font-semibold">Season titles</h2>
+        <TitleEditor key={JSON.stringify(d.rules.titles ?? null)} dojo={dojo} initial={(d.rules.titles as TitleDef[] | undefined)?.length ? (d.rules.titles as TitleDef[]) : DEFAULT_TITLES} custom={Boolean(d.rules.titles?.length)} />
       </section>
       <section className="card p-4">
         <h2 className="h-display mb-2 text-xl font-semibold">Achievements</h2>

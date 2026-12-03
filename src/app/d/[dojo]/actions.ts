@@ -13,12 +13,13 @@ import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { DAIHYOSEN, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
 import { countIppons, decideOutcome } from "@/lib/engine/ippon";
-import type { Outcome } from "@/lib/engine/types";
+import type { Outcome, RuleSet } from "@/lib/engine/types";
 import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { slugify } from "@/lib/engine/legacyImport";
 import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
-import { sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
+import { incomeMemo, sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
+import { activeTitles, seasonLine, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 
@@ -882,10 +883,10 @@ export async function saveTiers(_: unknown, f: FormData): Promise<{ error?: stri
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can change tiers." };
-  let list: { name: string; role: string; min: number; color?: string }[];
+  let list: { name: string; role: string; min: number; color?: string; bonus?: number }[];
   try { list = JSON.parse(str(f, "tiers")); } catch { return { error: "Couldn't read the tiers." }; }
   if (!Array.isArray(list) || list.length < 1 || list.length > 20) return { error: "Keep between 1 and 20 tiers." };
-  const clean = list.map((t) => ({ name: String(t.name ?? "").trim().slice(0, 30), role: String(t.role ?? "").trim().slice(0, 40), min: Math.round(Number(t.min)), color: t.color || undefined }));
+  const clean = list.map((t) => ({ name: String(t.name ?? "").trim().slice(0, 30), role: String(t.role ?? "").trim().slice(0, 40), min: Math.round(Number(t.min)), color: t.color || undefined, bonus: Math.max(0, Math.round(Number(t.bonus) || 0)) }));
   if (clean.some((t) => !t.name)) return { error: "Every tier needs a name." };
   if (new Set(clean.map((t) => t.name.toLowerCase())).size !== clean.length) return { error: "Two tiers have the same name." };
   if (clean.some((t) => !Number.isFinite(t.min) || t.min < 0)) return { error: "Minimum Elo must be 0 or more." };
@@ -916,7 +917,7 @@ export async function saveAchievements(_: unknown, f: FormData): Promise<{ error
   if (!Array.isArray(list) || list.length > 100) return { error: "Too many achievements (100 max)." };
   const clean: AchievementDef[] = list.map((a) => ({
     key: String(a.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(a.name ?? "").trim().slice(0, 40), group: String(a.group ?? "Other").trim().slice(0, 30) || "Other",
-    metric: String(a.metric), levels: [0, 1, 2].map((i) => Number(a.levels?.[i] ?? 0)) as [number, number, number], enabled: a.enabled !== false,
+    metric: String(a.metric), levels: [0, 1, 2].map((i) => Number(a.levels?.[i] ?? 0)) as [number, number, number], enabled: a.enabled !== false, seasonal: !!a.seasonal,
   }));
   const problem = validateCatalog(clean);
   if (problem) return { error: problem };
@@ -946,6 +947,92 @@ export async function awardAchievement(_: unknown, f: FormData): Promise<{ error
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: level ? `${def.name} given to ${m.name}.` : `${def.name} taken back from ${m.name}.` };
+}
+
+// ───────────── season titles and season reset ─────────────
+
+export async function resetTitles(prev: unknown, f: FormData) { f.set("reset", "1"); return saveTitles(prev, f); }
+
+export async function saveTitles(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins can change titles." };
+  if (str(f, "reset")) {
+    const { error } = await patchRules(d, (raw) => { const r = { ...raw }; delete r.titles; return r; });
+    if (error) return { error: error.message };
+    revalidatePath(`/d/${dojo}`, "layout");
+    return { ok: "Back to the default titles." };
+  }
+  let list: TitleDef[];
+  try { list = JSON.parse(str(f, "titles")); } catch { return { error: "Couldn't read the titles." }; }
+  if (!Array.isArray(list) || list.length > 50) return { error: "Too many titles (50 max)." };
+  const clean: TitleDef[] = list.map((t) => ({ key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false }));
+  const problem = validateTitles(clean);
+  if (problem) return { error: problem };
+  const { error } = await patchRules(d, (raw) => ({ ...raw, titles: clean }));
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Titles saved." };
+}
+
+/**
+ * Close a season (semester): rank bonus by end-of-season tier, season titles,
+ * and the next semester's SHC income. Runs once per semester.
+ */
+export async function runSeasonReset(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo"), semId = str(f, "semester");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !can(d.me, "grant_shc")) return { error: `Only people who can grant ${d?.dojo.currency ?? "credits"} can run the season reset.` };
+  const sems = sortSemesters(d.rules.semesters ?? []);
+  const sem = sems.find((s) => s.id === semId);
+  if (!sem) return { error: "Pick a semester." };
+  if ((d.rules.closedSeasons ?? []).includes(sem.id)) return { error: `${sem.name} has already been closed.` };
+  const bonusMemo = `Season bonus · ${sem.name}`;
+  if (d.ledger.some((l) => l.memo === bonusMemo)) return { error: `${sem.name} bonuses were already paid.` };
+  const bank = d.members.find((m) => m.isBank);
+  const listed = d.members.filter((m) => isListed(m));
+  const st = standings(d);
+  const lines = listed.map((m) => st.get(m.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => seasonLine(x, d.rules.tiers, sem.startsOn, sem.endsOn));
+  const rows: Record<string, unknown>[] = [];
+  for (const l of lines) if (l.bonus > 0)
+    rows.push({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: l.id, amount: l.bonus, kind: "income", memo: bonusMemo, created_by: d.me.profileId });
+  // Next semester's income, if it is set up and not paid yet.
+  const next = sems.find((s) => s.startsOn > sem.endsOn);
+  let incomeNote = "No next semester set up yet, so no income was paid.";
+  if (next) {
+    const memo = incomeMemo(next);
+    if (d.ledger.some((l) => l.kind === "income" && l.memo === memo)) incomeNote = `${next.name} income was already paid.`;
+    else {
+      for (const m of listed) rows.push({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount: d.rules.shc.semesterIncome, kind: "income", memo, created_by: d.me.profileId });
+      incomeNote = `${d.rules.shc.semesterIncome} ${d.dojo.currency} ${next.name} income paid to ${listed.length} members.`;
+    }
+  }
+  // Titles: automatic winners plus the board's picks for manual titles.
+  const titles = activeTitles(d.rules.titles as TitleDef[] | undefined);
+  const winners = titleWinners(titles, lines);
+  const awards: NonNullable<RuleSet["titleAwards"]> = [];
+  for (const t of titles) {
+    const ids = t.metric === "manual" ? [str(f, `title:${t.key}`)].filter((id) => id && listed.some((m) => m.id === id)) : winners[t.key] ?? [];
+    for (const id of ids) awards.push({ season: sem.id, seasonName: sem.name, title: t.key, titleName: t.name, member: id });
+  }
+  if (rows.length) {
+    const { error } = await supabaseService().from("ledger").insert(rows);
+    if (error) return { error: error.message };
+  }
+  const { error } = await patchRules(d, (raw) => ({
+    ...raw,
+    titleAwards: [...((raw.titleAwards as RuleSet["titleAwards"]) ?? []), ...awards],
+    closedSeasons: [...((raw.closedSeasons as string[]) ?? []), sem.id],
+  }));
+  if (error) return { error: error.message };
+  const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "?";
+  if (awards.length) {
+    const { data: prof } = await supabaseService().from("members").select("id, profile_id").in("id", awards.map((a) => a.member));
+    for (const a of awards) await notify(d.dojo.id, prof?.find((p) => p.id === a.member)?.profile_id, `You earned the title "${a.titleName}"`, `${sem.name} season`, `/d/${dojo}/achievements`);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  const paid = lines.filter((l) => l.bonus > 0);
+  return { ok: `${sem.name} closed. Rank bonus paid to ${paid.length} members (${paid.reduce((n, l) => n + l.bonus, 0)} ${d.dojo.currency}). ${awards.length} titles given${awards.length ? ` (${awards.map((a) => `${a.titleName}: ${name(a.member)}`).join(", ")})` : ""}. ${incomeNote}` };
 }
 
 // ───────────── semesters ─────────────

@@ -487,6 +487,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
 export function mergeRules(r: Partial<RuleSet> | null): RuleSet {
   const x = r ?? {};
   return {
+    // Keep every other stored key (achievements, awards, titles, closed seasons…).
+    ...x,
     elo: { ...SHINSEI_RULES.elo, ...x.elo },
     shc: { ...SHINSEI_RULES.shc, ...x.shc },
     tiers: x.tiers ?? SHINSEI_RULES.tiers,

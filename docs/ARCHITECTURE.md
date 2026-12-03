@@ -137,3 +137,10 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - **Semesters** (`engine/semester.ts`, stored in `dojos.rules.semesters`): board members, admins and the owner (`can(manage)`) add and edit semesters on the Admin desk. The current semester (Vietnam time) sets when semester income is due (memo `Semester income · <name>`, paid once), and its length replaces `shc.decay.wipeAfterDays` and `shc.buyBack.windowDays` (`applySemester` in `loadDojo`). Elo seasons (`seasons` table) are separate.
 - **Achievements** (`engine/achievements.ts`): derived, never stored. 15 achievements with bronze/silver/gold from bout history, technique totals, peak tier, challenges sent and bets won. Shown on profiles and at `/d/[dojo]/achievements` (catalog and points leaderboard). No SHC rewards yet.
 - **Editing** (2026-12-03): owner/admin edit tiers (name, role, starting Elo, badge colour) and the achievement catalog (name, group, metric, bronze/silver/gold thresholds, on/off) at `/d/[dojo]/admin/ranks`. Stored in `dojos.rules.tiers`, `rules.achievements`; hand-given medals for "awarded by the board" achievements in `rules.achievementAwards`.
+
+## 7f. Season reset (2026-12-03)
+
+- One season = one RMIT Vietnam semester (`rules.semesters`). Elo is not reset.
+- `/d/[dojo]/admin/season` (L3+ can preview; `grant_shc` can close): closing a semester pays the next semester's income (if set up and unpaid), a rank bonus by the tier each member finished in (`Tier.bonus`, members with ≥ 1 bout that season; memo `Season bonus · <name>`), and the season titles (`engine/season.ts`; automatic = top member per metric, ties share; manual = board's pick). Awards in `rules.titleAwards`, closed semesters in `rules.closedSeasons`. Runs once per semester.
+- Achievements with `seasonal: true` count only from the current semester start (between semesters: the day after the last one ended).
+- Fix: `mergeRules` now keeps every stored key, so edited achievements/awards/titles actually load (they were dropped before).
