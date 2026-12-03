@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { balances, isRecorder, loadDojo } from "@/lib/data";
+import { balances, isRecorder, loadDojo, isListed } from "@/lib/data";
 import { RecordForm } from "./RecordForm";
 
 export default async function NewShiai({ params }: { params: Promise<{ dojo: string }> }) {
@@ -8,7 +8,7 @@ export default async function NewShiai({ params }: { params: Promise<{ dojo: str
   if (!d) notFound();
   if (d.mode !== "live" || !d.me || !isRecorder(d.me)) redirect(`/d/${dojo}/shiai`);
   const bal = balances(d);
-  const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, balance: bal.get(m.id) ?? 0 }));
+  const players = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name, balance: bal.get(m.id) ?? 0 }));
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <h1 className="h-display text-4xl font-semibold">Back-fill a bout</h1>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { balances, isRecorder, loadDojo, standings, type Challenge } from "@/lib/data";
+import { balances, isRecorder, loadDojo, standings, type Challenge, isListed } from "@/lib/data";
 import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
 import { resolveRules } from "@/lib/engine/modifiers";
@@ -23,8 +23,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const bp = d.rules.betting;
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const rating = (id: string) => t.get(id)?.rating ?? d.rules.elo.defaultRating;
-  const players = d.members.filter((m) => !m.isBank && m.id !== me && m.bogu).map((m) => ({ id: m.id, name: m.name, rating: rating(m.id) })).sort((a, b) => a.name.localeCompare(b.name));
-  const everyone = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
+  const players = d.members.filter((m) => isListed(m) && m.id !== me && m.bogu).map((m) => ({ id: m.id, name: m.name, rating: rating(m.id) })).sort((a, b) => a.name.localeCompare(b.name));
+  const everyone = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
   const incoming = d.challenges.filter((c) => c.status === "pending" && c.opponent === me);
   const sent = d.challenges.filter((c) => c.status === "pending" && c.challenger === me);
   const othersPending = d.challenges.filter((c) => c.status === "pending" && c.challenger !== me && c.opponent !== me);
