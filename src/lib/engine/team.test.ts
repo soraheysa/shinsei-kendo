@@ -41,3 +41,15 @@ describe("team matches", () => {
     expect(teamStatus(plan, [R("red"), R("white")]).winner).toBe("white");
   });
 });
+
+describe("daihyosen rules", () => {
+  it("is ippon shobu: first point wins", async () => {
+    const { teamBoutRules } = await import("./team");
+    const r = teamBoutRules([], true);
+    expect(r.red.ipponToWin).toBe(1);
+    expect(r.white.ipponToWin).toBe(1);
+    const n = teamBoutRules([{ key: "need3", by: "red" }], true);
+    expect(n.white.ipponToWin).toBe(2);
+    expect(teamBoutRules([], false).red.ipponToWin).toBe(2);
+  });
+});

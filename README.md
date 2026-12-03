@@ -6,7 +6,7 @@ Shiai tracking, Kendo Elo ranking and the SHC (Shinsei Hayasuburi Credit) econom
 |---|---|
 | **Ladder** | Official rank = Kendo Elo (expected score, dynamic K = 800/(N+20)+10, match multiplier M = Ippon factor × Time factor). Tiers Challenger → Bronze from rating bands. |
 | **Profiles** | Rating journey, record, ippon for/against, men/kote/dō/tsuki split, head-to-head, bout history with win probability and K × M. |
-| **Live recorder** | Courtside timer for designated recorders: hajime/yame, ippon timestamps, hansoku and cancellation reasons, technique notes, encho, commit. |
+| **Live recorder** | Courtside timer for designated recorders, in steps: match type (individual or team X vs Y, positional or kachinuki) → lineup and time limit → buffs/nerfs per side with a pre-bout estimate and Elo at stake → the bout (hajime/yame, ippon, hansoku, encho) with a live win estimate that updates on every point. |
 | **Shiai log** | Every bout by day, with marks and rating change. Recorders can back-fill bouts. |
 | **Coaching** | Coach radar assessments and remarks, physical/stamina stats (private to member + coaches). |
 | **Registration** | Email-verified applications with optional student-domain and semester invite-code checks, board approval, role management. |

@@ -6,7 +6,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { balances, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo } from "@/lib/data";
-import { marksFromState, reduceLive, type LiveEvent } from "@/lib/engine/live";
+import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
+import { MODIFIERS, type AppliedModifier } from "@/lib/engine/modifiers";
+import { DAIHYOSEN, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
+import { countIppons, decideOutcome } from "@/lib/engine/ippon";
+import type { Outcome } from "@/lib/engine/types";
 import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { slugify } from "@/lib/engine/legacyImport";
 import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
@@ -55,17 +59,34 @@ export async function recordMatch(_: unknown, f: FormData): Promise<{ error?: st
 
 /** Commit a bout from the live recorder. The server re-derives the score from
  *  the event log rather than trusting the client's view. */
-export async function commitLiveMatch(input: { dojo: string; red: string; white: string; bet: number; regulationSec: number; playedOn: string; events: LiveEvent[]; endedAt: number }): Promise<{ error?: string }> {
+export async function commitLiveMatch(input: {
+  dojo: string; red: string; white: string; bet: number; regulationSec: number; playedOn: string;
+  events: LiveEvent[]; endedAt: number;
+  modifiers?: AppliedModifier[]; teamMatchId?: string | null; teamPosition?: string | null;
+}): Promise<{ error?: string; outcome?: Outcome; ippons?: Record<"red" | "white", number> }> {
   const d = await loadDojo(input.dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
   if (!input.red || !input.white || input.red === input.white) return { error: "Pick two different players." };
+  const known = new Set(d.members.map((m) => m.id));
+  if (!known.has(input.red) || !known.has(input.white)) return { error: "Both players must be members of this dojo." };
+  const modifiers = cleanModifiers(input.modifiers);
+  if (modifiers === null) return { error: "Unknown buff or nerf." };
   const bet = Math.max(0, Math.floor(Number(input.bet) || 0));
   const bal = balances(d);
   if (bet > 0 && (bet > (bal.get(input.red) ?? 0) || bet > (bal.get(input.white) ?? 0)))
     return { error: `Both players need at least ${bet} ${d.dojo.currency} to stake it.` };
-  const st = reduceLive(input.events, input.endedAt);
-  const marks = marksFromState(st);
   const sb = await supabaseServer();
+  let teamMatchId: string | null = null;
+  if (input.teamMatchId) {
+    const { data: tm } = await sb.from("team_matches").select("id, status, dojo_id").eq("id", input.teamMatchId).maybeSingle();
+    if (!tm || tm.dojo_id !== d.dojo.id || tm.status !== "in_progress") return { error: "That team match is not open." };
+    teamMatchId = tm.id;
+  }
+  // Re-derive the result from the event log under the bout's own rules.
+  const rules = teamBoutRules(modifiers, Boolean(teamMatchId) && input.teamPosition === DAIHYOSEN);
+  const st = reduceLive(input.events, input.endedAt, rules);
+  const outcome: Outcome = st.winner ?? timeUpResult(st.score, rules);
+  const marks = marksFromState(st);
   const { data: season } = await sb.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
   const { data: inserted, error } = await sb.from("matches").insert({
     dojo_id: d.dojo.id, season_id: season?.id ?? null, played_on: input.playedOn, seq: Date.now() % 2_000_000_000,
@@ -74,12 +95,81 @@ export async function commitLiveMatch(input: { dojo: string; red: string; white:
     red_hansoku: st.hansoku.filter((h) => h.side === "red").length,
     white_hansoku: st.hansoku.filter((h) => h.side === "white").length,
     duration_sec: Math.round(st.elapsedMs / 1000), encho: st.encho, regulation_sec: input.regulationSec, bet,
+    modifiers, outcome, team_match_id: teamMatchId, team_position: teamMatchId ? (input.teamPosition ?? null) : null,
     events: input.events, status: "confirmed", recorded_by: d.me!.profileId, confirmed_by: d.me!.profileId, confirmed_at: new Date().toISOString(),
   }).select("id").single();
   if (error) return { error: error.message };
   await settleShc(input.dojo, inserted.id);
   revalidatePath(`/d/${input.dojo}`, "layout");
-  return {};
+  const ippons = { red: st.ippons.filter((i) => i.side === "red").length, white: st.ippons.filter((i) => i.side === "white").length };
+  return { outcome, ippons };
+}
+
+/** Keep only known modifiers, one of each per side. null = something unknown. */
+function cleanModifiers(list: AppliedModifier[] | undefined): AppliedModifier[] | null {
+  if (!list) return [];
+  if (!Array.isArray(list) || list.length > 20) return null;
+  const seen = new Set<string>();
+  const out: AppliedModifier[] = [];
+  for (const m of list) {
+    if (!m || !MODIFIERS.some((x) => x.key === m.key) || (m.by !== "red" && m.by !== "white")) return null;
+    const k = `${m.by}:${m.key}`;
+    if (!seen.has(k)) { seen.add(k); out.push({ key: m.key, by: m.by }); }
+  }
+  return out;
+}
+
+/** Open a team match (X vs Y). Its bouts are committed one by one with its id. */
+export async function createTeamMatch(input: {
+  dojo: string; format: TeamFormat; redName: string; whiteName: string; red: string[]; white: string[];
+  daihyosen: boolean; regulationSec: number; playedOn: string;
+}): Promise<{ error?: string; id?: string }> {
+  const d = await loadDojo(input.dojo);
+  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
+  if (input.format !== "positional" && input.format !== "kachinuki") return { error: "Pick a team format." };
+  const known = new Set(d.members.filter((m) => !m.isBank).map((m) => m.id));
+  const red = (input.red ?? []).filter(Boolean), white = (input.white ?? []).filter(Boolean);
+  if (!red.length || !white.length) return { error: "Each team needs at least one player." };
+  if (red.length > 15 || white.length > 15) return { error: "At most 15 players per team." };
+  if ([...red, ...white].some((id) => !known.has(id))) return { error: "Every player must be a member of this dojo." };
+  if (new Set(red).size !== red.length || new Set(white).size !== white.length) return { error: "A player can only appear once in a team." };
+  if (red.some((id) => white.includes(id))) return { error: "A player can't be on both teams." };
+  const sb = await supabaseServer();
+  const { data: season } = await sb.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
+  const { data, error } = await sb.from("team_matches").insert({
+    dojo_id: d.dojo.id, season_id: season?.id ?? null, played_on: input.playedOn, format: input.format,
+    red_name: input.redName.trim().slice(0, 60) || "Aka", white_name: input.whiteName.trim().slice(0, 60) || "Shiro",
+    red_lineup: red, white_lineup: white, daihyosen: Boolean(input.daihyosen), regulation_sec: input.regulationSec,
+    recorded_by: d.me!.profileId,
+  }).select("id").single();
+  if (error) return { error: error.message };
+  return { id: data.id };
+}
+
+/** Close a team match. The server recomputes the team result from the saved bouts. */
+export async function finishTeamMatch(input: { dojo: string; id: string; abandon?: boolean }): Promise<{ error?: string; winner?: Outcome | null }> {
+  const d = await loadDojo(input.dojo);
+  if (!d || d.mode !== "live" || !isRecorder(d.me?.role)) return { error: "Only designated personnel can log results." };
+  const sb = await supabaseServer();
+  const { data: tm } = await sb.from("team_matches").select("*").eq("id", input.id).maybeSingle();
+  if (!tm || tm.dojo_id !== d.dojo.id) return { error: "Team match not found." };
+  const { data: bouts } = await sb.from("matches").select("red_id, white_id, red_marks, white_marks, outcome, team_position, created_at")
+    .eq("team_match_id", tm.id).eq("status", "confirmed").order("created_at");
+  const plan: TeamPlan = { format: tm.format, daihyosen: tm.daihyosen, red: { name: tm.red_name, players: tm.red_lineup }, white: { name: tm.white_name, players: tm.white_lineup } };
+  const results: TeamBoutResult[] = (bouts ?? []).map((b) => {
+    const ri = countIppons(b.red_marks ?? []), wi = countIppons(b.white_marks ?? []);
+    return { red: b.red_id, white: b.white_id, label: b.team_position ?? "", winner: (b.outcome as Outcome | null) ?? decideOutcome(ri, wi), ippons: { red: ri, white: wi }, daihyosen: b.team_position === DAIHYOSEN };
+  });
+  const status = teamStatus(plan, results);
+  if (!input.abandon && !status.done) return { error: "The team match isn't decided yet." };
+  const { error } = await sb.from("team_matches").update({
+    status: input.abandon ? "abandoned" : "finished", winner: input.abandon ? null : status.winner,
+    summary: { wins: status.wins, ippons: status.ippons, reason: input.abandon ? "Abandoned" : status.reason },
+    finished_at: new Date().toISOString(),
+  }).eq("id", tm.id);
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${input.dojo}`, "layout");
+  return { winner: input.abandon ? null : status.winner };
 }
 
 /** Confirm via RPC (opponent or official), then settle the SHC stake. */
@@ -104,7 +194,11 @@ async function settleShc(dojo: string, matchId: string) {
   const players = d.members.filter((x) => !x.isBank).map((x) => ({ id: x.id, name: x.name, startShc: 0, startRating: x.startRating ?? undefined }));
   const matches = d.matches.some((x) => x.id === matchId)
     ? d.matches
-    : [...d.matches, { id: m.id, playedOn: m.played_on, seq: m.seq, red: m.red_id, white: m.white_id, redMarks: m.red_marks, whiteMarks: m.white_marks, durationSec: m.duration_sec, encho: m.encho, bet: m.bet }];
+    : [...d.matches, {
+        id: m.id, playedOn: m.played_on, seq: m.seq, red: m.red_id, white: m.white_id, redMarks: m.red_marks, whiteMarks: m.white_marks,
+        durationSec: m.duration_sec, encho: m.encho, bet: m.bet,
+        modifiers: m.modifiers ?? [], outcome: m.outcome ?? null, regulationSec: m.regulation_sec ?? null,
+      }];
   const table = replay(players, matches, d.rules);
   const line = table.get(m.red_id)?.history.find((h) => h.matchId === matchId);
   const delta = line?.shcDelta ?? 0;

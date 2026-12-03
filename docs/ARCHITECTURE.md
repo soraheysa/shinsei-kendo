@@ -95,6 +95,14 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 | SHC policies | Semester income button, inactivity decay preview and posting, buy-back request and approval. |
 | Registration | Shinsei Challengers sign-up, kept short because most applicants are already club members. **RMIT student / staff**: sign in with an @rmit.edu.vn email (enforced server-side), display name, optional invitation code. **Alumni / Others**: any email, full name, display name, optional invitation code. The EMB team (`emb` role, plus owner/admin) gets an in-app notification and a badge on Admin, then confirms or rejects. Confirming gives a membership number and a personal invitation (referral) code, and pays the referrer the referral reward (default 50 SHC). `/join?ref=CODE` pre-fills the code. Everything else (contact, kendo background, emergency contact, medical notes, height/weight) is filled in on **My profile** after confirmation; private fields live in `member_details`, readable only by the member, the board and coaches. An optional per-type fee with a bank-transfer step is still supported in `rules.registration` but is off by default. |
 
+## 7b. Recorder v2 (2026-12-03): buffs/nerfs, live estimate, team matches
+
+- **Modifiers** (`engine/modifiers.ts`): a buff lands on the buyer, a nerf on the opponent. Each side gets its own rules: ippon value (×2), ippon to win (3), head start (½ or 1), starting hansoku, toriketsu, targets that don't count. A ½ head start wins a level bout at time-up. Extra Life is recorded only (rule TBD).
+- **Live estimate** (`engine/forecast.ts`): each side scores at a Poisson rate set by the Elo gap (club base rate 0.0214 ippon/s); the bout is walked second by second under the modified rules. Even players: 36 / 28 / 36, matching the club's 27.6 % draw rate.
+- **Elo with modifiers**: the expectation is shifted by how much the buffs/nerfs move the pre-bout estimate, so a buffed win earns less and a nerfed loss costs less. No modifiers → unchanged.
+- **Team matches** (`engine/team.ts`, table `team_matches`): any X vs Y; positional (wins, then ippon, then daihyōsen) or kachinuki (winner stays, a draw sends both off). The daihyōsen is ippon shōbu. Every bout is also an individual bout for Elo.
+- **Storage** (migration 0006): `matches.modifiers`, `matches.outcome`, `matches.team_match_id`, `matches.team_position`. The server re-derives the result from the event log under the bout's rules.
+
 ## 8. Open questions
 
 1. Market prices: the Tally form hides its item list behind logic, so the catalogue is loaded without prices. Send the price list when ready.

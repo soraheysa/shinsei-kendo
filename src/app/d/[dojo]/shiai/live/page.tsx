@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { balances, isRecorder, loadDojo } from "@/lib/data";
+import { balances, isRecorder, loadDojo, standings } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { LiveRecorder } from "./LiveRecorder";
 
@@ -10,6 +10,7 @@ export default async function LivePage({ params }: { params: Promise<{ dojo: str
   const practice = d.mode === "demo";
   if (!practice && !isRecorder(d.me?.role)) return <Notice tone="warn">Only designated personnel (recorders, admins) can log shiai results.</Notice>;
   const bal = balances(d);
+  const table = standings(d);
   return (
     <div className="space-y-4">
       {practice && <Notice>Practice mode: everything works except saving, because the database is not connected yet.</Notice>}
@@ -17,8 +18,13 @@ export default async function LivePage({ params }: { params: Promise<{ dojo: str
         dojo={dojo}
         canSave={!practice}
         currency={d.dojo.currency}
-        players={d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, balance: bal.get(m.id) ?? 0 }))}
+        players={d.members.filter((m) => !m.isBank).map((m) => {
+          const s = table.get(m.id);
+          return { id: m.id, name: m.name, balance: bal.get(m.id) ?? 0, rating: s?.rating ?? d.rules.elo.defaultRating, matches: s?.matches ?? 0, tier: s?.tier.name ?? "" };
+        }).sort((a, b) => a.name.localeCompare(b.name))}
         cfg={d.rules.recorder}
+        elo={d.rules.elo}
+        stakeScale={d.rules.shc.stakeScale}
       />
     </div>
   );

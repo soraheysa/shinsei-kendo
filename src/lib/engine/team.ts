@@ -9,8 +9,12 @@
  * Every bout is also an individual bout for Elo.
  */
 import type { Side } from "./live";
+import { resolveRules, type AppliedModifier, type BoutRules } from "./modifiers";
 
 export type TeamFormat = "positional" | "kachinuki";
+
+/** Label of the representative bout (also stored as its team position). */
+export const DAIHYOSEN = "Daihyōsen";
 
 export interface TeamSide { name: string; players: string[] }
 export interface TeamPlan { format: TeamFormat; red: TeamSide; white: TeamSide; daihyosen: boolean }
@@ -66,7 +70,7 @@ export function teamStatus(plan: TeamPlan, results: TeamBoutResult[]): TeamStatu
     ippons.red += r.ippons.red; ippons.white += r.ippons.white;
   }
   const lastOf = (s: Side) => plan[s].players[plan[s].players.length - 1];
-  const daihyosenBout = (): NextBout => ({ label: "Daihyōsen", red: lastOf("red"), white: lastOf("white"), daihyosen: true });
+  const daihyosenBout = (): NextBout => ({ label: DAIHYOSEN, red: lastOf("red"), white: lastOf("white"), daihyosen: true });
   const finish = (base: Omit<TeamStatus, "next" | "done" | "winner" | "reason">, winner: Side | "draw" | null, reason: string): TeamStatus => {
     if (winner === "draw" && plan.daihyosen) {
       if (daihyo && daihyo.winner !== "draw") return { ...base, done: true, winner: daihyo.winner, next: null, reason: "Won the daihyōsen" };
@@ -99,4 +103,17 @@ export function teamStatus(plan: TeamPlan, results: TeamBoutResult[]): TeamStatu
     return { ...base, done: false, winner: null, next: { label: `Bout ${regular.length + 1}`, red: plan.red.players[ri], white: plan.white.players[wi], daihyosen: false }, reason: "" };
   if (redOut && whiteOut) return finish(base, "draw", "Both teams ran out together");
   return finish(base, redOut ? "white" : "red", "Last team standing");
+}
+
+/**
+ * Rules for one bout of a team match. The daihyōsen is ippon shōbu: the first
+ * point decides, so every side's target drops by one ippon (never below one).
+ */
+export function teamBoutRules(applied: AppliedModifier[] = [], daihyosen = false): BoutRules {
+  const r = resolveRules(applied);
+  if (!daihyosen) return r;
+  return {
+    red: { ...r.red, ipponToWin: Math.max(1, r.red.ipponToWin - 1) },
+    white: { ...r.white, ipponToWin: Math.max(1, r.white.ipponToWin - 1) },
+  };
 }
