@@ -5,13 +5,12 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings } from "@/lib/data";
+import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
 import { GRADES, needsCertificate, validateAccess, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
-import { MODIFIERS, resolveRules, type AppliedModifier } from "@/lib/engine/modifiers";
-import { expectedScore } from "@/lib/engine/elo";
-import { forecast } from "@/lib/engine/forecast";
-import { decisiveShares, quoteOdds, settleBets } from "@/lib/engine/betting";
+import { MODIFIERS, type AppliedModifier } from "@/lib/engine/modifiers";
+import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
+import { challengeForecast } from "@/lib/challengeEstimate";
 import { DAIHYOSEN, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
 import { countIppons, decideOutcome } from "@/lib/engine/ippon";
 import type { Outcome } from "@/lib/engine/types";
@@ -92,6 +91,7 @@ export async function commitLiveMatch(input: {
   if (input.challengeId) {
     const c = d.challenges.find((x) => x.id === input.challengeId);
     if (!c || !["accepted", "live"].includes(c.status)) return { error: "That challenge is not open any more." };
+    if (c.team) return { error: "This is a team bout: record it as a team match." };
     if (!((c.challenger === input.red && c.opponent === input.white) || (c.challenger === input.white && c.opponent === input.red)))
       return { error: "The players don't match the challenge." };
     challengeId = c.id;
@@ -144,7 +144,7 @@ function cleanModifiers(list: AppliedModifier[] | undefined): AppliedModifier[] 
 /** Open a team match (X vs Y). Its bouts are committed one by one with its id. */
 export async function createTeamMatch(input: {
   dojo: string; format: TeamFormat; redName: string; whiteName: string; red: string[]; white: string[];
-  daihyosen: boolean; regulationSec: number; playedOn: string;
+  daihyosen: boolean; regulationSec: number; playedOn: string; challengeId?: string | null;
 }): Promise<{ error?: string; id?: string }> {
   const d = await loadDojo(input.dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
@@ -163,6 +163,7 @@ export async function createTeamMatch(input: {
     red_name: input.redName.trim().slice(0, 60) || "Aka", white_name: input.whiteName.trim().slice(0, 60) || "Shiro",
     red_lineup: red, white_lineup: white, daihyosen: Boolean(input.daihyosen), regulation_sec: input.regulationSec,
     recorded_by: d.me!.profileId,
+    ...(input.challengeId && d.challenges.some((c) => c.id === input.challengeId && c.team && ["accepted", "live"].includes(c.status)) ? { challenge_id: input.challengeId } : {}),
   }).select("id").single();
   if (error) return { error: error.message };
   return { id: data.id };
@@ -190,6 +191,12 @@ export async function finishTeamMatch(input: { dojo: string; id: string; abandon
     finished_at: new Date().toISOString(),
   }).eq("id", tm.id);
   if (error) return { error: error.message };
+  if (tm.challenge_id) {
+    // Bets on an upcoming team match settle on the team result.
+    const outcome: Outcome | "void" = input.abandon || !status.winner ? "void" : (status.winner as Outcome);
+    await supabaseService().from("challenges").update({ status: outcome === "void" ? "void" : "done" }).eq("id", tm.challenge_id);
+    await settleChallengeBets(d.dojo.id, tm.challenge_id, outcome);
+  }
   revalidatePath(`/d/${input.dojo}`, "layout");
   return { winner: input.abandon ? null : status.winner };
 }
@@ -717,7 +724,7 @@ export async function setMemberListed(f: FormData) {
   const svc = supabaseService();
   if (action === "remove") {
     // Close their open challenges (refunding bets), drop board seats and sign-in access.
-    for (const c of d.challenges.filter((c) => ["pending", "accepted", "live"].includes(c.status) && (c.challenger === m.id || c.opponent === m.id))) {
+    for (const c of d.challenges.filter((c) => ["pending", "accepted", "live"].includes(c.status) && challengeFighters(c).includes(m.id))) {
       await svc.from("challenges").update({ status: "void" }).eq("id", c.id);
       await settleChallengeBets(d.dojo.id, c.id, "void");
     }
@@ -971,10 +978,29 @@ export async function scheduleBout(_: unknown, f: FormData): Promise<{ error?: s
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only court admins can schedule a bout." };
-  const red = str(f, "red"), white = str(f, "white");
   const known = new Set(d.members.filter((m) => isListed(m)).map((m) => m.id));
+  if (str(f, "kind") === "team") {
+    let plan: TeamPlan;
+    try { plan = JSON.parse(str(f, "team")); } catch { return { error: "Couldn't read the teams." }; }
+    if (plan.format !== "positional" && plan.format !== "kachinuki") return { error: "Pick a team format." };
+    const R = (plan.red?.players ?? []).filter(Boolean), W = (plan.white?.players ?? []).filter(Boolean);
+    if (!R.length || !W.length || R.length !== plan.red.players.length || W.length !== plan.white.players.length) return { error: "Fill in every position on both teams." };
+    if (R.length > 15 || W.length > 15) return { error: "At most 15 players per team." };
+    if ([...R, ...W].some((id) => !known.has(id))) return { error: "Every player must be a member." };
+    if (new Set(R).size !== R.length || new Set(W).size !== W.length) return { error: "A player can only appear once in a team." };
+    if (R.some((id) => W.includes(id))) return { error: "A player can't be on both teams." };
+    const team: TeamPlan = { format: plan.format, daihyosen: Boolean(plan.daihyosen), red: { name: String(plan.red.name || "Aka").slice(0, 60), players: R }, white: { name: String(plan.white.name || "Shiro").slice(0, 60), players: W } };
+    const { error } = await supabaseService().from("challenges").insert({
+      dojo_id: d.dojo.id, challenger_id: R[0], opponent_id: W[0], stake: 0, status: "accepted", responded_at: new Date().toISOString(), team,
+      message: str(f, "message").slice(0, 280) || "Team match scheduled by a court admin", proposed_for: str(f, "proposed_for") || null, created_by: d.me!.profileId,
+    });
+    if (error) return { error: error.message };
+    revalidatePath(`/d/${dojo}`, "layout");
+    return { ok: "Team match added. Betting is open." };
+  }
+  const red = str(f, "red"), white = str(f, "white");
   if (!known.has(red) || !known.has(white) || red === white) return { error: "Pick two different players." };
-  if (d.challenges.some((c) => ["accepted", "live"].includes(c.status) && [c.challenger, c.opponent].sort().join() === [red, white].sort().join()))
+  if (d.challenges.some((c) => !c.team && ["accepted", "live"].includes(c.status) && [c.challenger, c.opponent].sort().join() === [red, white].sort().join()))
     return { error: "Those two already have a bout on the upcoming list." };
   const stake = Number(str(f, "stake") || 0);
   if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
@@ -1053,9 +1079,9 @@ export async function placeBet(_: unknown, f: FormData): Promise<{ error?: strin
   const me = d.me.memberId;
   const c = d.challenges.find((x) => x.id === str(f, "challenge"));
   if (!c || c.status !== "accepted") return { error: "Betting is closed for this bout." };
-  if (me === c.challenger || me === c.opponent) return { error: "Fighters can't bet on their own bout." };
+  if (challengeFighters(c).includes(me)) return { error: "Fighters can't bet on their own bout." };
   const side = str(f, "side");
-  if (side !== "red" && side !== "white") return { error: "Pick a side." };
+  if (side !== "red" && side !== "white" && side !== "draw") return { error: "Pick a side." };
   const amount = Number(str(f, "amount"));
   if (!Number.isInteger(amount) || amount < p.minStake) return { error: `Bet at least ${p.minStake} ${d.dojo.currency}.` };
   const already = d.bets.filter((b) => b.challengeId === c.id && b.memberId === me).reduce((s, b) => s + b.amount, 0);
@@ -1063,27 +1089,26 @@ export async function placeBet(_: unknown, f: FormData): Promise<{ error?: strin
   if (amount > (balances(d).get(me) ?? 0)) return { error: `You don't have ${amount} ${d.dojo.currency}.` };
   const bank = d.members.find((m) => m.isBank);
   if (!bank) return { error: "The club bank account is missing." };
-  const odds = betQuote(d, c.challenger, c.opponent)[side];
+  const odds = betQuote(d, c)[side];
   const svc = supabaseService();
   const { data: bet, error } = await svc.from("bets").insert({ dojo_id: d.dojo.id, challenge_id: c.id, member_id: me, side, amount, odds }).select("id").single();
   if (error) return { error: error.message };
-  const name = (mid: string) => d.members.find((m) => m.id === mid)?.name ?? "—";
+  const sides = challengeSides(c, (mid) => d.members.find((m) => m.id === mid)?.name ?? "—");
+  const pick = side === "draw" ? "a draw" : sides[side];
   const { error: le } = await svc.from("ledger").insert({
     dojo_id: d.dojo.id, from_member: me, to_member: bank.id, amount, kind: "bet", created_by: d.me.profileId,
-    memo: `Bet on ${name(side === "red" ? c.challenger : c.opponent)} (${name(c.challenger)} vs ${name(c.opponent)})`,
+    memo: `Bet on ${pick} (${sides.red} vs ${sides.white})`,
   });
   if (le) { await svc.from("bets").delete().eq("id", bet.id); return { error: le.message }; }
   revalidatePath(`/d/${dojo}`, "layout");
-  return { ok: `Bet placed: ${amount} ${d.dojo.currency} on ${name(side === "red" ? c.challenger : c.opponent)}.` };
+  return { ok: `Bet placed: ${amount} ${d.dojo.currency} on ${pick}.` };
 }
 
-/** House odds for each side, from the plain Elo estimate. */
-function betQuote(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, red: string, white: string) {
+/** House odds for each side and a draw, from the plain Elo estimate (team matches included). */
+function betQuote(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, c: Challenge) {
   const t = standings(d);
-  const E = expectedScore(t.get(red)?.rating ?? d.rules.elo.defaultRating, t.get(white)?.rating ?? d.rules.elo.defaultRating, d.rules.elo.scale);
-  const f = forecast({ eloExpected: E, rules: resolveRules([]), secondsLeft: d.rules.elo.regulationSec });
-  const s = decisiveShares(f);
-  return { red: quoteOdds(s.red, d.rules.betting), white: quoteOdds(s.white, d.rules.betting) };
+  const s = betChances(challengeForecast(d, c, (id) => t.get(id)?.rating ?? d.rules.elo.defaultRating));
+  return { red: quoteOdds(s.red, d.rules.betting), white: quoteOdds(s.white, d.rules.betting), draw: quoteOdds(s.draw, d.rules.betting) };
 }
 
 /** Pay out (or refund) every open bet on a challenge. Uses the service key. */

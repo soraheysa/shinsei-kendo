@@ -108,6 +108,9 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 - **Recalibrate** (Admin): bulk-set Elo and SHC. Elo changes are `rating_adjustments` rows (delta, reason) applied at their point in the replay timeline; SHC changes are ledger `adjustment` rows. Nothing is overwritten.
 - **Challenges** (`challenges`): pending → accepted → live → done (or declined / cancelled / void). The opponent is notified; accepted bouts are listed as upcoming; a court admin starts one, which opens the recorder pre-filled and closes betting. Committing links the bout (`matches.challenge_id`).
 - **Betting** (`bets`, `engine/betting.ts`): any member except the fighters, up to `betting.maxStake` per bout; stakes go to the bank. Every bet is against the house at fair odds fixed when placed (1/p from the plain Elo estimate, draws excluded, capped at `maxOdds`). A winner gets stake + winnings − `betting.winTax` (16%) of the winnings. Losing stakes stay with the bank. Draw / cancel / void refunds. (Replaced the earlier pool-first rule on 2026-12-03.)
+- **Draw bets** (migration 0011): members can also bet on a draw, at odds 1/P(draw). If the result is a draw, side bets are refunded and draw bets are paid; any decision loses draw bets.
+- **Team practice bouts**: "Add a practice bout" can schedule a team match (`challenges.team` jsonb: format, daihyōsen, names, lineups). Its estimate comes from `engine/teamForecast.ts`. Starting it fills the recorder's teams; the team match row links back (`team_matches.challenge_id`) and bets settle when the team match is finished (abandoned or no winner = void).
+- **Recorder notes**: the waza list follows the ippon target (`recorder.techniquesByTarget`; stances are not waza). Pressing the same ippon button at the same clock time edits that ippon instead of adding a second one.
 
 ## 7d. Access levels, boards, grades (2026-12-03)
 

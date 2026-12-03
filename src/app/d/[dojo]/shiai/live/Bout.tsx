@@ -24,7 +24,7 @@ type Modal =
   | { kind: "hansoku"; side: Side }
   | { kind: "both" }
   | { kind: "cancel"; ref: string; label: string }
-  | { kind: "annotate"; ref: string; label: string }
+  | { kind: "annotate"; ref: string; label: string; target: string }
   | { kind: "commit" }
   | null;
 
@@ -88,12 +88,16 @@ export function Bout({
   );
 
   const ippon = (side: Side, target: Strike) => {
-    const id = uid();
     const t = at();
+    // The clock stops on every ippon, so the same side, target and clock time
+    // means the same ippon tapped again (e.g. to change its note): edit it instead.
+    const same = st.ippons.find((i) => !i.auto && i.side === side && i.target === target && Math.abs(i.at - t) < 50);
+    if (same) { setModal({ kind: "annotate", ref: same.id, target, label: `${sideName(side)} · ${STRIKE_LABEL[target]} at ${fmtClock(same.at)}` }); return; }
+    const id = uid();
     // Yame: the clock stops on every ippon.
     setEvents((ev) => [...ev, ...(st.status === "running" ? [{ id: uid(), kind: "pause" as const, wall: Date.now() }] : []), { id, kind: "ippon", wall: Date.now(), at: t, side, target }]);
     setNow(Date.now());
-    setModal({ kind: "annotate", ref: id, label: `${sideName(side)} · ${STRIKE_LABEL[target]} at ${fmtClock(t)}` });
+    setModal({ kind: "annotate", ref: id, target, label: `${sideName(side)} · ${STRIKE_LABEL[target]} at ${fmtClock(t)}` });
   };
 
   const clockMs = st.encho ? st.elapsedMs - regMs : Math.max(0, regMs - st.elapsedMs);
@@ -205,7 +209,7 @@ export function Bout({
                 {x.type === "ippon" && (<>
                   <td><span className={x.row.side === "red" ? "text-shu" : ""}>{sideName(x.row.side)}</span> · <b>{x.row.target === "H" ? "Ippon from 2 hansoku" : STRIKE_LABEL[x.row.target]}</b>{rules[x.row.side].ipponValue > 1 && <span className="text-ok"> (×{rules[x.row.side].ipponValue})</span>}{x.row.technique && <span className="text-ink-soft"> · {x.row.technique}</span>}{x.row.note && <div className="text-xs text-ink-soft">{x.row.note}</div>}</td>
                   <td className="whitespace-nowrap text-right">
-                    {!x.row.auto && <button className="btn py-1 text-xs" onClick={() => setModal({ kind: "annotate", ref: x.row.id, label: "Technique & note" })}>Note</button>}{" "}
+                    {!x.row.auto && <button className="btn py-1 text-xs" onClick={() => setModal({ kind: "annotate", ref: x.row.id, target: x.row.target, label: `${sideName(x.row.side)} · ${STRIKE_LABEL[x.row.target]} at ${fmtClock(x.row.at)}` })}>{x.row.technique || x.row.note ? "Edit note" : "Note"}</button>}{" "}
                     <button className="btn py-1 text-xs" onClick={() => setModal({ kind: "cancel", ref: x.row.id, label: "Cancel this ippon" })}>Cancel ippon</button>
                   </td>
                 </>)}
@@ -222,7 +226,7 @@ export function Bout({
 
       {modal && (
         <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setModal(null)}>
-          <form className="card w-full max-w-md space-y-3 p-5" onClick={(e) => e.stopPropagation()} onSubmit={(e) => {
+          <form key={modal.kind + ("ref" in modal ? modal.ref : "")} className="card w-full max-w-md space-y-3 p-5" onClick={(e) => e.stopPropagation()} onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             const g = (k: string) => String(f.get(k) ?? "");
@@ -239,7 +243,7 @@ export function Bout({
               push({ id: uid(), kind: "cancel", wall: Date.now(), at: at(), ref: modal.ref, reason: g("reason"), note: g("note") || undefined });
               setModal(null);
             } else if (modal.kind === "annotate") {
-              push({ id: uid(), kind: "annotate", wall: Date.now(), ref: modal.ref, technique: g("technique") || undefined, note: g("note") || undefined });
+              push({ id: uid(), kind: "annotate", wall: Date.now(), ref: modal.ref, technique: g("technique"), note: g("note") });
               setModal(null);
             } else if (modal.kind === "commit") {
               commit();
@@ -265,8 +269,16 @@ export function Bout({
             </>)}
             {modal.kind === "annotate" && (<>
               <h3 className="h-display text-xl font-semibold">{modal.label}</h3>
-              <select name="technique" className="input" defaultValue="">{[<option key="" value="">Technique (optional)</option>, ...cfg.techniques.map((r) => <option key={r}>{r}</option>)]}</select>
-              <textarea name="note" className="input" rows={2} placeholder="How and in which situation (optional)" />
+              {(() => {
+                const cur = st.ippons.find((i) => i.id === modal.ref);
+                const list = cfg.techniquesByTarget?.[modal.target] ?? [];
+                const opts = cur?.technique && !list.includes(cur.technique) ? [cur.technique, ...list] : list;
+                return (<>
+                  <select name="technique" className="input" defaultValue={cur?.technique ?? ""}>{[<option key="" value="">Waza (optional)</option>, ...opts.map((r) => <option key={r}>{r}</option>)]}</select>
+                  <textarea name="note" className="input" rows={2} placeholder="How and in which situation (optional)" defaultValue={cur?.note ?? ""} />
+                  <p className="text-xs text-ink-soft">This edits the ippon above; it doesn&apos;t add a new one.</p>
+                </>);
+              })()}
             </>)}
             {modal.kind === "commit" && (<>
               <h3 className="h-display text-xl font-semibold">Commit result</h3>

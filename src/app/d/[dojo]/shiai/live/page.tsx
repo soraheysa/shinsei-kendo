@@ -29,7 +29,7 @@ export default async function LivePage({ params, searchParams }: { params: Promi
         stake={{ scale: d.rules.shc.stakeScale, flat: usesFlatStake(d.rules.shc, new Date().toISOString().slice(0, 10)), winTax: d.rules.shc.winTax ?? 0 }}
         challenge={(() => {
           const c = challengeId ? d.challenges.find((x) => x.id === challengeId && x.status === "live") : undefined;
-          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake } : null;
+          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake, team: c.team ?? null } : null;
         })()}
       />
     </div>

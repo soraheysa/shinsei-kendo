@@ -4,7 +4,7 @@ import { shiaiStake } from "./stake";
 import { SHINSEI_RULES } from "./defaults";
 
 const P: BettingParams = { enabled: true, winTax: 0.16, minStake: 1, maxStake: 100, maxOdds: 10 };
-const B = (id: string, side: "red" | "white", amount: number, odds = 2): PlacedBet => ({ id, member: id, side, amount, odds });
+const B = (id: string, side: "red" | "white" | "draw", amount: number, odds = 2): PlacedBet => ({ id, member: id, side, amount, odds });
 
 describe("betting", () => {
   it("quotes fair odds from the win probability, capped", () => {
@@ -22,8 +22,13 @@ describe("betting", () => {
     expect(s.find((x) => x.id === "b")).toMatchObject({ payout: 14, tax: 1, status: "won" }); // 10 + 5 - 1
     expect(s.find((x) => x.id === "c")).toMatchObject({ payout: 0, status: "lost" });
   });
-  it("draws and voids refund everyone", () => {
-    expect(settleBets([B("a", "red", 20), B("b", "white", 5)], "draw", 0.16).map((x) => x.payout)).toEqual([20, 5]);
+  it("a draw refunds side bets and pays draw bets; a decision loses draw bets", () => {
+    const s = settleBets([B("a", "red", 20), B("b", "white", 5), B("c", "draw", 10, 4)], "draw", 0.16);
+    expect(s.map((x) => x.payout)).toEqual([20, 5, 35]); // 10 + 30 − 5 tax
+    expect(s[2].status).toBe("won");
+    expect(settleBets([B("c", "draw", 10, 4)], "red", 0.16)[0]).toMatchObject({ payout: 0, status: "lost" });
+  });
+  it("voids refund everyone", () => {
     expect(settleBets([B("a", "red", 20)], "void", 0.16)[0].status).toBe("refunded");
   });
 });
