@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can, isListed, loadDojo, standings } from "@/lib/data";
 import { clubToday, incomeMemo, sortSemesters } from "@/lib/engine/semester";
-import { activeTitles, seasonLine, titleMetricOf, titleWinners, type TitleDef } from "@/lib/engine/season";
+import { seasonTitles, seasonLine, titleMetricOf, titleWinners, type TitleDef } from "@/lib/engine/season";
 import { catalogOf } from "@/lib/achievementsData";
 import { Notice, TierBadge } from "@/components/ui";
 import { ResetForm } from "./ResetForm";
@@ -24,7 +24,7 @@ export default async function SeasonReset({ params, searchParams }: { params: Pr
   const st = standings(d);
   const listed = d.members.filter((m) => isListed(m));
   const lines = listed.map((m) => st.get(m.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => seasonLine(x, d.rules.tiers, sem.startsOn, sem.endsOn)).sort((a, b) => b.ratingEnd - a.ratingEnd);
-  const titles = activeTitles(d.rules.titles as TitleDef[] | undefined);
+  const titles = seasonTitles(d.rules.titles as TitleDef[] | undefined);
   const winners = titleWinners(titles, lines);
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const next = sems.find((s) => s.startsOn > sem.endsOn);

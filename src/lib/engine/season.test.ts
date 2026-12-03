@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratingAt, seasonLine, tierBonus, titleWinners, DEFAULT_TITLES } from "./season";
+import { ratingAt, seasonLine, seasonTitles, shownTitle, tierBonus, titleWinners, DEFAULT_TITLES } from "./season";
 import { computeAchievements, DEFAULT_ACHIEVEMENTS } from "./achievements";
 import { SHINSEI_RULES } from "./defaults";
 import type { BoutLine, Standing } from "./replay";
@@ -44,5 +44,12 @@ describe("season reset", () => {
     expect(season.find((x) => x.def.key === "wins")!.value).toBe(0);
     // Permanent ones keep the whole history.
     expect(season.find((x) => x.def.key === "men")!.value).toBe(4);
+  });
+  it("shows a chosen title only while the member holds it; anytime titles skip the season reset", () => {
+    const awards = [{ season: "s1", seasonName: "Sem 1", title: "champion", titleName: "Season Champion", member: "a" }];
+    expect(shownTitle(awards, { a: "s1:champion" }, "a")).toBe("Season Champion");
+    expect(shownTitle(awards, { b: "s1:champion" }, "b")).toBeNull();
+    expect(shownTitle(awards, {}, "a")).toBeNull();
+    expect(seasonTitles().some((t) => t.key === "taikai")).toBe(false);
   });
 });

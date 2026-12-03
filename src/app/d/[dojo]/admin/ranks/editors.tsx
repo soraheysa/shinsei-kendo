@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { awardAchievement, resetAchievements, resetTitles, saveAchievements, saveTiers, saveTitles } from "../../actions";
+import { awardAchievement, awardTitle, resetAchievements, resetTitles, saveAchievements, saveTiers, saveTitles } from "../../actions";
 import { TITLE_METRICS, type TitleDef } from "@/lib/engine/season";
 import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
@@ -133,7 +133,7 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
       <input type="hidden" name="titles" value={JSON.stringify(rows)} />
       <div className="overflow-x-auto">
         <table className="tbl min-w-[560px]">
-          <thead><tr><th>On</th><th>Title</th><th>Won by</th><th /></tr></thead>
+          <thead><tr><th>On</th><th>Title</th><th>Won by</th><th>When</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
@@ -144,6 +144,9 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
                     {TITLE_METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                   </select>
                 </td>
+                <td>{r.metric === "manual"
+                  ? <select className="input py-1 text-sm" value={r.anytime ? "any" : "season"} onChange={(e) => set(i, { anytime: e.target.value === "any" })}><option value="season">At season end</option><option value="any">Any time</option></select>
+                  : <span className="text-xs text-ink-soft">At season end</span>}</td>
                 <td><button type="button" className="btn py-1 text-xs" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Delete</button></td>
               </tr>
             ))}
@@ -155,9 +158,24 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save titles"}</button>
         {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default titles?")) e.preventDefault(); }}>Reset to defaults</button>}
       </div>
-      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it; at least one bout needed). “Picked by the board” titles are chosen on the season reset page. Titles already given stay on profiles.</p>
+      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it; at least one bout needed). “Picked by the board” titles are chosen on the season reset page, or, if set to “Any time”, given below whenever the board decides (for example a taikai medal). Titles already given stay on profiles.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+export function TitleAwardForm({ dojo, titles, members }: { dojo: string; titles: { key: string; name: string }[]; members: { id: string; name: string }[] }) {
+  const [state, action, pending] = useActionState(awardTitle, {} as Res);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="dojo" value={dojo} />
+      <label className="text-xs text-ink-soft">Title<select name="title" className="input mt-1 text-sm" required>{titles.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</select></label>
+      <label className="text-xs text-ink-soft">Member<select name="member" className="input mt-1 text-sm" required defaultValue=""><option value="" disabled>Choose</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+      <label className="text-xs text-ink-soft">Action<select name="take" className="input mt-1 text-sm" defaultValue="0"><option value="0">Give</option><option value="1">Take back</option></select></label>
+      <button className="btn btn-primary" disabled={pending} aria-busy={pending}>Save</button>
+      {state.error && <p className="w-full text-sm text-shu">{state.error}</p>}
+      {state.ok && <p className="w-full text-sm text-ok">{state.ok}</p>}
     </form>
   );
 }

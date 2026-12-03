@@ -149,7 +149,9 @@ export interface RuleSet {
   /** Semester calendar set by the board (engine/semester.ts). */
   semesters?: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** Season titles catalog (engine/season.ts). */
-  titles?: { key: string; name: string; metric: string; enabled?: boolean }[];
+  titles?: { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean }[];
+  /** Title each member chose to show next to their name: member id → index into titleAwards. */
+  shownTitles?: Record<string, string>;
   /** Titles given at each season reset. */
   titleAwards?: { season: string; seasonName: string; title: string; titleName: string; member: string }[];
   /** Semester ids whose season reset has been run. */

@@ -7,6 +7,8 @@ import { GradeClaimForm } from "./GradeClaimForm";
 import { gradeLabel } from "@/lib/engine/access";
 import { withdrawGradeClaim } from "../actions";
 import { profileValues } from "./values";
+import { TitleForm } from "./TitleForm";
+import { awardId } from "@/lib/engine/season";
 
 export default async function MyProfile({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -25,6 +27,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
   const myClaims = d.gradeClaims.filter((c) => c.memberId === memberId);
   const pendingClaim = myClaims.find((c) => c.status === "pending");
   const lastDecided = myClaims.find((c) => c.status === "approved" || c.status === "rejected");
+  const myTitles = (d.rules.titleAwards ?? []).filter((a) => a.member === memberId);
   const missing = [!det?.emergencyName && "emergency contact", !m.kendoSince && "kendo start date"].filter(Boolean);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -37,6 +40,15 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
       {demo && <Notice>Preview only: editing opens once the database is connected.</Notice>}
       {!demo && missing.length > 0 && <Notice tone="warn">Please add your {missing.join(" and ")}.</Notice>}
       <ProfileForm dojo={dojo} v={v} disabled={demo} />
+      <section id="title" className="card space-y-3 p-5">
+        <h2 className="h-display text-xl font-semibold">My titles</h2>
+        {myTitles.length ? (
+          <>
+            <p className="text-sm text-ink-soft">You can show one of your titles next to your display name on the ladder, shiai log and your profile. It&apos;s up to you; the default is none.</p>
+            <TitleForm dojo={dojo} disabled={demo} current={d.rules.shownTitles?.[memberId] ?? ""} options={[...myTitles].reverse().map((a) => ({ id: awardId(a), label: `${a.titleName} · ${a.seasonName}` }))} />
+          </>
+        ) : <p className="text-sm text-ink-soft">No titles yet. Season titles are given when a season (semester) ends; see the <Link className="underline" href={`/d/${dojo}/achievements`}>achievements page</Link>.</p>}
+      </section>
       <section id="grade" className="card space-y-3 p-5">
         <h2 className="h-display text-xl font-semibold">Verify a grade (2 kyu and above)</h2>
         <p className="text-sm text-ink-soft">9 kyu to 3 kyu are given by the Board of Training after a club exam. If you already hold 2 kyu or above, send your certificate and the board will confirm it.</p>

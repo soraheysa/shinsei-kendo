@@ -29,12 +29,18 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
   );
 }
 
-export function PlayerLink({ dojo, slug, name }: { dojo: string; slug: string; name: string }) {
+export function PlayerLink({ dojo, slug, name, title }: { dojo: string; slug: string; name: string; title?: string | null }) {
   return (
-    <Link href={`/d/${dojo}/p/${slug}`} className="font-medium hover:text-ai hover:underline">
-      {name}
-    </Link>
+    <span>
+      <Link href={`/d/${dojo}/p/${slug}`} className="font-medium hover:text-ai hover:underline">{name}</Link>
+      {title && <TitleTag title={title} />}
+    </span>
   );
+}
+
+/** A member's chosen season title, shown after their name. */
+export function TitleTag({ title }: { title: string }) {
+  return <span className="ml-1.5 whitespace-nowrap rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-1.5 py-px align-middle text-[10px] font-normal text-ink-soft">★ {title}</span>;
 }
 
 export function Marks({ marks, side }: { marks: string[]; side: "red" | "white" }) {
