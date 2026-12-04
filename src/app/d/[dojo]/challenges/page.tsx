@@ -8,6 +8,7 @@ import { betChances, poolTotals, quoteOdds } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { stakeOutcome, usesFlatStake } from "@/lib/engine/stake";
 import { Notice } from "@/components/ui";
+import { CHALLENGE_KINDS, challengeKind, type ChallengeKind } from "@/lib/engine/challengeKind";
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { WinBar } from "../shiai/live/shared";
@@ -42,8 +43,14 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const modLabel = (key: string) => MODIFIERS.find((x) => x.key === key);
   const recent = d.challenges.filter((c) => ["done", "declined", "cancelled", "void"].includes(c.status)).slice(0, 12);
 
+  // Each type of challenge has its own colour (Sò, 2026-12-04).
+  const kindOf = (c: Challenge) => challengeKind(c, !!c.createdBy && c.createdBy !== d.members.find((m) => m.id === c.challenger)?.profileId);
+  const Kind = ({ c, k = c ? kindOf(c) : "friendly" }: { c?: Challenge; k?: ChallengeKind }) => (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 align-middle text-[11px] font-semibold text-white" style={{ background: CHALLENGE_KINDS[k].color }}>{CHALLENGE_KINDS[k].icon} {CHALLENGE_KINDS[k].label}</span>
+  );
+  const accent = (c: Challenge) => ({ borderLeft: `5px solid ${CHALLENGE_KINDS[kindOf(c)].color}` });
   const Hidden = ({ c, action }: { c: Challenge; action?: string }) => (<><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={c.id} />{action && <input type="hidden" name="action" value={action} />}</>);
-  const vs = (c: Challenge) => { const sd = challengeSides(c, name); return <><span className="text-shu">{sd.red}</span> <span className="text-ink-soft">vs</span> {sd.white}{c.team && <span className="ml-1 rounded-full border border-line px-1.5 align-middle text-[11px] font-normal text-ink-soft">team</span>}</>; };
+  const vs = (c: Challenge) => { const sd = challengeSides(c, name); return <><span className="text-shu">{sd.red}</span> <span className="text-ink-soft">vs</span> {sd.white}</>; };
   const meta = (c: Challenge) => [c.team ? `${c.team.red.players.length} vs ${c.team.white.players.length}, ${c.team.format === "kachinuki" ? "kachinuki" : "positional"}${c.team.daihyosen ? " + daihyōsen" : ""}` : c.stake ? `Stake ${fmtNum(c.stake)} ${cur}` : "No stake", c.proposedFor ? `preferred date ${c.proposedFor}` : "date to be set"].filter(Boolean).join(" · ");
 
   return (
@@ -59,10 +66,10 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
           <h2 className="h-display text-xl font-semibold">Waiting for your answer ({incoming.length})</h2>
           <ul className="mt-3 divide-y divide-line">
             {incoming.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={c.id} className="flex flex-wrap items-center gap-3 py-3 pl-3" style={accent(c)}>
                 <div className="w-[150px] shrink-0">{plate(c.challenger)}</div>
                 <div className="min-w-[240px] flex-1 space-y-1">
-                  <div className="font-semibold">{name(c.challenger)} challenged you</div>
+                  <div className="font-semibold">{name(c.challenger)} challenged you <Kind c={c} /></div>
                   <div className="text-sm text-ink-soft">{meta(c)}{c.message && <> · “{c.message}”</>}</div>
                   <WinBar f={estimate(me!, c.challenger)} redName="You" whiteName={name(c.challenger)} compact />
                   <div className="text-xs text-ink-soft">{stakeOutcome(c.stake, stakeCfg, cur)}</div>
@@ -77,6 +84,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
 
       <section className="space-y-3">
         <h2 className="h-display text-2xl font-semibold">Upcoming bouts · bet here</h2>
+        <div className="flex flex-wrap gap-2">{(Object.keys(CHALLENGE_KINDS) as ChallengeKind[]).map((k) => <Kind key={k} k={k} />)}</div>
         {upcoming.length === 0 && <p className="card p-4 text-sm text-ink-soft">No upcoming bouts right now. They appear here when a challenge is accepted or a court admin adds a practice bout.</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {upcoming.map((c) => {
@@ -90,9 +98,10 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
             const myTotal = mine.reduce((s, b) => s + b.amount, 0);
             const fighter = !!me && challengeFighters(c).includes(me);
             return (
-              <article key={c.id} className="card space-y-3 p-4">
+              <article key={c.id} className="card space-y-3 p-4" style={accent(c)}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
+                    <Kind c={c} />
                     <div className="h-display text-xl font-semibold">{vs(c)}</div>
                     <div className="text-xs text-ink-soft">{c.team ? meta(c) : <>{Math.round(rating(c.challenger))} vs {Math.round(rating(c.opponent))} · {meta(c)}</>}</div>
                   </div>
@@ -175,7 +184,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
           {sent.length > 0 && (
             <ul className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
               {sent.map((c) => (
-                <li key={c.id} className="flex items-center gap-3">
+                <li key={c.id} className="flex flex-wrap items-center gap-3">
+                  <Kind c={c} />
                   <span className="flex-1">Waiting for <b>{name(c.opponent)}</b> · {meta(c)}</span>
                   <form action={respondChallenge}><Hidden c={c} action="cancel" /><button className="btn py-1 text-xs">Cancel</button></form>
                 </li>
@@ -205,7 +215,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
               const m = c.matchId ? d.matches.find((x) => x.id === c.matchId) : null;
               return (
                 <tr key={c.id}>
-                  <td>{vs(c)}</td>
+                  <td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: CHALLENGE_KINDS[kindOf(c)].color }} title={CHALLENGE_KINDS[kindOf(c)].label} />{vs(c)}</td>
                   <td className="text-ink-soft">{c.status === "done" ? (m ? (m.outcome === "draw" ? "Draw" : `${name(m.outcome === "white" ? m.white : m.red)} won`) : "Done") : c.status === "pending" ? "Waiting for answer" : c.status[0].toUpperCase() + c.status.slice(1)}</td>
                   <td className="text-right">{c.matchId && <Link className="underline" href={`/d/${dojo}/shiai`}>Bout</Link>}</td>
                 </tr>
