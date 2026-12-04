@@ -4,7 +4,9 @@
  * imported Google Sheet history so the site can be previewed anywhere.
  */
 import { frameFor, materialFor, type Material } from "./engine/plates";
-import { shownTitle } from "./engine/season";
+import { DEFAULT_TITLES, shownTitle } from "./engine/season";
+import { DEFAULT_ACHIEVEMENTS } from "./engine/achievements";
+import { SHC_DEFAULT_KEYS } from "./engine/shcStats";
 import { applySemester, clubToday } from "@/lib/engine/semester";
 import type { TeamPlan } from "@/lib/engine/team";
 import { cache } from "react";
@@ -564,11 +566,22 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   };
 });
 
+/** Adds defaults introduced later (SHC titles and achievements) to a club's saved list, unless an admin removed them. */
+function withNewDefaults<T extends { key: string }>(saved: T[] | undefined, defaults: T[], retired: string[]): T[] | undefined {
+  if (!saved) return saved;
+  const have = new Set(saved.map((a) => a.key));
+  const add = defaults.filter((a) => SHC_DEFAULT_KEYS.includes(a.key) && !have.has(a.key) && !retired.includes(a.key));
+  return add.length ? [...saved, ...add] : saved;
+}
+
 export function mergeRules(r: Partial<RuleSet> | null): RuleSet {
   const x = r ?? {};
+  const retired = x.retiredDefaults ?? [];
   return {
     // Keep every other stored key (achievements, awards, titles, closed seasons…).
     ...x,
+    achievements: withNewDefaults(x.achievements, DEFAULT_ACHIEVEMENTS as NonNullable<RuleSet["achievements"]>, retired),
+    titles: withNewDefaults(x.titles, DEFAULT_TITLES as NonNullable<RuleSet["titles"]>, retired),
     elo: { ...SHINSEI_RULES.elo, ...x.elo },
     shc: { ...SHINSEI_RULES.shc, ...x.shc },
     tiers: x.tiers ?? SHINSEI_RULES.tiers,

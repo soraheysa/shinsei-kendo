@@ -120,7 +120,7 @@ export function AwardForm({ dojo, achievements, members }: { dojo: string; achie
   );
 }
 
-const GROUPS = ["Elo", "W/D/L", "Ippon", "Bouts", "Board"] as const;
+const GROUPS = ["Elo", "W/D/L", "Ippon", "Bouts", "SHC", "Board"] as const;
 
 export function TitleEditor({ dojo, initial }: { dojo: string; initial: TitleDef[]; custom?: boolean }) {
   const [rows, setRows] = useState<TitleDef[]>(initial.map((t) => ({ ...t, enabled: t.enabled !== false })));

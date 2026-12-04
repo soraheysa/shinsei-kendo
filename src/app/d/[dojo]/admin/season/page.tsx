@@ -5,6 +5,7 @@ import { semesterPay } from "@/lib/engine/payouts";
 import { clubToday, incomeMemo, sortSemesters } from "@/lib/engine/semester";
 import { describeTitle, seasonTitles, seasonLine, titleWinners, type TitleDef } from "@/lib/engine/season";
 import { catalogOf } from "@/lib/achievementsData";
+import { withShc } from "@/lib/shcData";
 import { Notice, TierBadge } from "@/components/ui";
 import { ResetForm } from "./ResetForm";
 
@@ -24,7 +25,8 @@ export default async function SeasonReset({ params, searchParams }: { params: Pr
 
   const st = standings(d);
   const listed = d.members.filter((m) => isListed(m));
-  const lines = listed.map((m) => st.get(m.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => seasonLine(x, d.rules.tiers, sem.startsOn, sem.endsOn)).sort((a, b) => b.ratingEnd - a.ratingEnd);
+  const lines0 = listed.map((m) => st.get(m.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => seasonLine(x, d.rules.tiers, sem.startsOn, sem.endsOn));
+  const lines = withShc(d, lines0, sem.startsOn, sem.endsOn).sort((a, b) => b.ratingEnd - a.ratingEnd);
   const titles = seasonTitles(d.rules.titles as TitleDef[] | undefined);
   const winners = titleWinners(titles, lines);
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";

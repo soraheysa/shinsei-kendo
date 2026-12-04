@@ -26,6 +26,8 @@ import { zodiacOf } from "@/lib/engine/plates";
 import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, myShare, poolProblem, randomOpponent, randomTeams, teamGroup, unevenShares, unevenTeams } from "@/lib/engine/matchmaking";
 import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, perUnit, postingFee, questType, unitName, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
+import { withShc } from "@/lib/shcData";
+import { SHC_DEFAULT_KEYS } from "@/lib/engine/shcStats";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -1113,6 +1115,14 @@ export async function saveTiers(_: unknown, f: FormData): Promise<{ error?: stri
   return { ok: "Tiers saved. The ladder uses them right away." };
 }
 
+/** SHC default keys of this list (achievements "shc_", titles "t_") an admin removed, so the merge doesn't add them back. */
+function retire(raw: Record<string, unknown>, list: { key: string }[], kind: "shc_" | "t_"): string[] {
+  const keep = new Set(list.map((a) => a.key));
+  const out = new Set((raw.retiredDefaults as string[] | undefined) ?? []);
+  for (const k of SHC_DEFAULT_KEYS) if (k.startsWith(kind)) { if (keep.has(k)) out.delete(k); else out.add(k); }
+  return [...out];
+}
+
 export async function resetAchievements(prev: unknown, f: FormData) { f.set("reset", "1"); return saveAchievements(prev, f); }
 
 export async function saveAchievements(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
@@ -1134,7 +1144,7 @@ export async function saveAchievements(_: unknown, f: FormData): Promise<{ error
   }));
   const problem = validateCatalog(clean);
   if (problem) return { error: problem };
-  const { error } = await patchRules(d, (raw) => ({ ...raw, achievements: clean }));
+  const { error } = await patchRules(d, (raw) => ({ ...raw, achievements: clean, retiredDefaults: retire(raw, clean, "shc_") }));
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: "Achievements saved." };
@@ -1187,7 +1197,7 @@ export async function saveTitles(_: unknown, f: FormData): Promise<{ error?: str
   });
   const problem = validateTitles(clean);
   if (problem) return { error: problem };
-  const { error } = await patchRules(d, (raw) => ({ ...raw, titles: clean }));
+  const { error } = await patchRules(d, (raw) => ({ ...raw, titles: clean, retiredDefaults: retire(raw, clean, "t_") }));
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: "Titles saved." };
@@ -1210,7 +1220,7 @@ export async function runSeasonReset(_: unknown, f: FormData): Promise<{ error?:
   const bank = d.members.find((m) => m.isBank);
   const listed = d.members.filter((m) => isListed(m));
   const st = standings(d);
-  const lines = listed.map((m) => st.get(m.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => seasonLine(x, d.rules.tiers, sem.startsOn, sem.endsOn));
+  const lines = withShc(d, listed.map((m) => st.get(m.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => seasonLine(x, d.rules.tiers, sem.startsOn, sem.endsOn)), sem.startsOn, sem.endsOn);
   const rows: Record<string, unknown>[] = [];
   for (const l of lines) if (l.bonus > 0)
     rows.push({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: l.id, amount: l.bonus, kind: "income", memo: bonusMemo, created_by: d.me.profileId });
