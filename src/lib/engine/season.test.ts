@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratingAt, seasonLine, seasonTitles, shownTitle, tierBonus, titleWinners, DEFAULT_TITLES } from "./season";
+import { describeTitle, ratingAt, seasonLine, seasonTitles, shownTitle, tierBonus, titleValue, titleWinners, DEFAULT_TITLES, type SeasonLine } from "./season";
 import { computeAchievements, DEFAULT_ACHIEVEMENTS } from "./achievements";
 import { SHINSEI_RULES } from "./defaults";
 import type { BoutLine, Standing } from "./replay";
@@ -51,5 +51,30 @@ describe("season reset", () => {
     expect(shownTitle(awards, { b: "s1:champion" }, "b")).toBeNull();
     expect(shownTitle(awards, {}, "a")).toBeNull();
     expect(seasonTitles().some((t) => t.key === "taikai")).toBe(false);
+  });
+});
+
+describe("title criteria", () => {
+  const b = (o: Partial<BoutLine>): BoutLine => ({ matchId: "m", playedOn: "2026-08-01", side: "red", opponent: "x", result: "W", ipponsFor: 1, ipponsAgainst: 0, ratingBefore: 1300, ratingAfter: 1310, expected: 0.5, k: 20, multiplier: 1, shcDelta: 0, tierBefore: "", ...o });
+  const line = (history: BoutLine[]): SeasonLine => ({ id: "a", name: "A", bouts: history.length, wins: 0, ippons: history.reduce((n, x) => n + x.ipponsFor, 0), upsets: 0, ratingStart: 1300, ratingEnd: 1280, gain: -20, tier: SHINSEI_RULES.tiers[0], bonus: 0, history });
+  const l = line([
+    b({ result: "W", expected: 0.3, strikes: { men: 1 }, ratingAfter: 1350 }),
+    b({ result: "W", expected: 0.6, strikes: { kote: 1 }, fullTime: true }),
+    b({ result: "D", expected: 0.2, ipponsFor: 0, fullTime: true }),
+    b({ result: "L", expected: 0.7, ipponsFor: 0 }),
+  ]);
+  it("filters W/D/L by win chance", () => {
+    expect(titleValue({ key: "x", name: "x", metric: "wins" }, l)).toBe(2);
+    expect(titleValue({ key: "x", name: "x", metric: "wins", chance: { op: "under", pct: 35 } }, l)).toBe(1);
+    expect(titleValue({ key: "x", name: "x", metric: "losses", chance: { op: "over", pct: 65 } }, l)).toBe(1);
+    expect(titleValue({ key: "x", name: "x", metric: "draws" }, l)).toBe(1);
+  });
+  it("covers Elo, ippon by type and drawn-out bouts", () => {
+    expect(titleValue({ key: "x", name: "x", metric: "peak" }, l)).toBe(1350);
+    expect(titleValue({ key: "x", name: "x", metric: "loss" }, l)).toBe(20);
+    expect(titleValue({ key: "x", name: "x", metric: "ippons", target: "kote" }, l)).toBe(1);
+    expect(titleValue({ key: "x", name: "x", metric: "ippons" }, l)).toBe(2);
+    expect(titleValue({ key: "x", name: "x", metric: "fulltime" }, l)).toBe(2);
+    expect(describeTitle({ key: "x", name: "x", metric: "wins", chance: { op: "under", pct: 35 } })).toBe("Most wins with under 35% win chance");
   });
 });

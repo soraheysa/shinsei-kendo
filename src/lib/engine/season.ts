@@ -9,24 +9,50 @@
  *  - seasonal achievements start again (they count from the semester start).
  * Elo is not reset.
  */
-import type { Standing } from "./replay";
+import type { BoutLine, Standing } from "./replay";
 import type { Tier } from "./types";
 
-export interface TitleMetric { key: string; label: string; manual?: boolean }
+/**
+ * What a title is won by (Sò, 2026-12-04: criteria grouped and adjustable by owner/admin).
+ * `chance`: the W/D/L metrics can count only bouts where the member's pre-bout Elo win chance was under / over a %.
+ * `target`: the ippon metric can count one strike only.
+ */
+export interface TitleMetric { key: string; label: string; group: "Elo" | "W/D/L" | "Ippon" | "Bouts" | "Board"; manual?: boolean; chance?: boolean; target?: boolean; hidden?: boolean }
 
 export const TITLE_METRICS: TitleMetric[] = [
-  { key: "rating", label: "Highest Elo at season end" },
-  { key: "gain", label: "Biggest Elo gain over the season" },
-  { key: "wins", label: "Most wins in the season" },
-  { key: "bouts", label: "Most bouts in the season" },
-  { key: "ippons", label: "Most ippon scored in the season" },
-  { key: "upsets", label: "Most wins with under 35% win chance" },
-  { key: "manual", label: "Picked by the board", manual: true },
+  { key: "rating", label: "Highest Elo at season end", group: "Elo" },
+  { key: "peak", label: "Highest Elo reached in the season", group: "Elo" },
+  { key: "gain", label: "Biggest Elo gain over the season", group: "Elo" },
+  { key: "loss", label: "Biggest Elo loss over the season", group: "Elo" },
+  { key: "wins", label: "Most wins", group: "W/D/L", chance: true },
+  { key: "draws", label: "Most draws", group: "W/D/L", chance: true },
+  { key: "losses", label: "Most losses", group: "W/D/L", chance: true },
+  { key: "ippons", label: "Most ippon scored", group: "Ippon", target: true },
+  { key: "bouts", label: "Most bouts", group: "Bouts" },
+  { key: "fulltime", label: "Most drawn-out bouts (fought to the end of the timer)", group: "Bouts" },
+  { key: "upsets", label: "Most wins with under 35% win chance", group: "W/D/L", hidden: true },
+  { key: "manual", label: "Picked by the board", group: "Board", manual: true },
 ];
+export const TITLE_TARGETS = [["men", "Men"], ["kote", "Kote"], ["do", "Dō"], ["tsuki", "Tsuki"]] as const;
 export const titleMetricOf = (key: string) => TITLE_METRICS.find((m) => m.key === key);
 
 /** `anytime`: a board-picked title the board can give at any time instead of at the season reset. */
-export interface TitleDef { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean }
+export interface TitleDef {
+  key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean;
+  /** W/D/L only: count bouts where the pre-bout win chance was under / over `pct` %. */
+  chance?: { op: "under" | "over"; pct: number } | null;
+  /** Ippon only: one strike (men, kote, do, tsuki); empty = all ippon. */
+  target?: string | null;
+}
+
+/** Plain-words description of a title's criterion, e.g. "Most wins with under 35% win chance". */
+export function describeTitle(t: TitleDef): string {
+  const m = titleMetricOf(t.metric);
+  if (!m) return t.metric;
+  if (m.chance && t.chance) return `${m.label} with ${t.chance.op} ${t.chance.pct}% win chance`;
+  if (m.target && t.target) return `Most ${TITLE_TARGETS.find(([k]) => k === t.target)?.[1] ?? t.target} ippon scored`;
+  return m.label;
+}
 
 export const DEFAULT_TITLES: TitleDef[] = [
   { key: "champion", name: "Season Champion", metric: "rating" },
@@ -34,7 +60,7 @@ export const DEFAULT_TITLES: TitleDef[] = [
   { key: "warrior", name: "Warrior of the Season", metric: "wins" },
   { key: "everpresent", name: "Ever-present", metric: "bouts" },
   { key: "sharpshooter", name: "Sharpshooter", metric: "ippons" },
-  { key: "slayer", name: "Giant Slayer", metric: "upsets" },
+  { key: "slayer", name: "Giant Slayer", metric: "wins", chance: { op: "under", pct: 35 } },
   { key: "spirit", name: "Spirit of Shinsei", metric: "manual" },
   { key: "taikai", name: "Taikai Medallist", metric: "manual", anytime: true },
 ];
@@ -62,6 +88,8 @@ export function validateTitles(list: TitleDef[]): string | null {
     keys.add(t.key);
     if (!titleMetricOf(t.metric)) return `${t.name}: pick how it is won.`;
     if (t.anytime && t.metric !== "manual") return `${t.name}: only board-picked titles can be given at any time.`;
+    if (t.chance && !(t.chance.pct > 0 && t.chance.pct < 100)) return `${t.name}: the win chance must be between 1 and 99%.`;
+    if (t.target && !TITLE_TARGETS.some(([k]) => k === t.target)) return `${t.name}: pick men, kote, dō or tsuki.`;
   }
   return null;
 }
@@ -91,6 +119,8 @@ export interface SeasonLine {
   gain: number;
   tier: Tier;
   bonus: number;
+  /** The season's bouts, for title criteria. */
+  history: BoutLine[];
 }
 
 export function seasonLine(st: Standing, tiers: Tier[], startsOn: string, endsOn: string): SeasonLine {
@@ -106,6 +136,7 @@ export function seasonLine(st: Standing, tiers: Tier[], startsOn: string, endsOn
     upsets: h.filter((x) => x.result === "W" && x.expected < 0.35).length,
     ratingStart, ratingEnd, gain: ratingEnd - ratingStart, tier,
     bonus: h.length > 0 ? tierBonus(tier) : 0,
+    history: h,
   };
 }
 
@@ -115,9 +146,30 @@ export function titleWinners(titles: TitleDef[], lines: SeasonLine[]): Record<st
   const active = lines.filter((l) => l.bouts > 0);
   for (const t of titles) {
     if (t.metric === "manual") continue;
-    const val = (l: SeasonLine) => (t.metric === "rating" ? l.ratingEnd : (l[t.metric as keyof SeasonLine] as number));
+    const val = (l: SeasonLine) => titleValue(t, l);
     const best = Math.max(...active.map(val));
     out[t.key] = active.length && best > 0 ? active.filter((l) => val(l) === best).map((l) => l.id) : [];
   }
   return out;
+}
+
+/** A member's score for a title's criterion over the season (higher wins). */
+export function titleValue(t: TitleDef, l: SeasonLine): number {
+  const h = l.history;
+  const chance = (x: BoutLine) => !t.chance || (t.chance.op === "under" ? x.expected * 100 < t.chance.pct : x.expected * 100 > t.chance.pct);
+  const count = (r: "W" | "D" | "L") => h.filter((x) => x.result === r && chance(x)).length;
+  switch (t.metric) {
+    case "rating": return l.ratingEnd;
+    case "peak": return Math.round(Math.max(l.ratingStart, ...h.map((x) => x.ratingAfter)));
+    case "gain": return l.gain;
+    case "loss": return -l.gain;
+    case "wins": return count("W");
+    case "draws": return count("D");
+    case "losses": return count("L");
+    case "ippons": return t.target ? h.reduce((n, x) => n + (x.strikes?.[t.target as "men"] ?? 0), 0) : l.ippons;
+    case "bouts": return l.bouts;
+    case "fulltime": return h.filter((x) => x.fullTime).length;
+    case "upsets": return l.upsets;
+    default: return 0;
+  }
 }
