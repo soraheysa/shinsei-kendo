@@ -98,10 +98,10 @@ export default async function Wallet({ params, searchParams }: { params: Promise
       )}
       {decay && (
         <div className="card p-4 text-sm">
-          <b>Stay active.</b> After {decay.graceDays} days without a bout you lose {decay.percentPerDay}% of your balance per day{decay.wipeAfterDays ? `, and ${decay.wipeAfterDays} days without a bout wipes it` : ""}.{" "}
+          <b>Stay active.</b> After {decay.graceDays} days without a bout or a quest (taking or completing one) you lose {decay.percentPerDay}% of your balance per day{decay.wipeAfterDays ? `, and ${decay.wipeAfterDays} days without activity wipes it` : ""}.{" "}
           {inactiveDays != null && (
             <span className={inactiveDays > decay.graceDays ? "font-semibold text-shu" : "text-ink-soft"}>
-              {clockFrom === last ? "Last bout" : "Clock started at launch,"} {inactiveDays} day{inactiveDays === 1 ? "" : "s"} ago{owed.amount > 0 ? `: ${owed.amount} ${d.dojo.currency} decay pending.` : "."}
+              {clockFrom === last ? "Last activity" : "Clock started at launch,"} {inactiveDays} day{inactiveDays === 1 ? "" : "s"} ago{owed.amount > 0 ? `: ${owed.amount} ${d.dojo.currency} decay pending.` : "."}
             </span>
           )}
         </div>

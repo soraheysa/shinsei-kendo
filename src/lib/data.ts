@@ -553,9 +553,19 @@ export function mergeRules(r: Partial<RuleSet> | null): RuleSet {
 }
 
 /** Last day each member fought a confirmed bout. */
+/**
+ * Each member's last activity date (YYYY-MM-DD) for inactivity decay (Sò, 2026-12-04): a recorded bout,
+ * taking a quest, or completing one (reported done or confirmed). So non-bogu members stay active through quests.
+ */
 export function lastActive(d: DojoData): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of d.matches) for (const id of [m.red, m.white]) if ((out.get(id) ?? "") < m.playedOn) out.set(id, m.playedOn);
+  const see = (id: string, day: string | null | undefined) => { if (day && (out.get(id) ?? "") < day.slice(0, 10)) out.set(id, day.slice(0, 10)); };
+  for (const m of d.matches) for (const id of [m.red, m.white]) see(id, m.playedOn);
+  for (const c of d.taskClaims) {
+    see(c.memberId, c.createdAt);
+    if (c.doneAt) see(c.memberId, c.doneAt);
+    if (c.status === "approved") see(c.memberId, c.decidedAt);
+  }
   return out;
 }
 
