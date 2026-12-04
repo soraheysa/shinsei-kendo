@@ -5,7 +5,7 @@ import { forecast } from "@/lib/engine/forecast";
 import type { AppliedModifier } from "@/lib/engine/modifiers";
 import { teamBoutRules } from "@/lib/engine/team";
 import type { Outcome, RecorderParams } from "@/lib/engine/types";
-import { commitLiveMatch } from "../../actions";
+import { closeBetting, commitLiveMatch } from "../../actions";
 import { STRIKES, STRIKE_LABEL, WinBar, describeSide, uid, type P } from "./shared";
 
 export interface BoutSetup {
@@ -29,12 +29,16 @@ type Modal =
   | null;
 
 export function Bout({
-  dojo, canSave, currency, cfg, players, bout, setEvents, regulationSec, enchoSec = 0, bet, playedOn, eloExpected, teamMatchId, challengeId, heading, onDone, onDiscard,
+  dojo, canSave, currency, cfg, players, bout, setEvents, regulationSec, enchoSec = 0, bet, playedOn, eloExpected, teamMatchId, challengeId, closeBetsFor, ranked, heading, onDone, onDiscard,
 }: {
   dojo: string; canSave: boolean; currency: string; cfg: RecorderParams; players: P[];
   bout: BoutSetup; setEvents: (fn: (ev: LiveEvent[]) => LiveEvent[]) => void;
   regulationSec: number; enchoSec?: number; bet: number; playedOn: string; eloExpected: number;
   teamMatchId: string | null; challengeId?: string | null; heading?: string;
+  /** Upcoming-list entry whose betting closes at the first Hajime (Sò, 2026-12-04). */
+  closeBetsFor?: string | null;
+  /** A bout recorded on its own: Ranked moves Elo, Normal doesn't. */
+  ranked?: boolean;
   onDone: (r: BoutResult) => void; onDiscard: () => void;
 }) {
   const events = bout.events;
@@ -114,7 +118,7 @@ export function Bout({
     startTransition(async () => {
       const res = await commitLiveMatch({
         dojo, red: bout.red, white: bout.white, bet, regulationSec, playedOn, events, endedAt,
-        modifiers: bout.modifiers, teamMatchId, teamPosition: bout.label || null, challengeId: challengeId ?? null,
+        modifiers: bout.modifiers, teamMatchId, teamPosition: bout.label || null, challengeId: challengeId ?? null, ranked,
       });
       if (res.error) setError(res.error);
       else { setModal(null); onDone({ outcome: res.outcome ?? outcome, ippons: res.ippons ?? ippons }); }
@@ -177,7 +181,7 @@ export function Bout({
             <div className={`num text-6xl font-bold ${(timeUp && !st.encho) || enchoUp ? "text-shu" : ""}`}>{st.encho ? "+" : ""}{fmtClock(clockMs)}{st.encho && enchoSec > 0 ? <span className="ml-2 text-base font-normal text-ink-soft">of {fmtClock(enchoSec * 1000)}</span> : null}</div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {st.status === "idle" && <button className="btn btn-primary px-8 py-4 text-lg" onClick={() => push({ id: uid(), kind: "start", wall: Date.now() })}>Hajime</button>}
+            {st.status === "idle" && <button className="btn btn-primary px-8 py-4 text-lg" onClick={() => { push({ id: uid(), kind: "start", wall: Date.now() }); if (canSave && closeBetsFor) void closeBetting({ dojo, challengeId: closeBetsFor }); }}>Hajime</button>}
             {st.status === "running" && <button className="btn px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "pause", wall: Date.now() })}>Yame (pause)</button>}
             {st.status === "paused" && !over && !enchoUp && (!timeUp || st.encho) && <button className="btn btn-primary px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "resume", wall: Date.now() })}>Hajime (resume)</button>}
             {needsEncho && <button className="btn px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "encho", wall: Date.now() })}>Go to encho</button>}

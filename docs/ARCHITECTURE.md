@@ -197,3 +197,10 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 
 ### Shiai timer presets (2026-12-04)
 - Recorder: bout length presets 2–5 min plus the club's `boutLengths`, custom m:ss; encho limit (no limit / 1–3 min / custom). When the encho limit runs out the clock stops and the bout stays a draw unless decided.
+
+### Ranked / Normal matches and matchmaking (SQL 23, 2026-12-04)
+- `challenges.ranked`, `matches.ranked`, `team_matches.ranked` (default true). `replay()` keeps Elo unchanged for `ranked === false` bouts; SHC stake still settles.
+- Ranked needs a stake of at least 10 SHC (`RANKED_MIN_STAKE`), per player for teams. Team challenges carry `pool` (member → share) and `accepts` (member → true); both pools must sum equally (`poolProblem`). `finishTeamMatch` pays the pool: losers pay their share to the bank, winners get their share minus `shc.winTax` (`team_matches.pool_settled`).
+- `members.open_for_challenge` (Ranked) and `members.open_for_normal` auto-accept incoming challenges of that kind when the member can cover the stake.
+- `match_queue`: Auto matchmaking. `joinQueue` inserts then `tryMatch` pairs within the same ranked/format/team size/stake, by closest Elo (`closestOpponent`, `teamGroup` + `balanceTeams`) or random (`randomOpponent`, `randomTeams`), creating an accepted challenge. A member can sit in several queues.
+- Recorder: lists accepted/live challenges to pick; a new record calls `openLiveRecord` (accepted challenge, so members can bet); betting closes at the first Hajime via `closeBetting` (status → live). `startChallenge` no longer changes status.

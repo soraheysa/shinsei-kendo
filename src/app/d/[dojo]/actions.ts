@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
+import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
@@ -23,6 +23,7 @@ import { activeTitles, awardId, seasonLine, titleMetricOf, seasonTitles, titleWi
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
+import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, poolProblem, randomOpponent, randomTeams, teamGroup } from "@/lib/engine/matchmaking";
 import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, perUnit, postingFee, questType, unitName, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
@@ -73,7 +74,7 @@ export async function recordMatch(_: unknown, f: FormData): Promise<{ error?: st
 export async function commitLiveMatch(input: {
   dojo: string; red: string; white: string; bet: number; regulationSec: number; playedOn: string;
   events: LiveEvent[]; endedAt: number;
-  modifiers?: AppliedModifier[]; teamMatchId?: string | null; teamPosition?: string | null; challengeId?: string | null;
+  modifiers?: AppliedModifier[]; teamMatchId?: string | null; teamPosition?: string | null; challengeId?: string | null; ranked?: boolean;
 }): Promise<{ error?: string; outcome?: Outcome; ippons?: Record<"red" | "white", number> }> {
   const d = await loadDojo(input.dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
@@ -105,6 +106,10 @@ export async function commitLiveMatch(input: {
       return { error: "The players don't match the challenge." };
     challengeId = c.id;
   }
+  // Ranked (moves Elo) comes from the challenge or team match; a bout recorded on its own uses the recorder's toggle.
+  let ranked = input.ranked !== false;
+  if (challengeId) ranked = d.challenges.find((x) => x.id === challengeId)?.ranked !== false;
+  if (teamMatchId) { const { data: tmr } = await sb.from("team_matches").select("ranked").eq("id", teamMatchId).maybeSingle(); ranked = tmr?.ranked !== false; }
   // Re-derive the result from the event log under the bout's own rules.
   const rules = teamBoutRules(modifiers, Boolean(teamMatchId) && input.teamPosition === DAIHYOSEN);
   const st = reduceLive(input.events, input.endedAt, rules);
@@ -118,10 +123,10 @@ export async function commitLiveMatch(input: {
     red_hansoku: st.hansoku.filter((h) => h.side === "red").length,
     white_hansoku: st.hansoku.filter((h) => h.side === "white").length,
     duration_sec: Math.round(st.elapsedMs / 1000), encho: st.encho, regulation_sec: input.regulationSec, bet,
-    modifiers, outcome, team_match_id: teamMatchId, ...(challengeId ? { challenge_id: challengeId } : {}), team_position: teamMatchId ? (input.teamPosition ?? null) : null,
+    modifiers, outcome, team_match_id: teamMatchId, ...(challengeId ? { challenge_id: challengeId } : {}), ...(ranked === false ? { ranked: false } : {}), team_position: teamMatchId ? (input.teamPosition ?? null) : null,
     events: input.events, status: "confirmed", recorded_by: d.me!.profileId, confirmed_by: d.me!.profileId, confirmed_at: new Date().toISOString(),
   }).select("id").single();
-  if (error) return { error: error.message };
+  if (error) return { error: sql23(error.message) };
   await settleShc(input.dojo, inserted.id);
   await settleBounties(input.dojo, inserted.id);
   if (challengeId) {
@@ -157,7 +162,7 @@ function cleanModifiers(list: AppliedModifier[] | undefined, defs: ModifierDef[]
 /** Open a team match (X vs Y). Its bouts are committed one by one with its id. */
 export async function createTeamMatch(input: {
   dojo: string; format: TeamFormat; redName: string; whiteName: string; red: string[]; white: string[];
-  daihyosen: boolean; regulationSec: number; playedOn: string; challengeId?: string | null;
+  daihyosen: boolean; regulationSec: number; playedOn: string; challengeId?: string | null; ranked?: boolean;
 }): Promise<{ error?: string; id?: string }> {
   const d = await loadDojo(input.dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
@@ -177,8 +182,9 @@ export async function createTeamMatch(input: {
     red_lineup: red, white_lineup: white, daihyosen: Boolean(input.daihyosen), regulation_sec: input.regulationSec,
     recorded_by: d.me!.profileId,
     ...(input.challengeId && d.challenges.some((c) => c.id === input.challengeId && c.team && ["accepted", "live"].includes(c.status)) ? { challenge_id: input.challengeId } : {}),
+    ...((() => { const c = input.challengeId ? d.challenges.find((x) => x.id === input.challengeId) : undefined; const r = c ? c.ranked !== false : input.ranked !== false; return r ? {} : { ranked: false }; })()),
   }).select("id").single();
-  if (error) return { error: error.message };
+  if (error) return { error: sql23(error.message) };
   return { id: data.id };
 }
 
@@ -209,6 +215,19 @@ export async function finishTeamMatch(input: { dojo: string; id: string; abandon
     const outcome: Outcome | "void" = input.abandon || !status.winner ? "void" : (status.winner as Outcome);
     await supabaseService().from("challenges").update({ status: outcome === "void" ? "void" : "done" }).eq("id", tm.challenge_id);
     await settleChallengeBets(d.dojo.id, tm.challenge_id, outcome);
+    // Team SHC pools (Sò, 2026-12-04): each loser pays their share; each winner gets their share minus the win tax.
+    const c = d.challenges.find((x) => x.id === tm.challenge_id);
+    if (c?.pool && outcome !== "void" && outcome !== "draw" && !tm.pool_settled) {
+      const bank = d.members.find((m) => m.isBank);
+      const tax = d.rules.shc.winTax ?? 0;
+      const won = outcome === "red" ? tm.red_lineup : tm.white_lineup, lost = outcome === "red" ? tm.white_lineup : tm.red_lineup;
+      const rows = [
+        ...lost.filter((id: string) => (c.pool![id] ?? 0) > 0).map((id: string) => ({ dojo_id: d.dojo.id, from_member: id, to_member: bank?.id ?? null, amount: c.pool![id], kind: "match", memo: "Team match pool (lost)" })),
+        ...won.filter((id: string) => (c.pool![id] ?? 0) > 0).map((id: string) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: id, amount: Math.floor(c.pool![id] * (1 - tax)), kind: "match", memo: `Team match pool (won, ${Math.round(tax * 100)}% tax)` })),
+      ].filter((r) => r.amount > 0);
+      if (rows.length) await supabaseService().from("ledger").insert(rows);
+      await supabaseService().from("team_matches").update({ pool_settled: true }).eq("id", tm.id);
+    }
   }
   revalidatePath(`/d/${input.dojo}`, "layout");
   return { winner: input.abandon ? null : status.winner };
@@ -239,7 +258,7 @@ async function settleShc(dojo: string, matchId: string) {
     : [...d.matches, {
         id: m.id, playedOn: m.played_on, seq: m.seq, red: m.red_id, white: m.white_id, redMarks: m.red_marks, whiteMarks: m.white_marks,
         durationSec: m.duration_sec, encho: m.encho, bet: m.bet,
-        modifiers: m.modifiers ?? [], outcome: m.outcome ?? null, regulationSec: m.regulation_sec ?? null,
+        modifiers: m.modifiers ?? [], outcome: m.outcome ?? null, regulationSec: m.regulation_sec ?? null, ranked: m.ranked !== false,
       }];
   const table = replay(players, matches, d.rules, d.ratingAdjustments);
   const redDelta = table.get(m.red_id)?.history.find((h) => h.matchId === matchId)?.shcDelta ?? 0;
@@ -1519,32 +1538,199 @@ export async function recalibrate(_: unknown, f: FormData): Promise<{ error?: st
 
 const OPEN_CHALLENGE = ["pending", "accepted", "live"];
 
-export async function createChallenge(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+const NEED_SQL23 = "Run SQL 23 (ranked matches and matchmaking) in Supabase first.";
+const sql23 = (m: string) => (/ranked|accepts|pool|open_for_|match_queue|pairing/.test(m) ? NEED_SQL23 : m);
+/** Auto-accept: Ranked and Normal each have their own "open" toggle (Sò, 2026-12-04). */
+const isOpenFor = (m: Member | undefined, ranked: boolean) => !!m && (ranked ? !!m.openForChallenge : !!m.openForNormal);
+type D = NonNullable<Awaited<ReturnType<typeof loadDojo>>>;
+
+/**
+ * Challenge someone (Sò, 2026-12-04). Ranked: moves Elo, stake at least 10 SHC. Normal: no Elo, stake optional.
+ * If the opponent is "open for challenge" (and can cover the stake) it's accepted at once.
+ */
+export async function createChallenge(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean | string }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "You need to be a signed-in member." };
   const me = d.me.memberId;
   const opponent = str(f, "opponent");
+  const ranked = str(f, "ranked") !== "0";
   if (!d.me.bogu) return { error: "Only bogu members (shiaisha) can challenge. You can still bet on bouts." };
   const opp = d.members.find((m) => m.id === opponent && isListed(m));
   if (!opp || opponent === me) return { error: "Pick someone else to challenge." };
   if (!opp.bogu) return { error: `${opp.name} isn't a bogu member, so they can't be challenged.` };
   const stake = Number(str(f, "stake") || 0);
   if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
-  if (stake > (balances(d).get(me) ?? 0)) return { error: `You don't have ${stake} ${d.dojo.currency} to stake.` };
-  if (d.challenges.some((c) => OPEN_CHALLENGE.includes(c.status) && ((c.challenger === me && c.opponent === opponent) || (c.challenger === opponent && c.opponent === me))))
+  if (ranked && stake < RANKED_MIN_STAKE) return { error: `Ranked matches need a stake of at least ${RANKED_MIN_STAKE} ${d.dojo.currency}.` };
+  const bal = balances(d);
+  if (stake > (bal.get(me) ?? 0)) return { error: `You don't have ${stake} ${d.dojo.currency} to stake.` };
+  if (d.challenges.some((c) => !c.team && OPEN_CHALLENGE.includes(c.status) && ((c.challenger === me && c.opponent === opponent) || (c.challenger === opponent && c.opponent === me))))
     return { error: `You already have an open challenge with ${opp.name}.` };
+  const auto = isOpenFor(opp, ranked) && stake <= (bal.get(opponent) ?? 0);
   const svc = supabaseService();
+  const now = new Date().toISOString();
   const { error } = await svc.from("challenges").insert({
-    dojo_id: d.dojo.id, challenger_id: me, opponent_id: opponent, stake,
+    dojo_id: d.dojo.id, challenger_id: me, opponent_id: opponent, stake, ranked,
     message: str(f, "message").slice(0, 280) || null, proposed_for: str(f, "proposed_for") || null, created_by: d.me.profileId,
+    ...(auto ? { status: "accepted", responded_at: now } : {}),
   });
-  if (error) return { error: error.message };
+  if (error) return { error: sql23(error.message) };
   const myName = d.members.find((m) => m.id === me)?.name ?? "Someone";
   const { data: oppRow } = await svc.from("members").select("profile_id").eq("id", opponent).single();
-  await notify(d.dojo.id, oppRow?.profile_id, `${myName} challenged you`, stake ? `Stake: ${stake} ${d.dojo.currency}. Accept or decline.` : "Accept or decline.", `/d/${dojo}/challenges`);
+  await notify(d.dojo.id, oppRow?.profile_id, auto ? `${myName} challenged you (auto-accepted)` : `${myName} challenged you`, `${ranked ? "Ranked" : "Normal"} match${stake ? `, stake ${stake} ${d.dojo.currency}` : ""}.${auto ? " You're open for challenges, so it's on the upcoming list." : " Accept or decline."}`, `/d/${dojo}/challenges`);
   revalidatePath(`/d/${dojo}`, "layout");
-  return { ok: true };
+  return { ok: auto ? `${opp.name} is open for challenges: it's accepted and on the upcoming list.` : "Challenge sent. They have been notified." };
+}
+
+/**
+ * Team challenge (Sò, 2026-12-04): pick your teammates and the other team. Every player sets in an SHC share;
+ * the two pools must match (Ranked: at least 10 per player). Everyone except you accepts (auto if they're open).
+ */
+export async function createTeamChallenge(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "You need to be a signed-in member." };
+  const me = d.me.memberId;
+  if (!d.me.bogu) return { error: "Only bogu members (shiaisha) can challenge." };
+  const ranked = str(f, "ranked") !== "0";
+  let red: string[], white: string[], pool: Record<string, number>;
+  try { ({ red, white, pool } = JSON.parse(str(f, "plan"))); } catch { return { error: "Couldn't read the teams." }; }
+  red = (red ?? []).filter(Boolean); white = (white ?? []).filter(Boolean);
+  if (!red.includes(me)) red = [me, ...red.filter((x) => x !== me)];
+  if (!red.length || red.length !== white.length) return { error: "Both teams need the same number of players." };
+  if (red.length > 7) return { error: "At most 7 players per team." };
+  const all = [...red, ...white];
+  if (new Set(all).size !== all.length) return { error: "A player can only appear once." };
+  for (const id of all) {
+    const m = d.members.find((x) => x.id === id && isListed(x));
+    if (!m) return { error: "Every player must be a member." };
+    if (!m.bogu) return { error: `${m.name} isn't a bogu member.` };
+  }
+  pool = Object.fromEntries(all.map((id) => [id, Math.floor(Number(pool?.[id] ?? 0))]));
+  const pp = poolProblem(red, white, pool, ranked, d.dojo.currency);
+  if (pp) return { error: pp };
+  const bal = balances(d);
+  const short = all.find((id) => (pool[id] ?? 0) > (bal.get(id) ?? 0));
+  if (short) return { error: `${d.members.find((m) => m.id === short)?.name} doesn't have ${pool[short]} ${d.dojo.currency}.` };
+  const accepts: Record<string, boolean> = { [me]: true };
+  for (const id of all) if (id !== me && isOpenFor(d.members.find((m) => m.id === id), ranked) && (pool[id] ?? 0) <= (bal.get(id) ?? 0)) accepts[id] = true;
+  const done = all.every((id) => accepts[id]);
+  const team: TeamPlan = { format: str(f, "format") === "kachinuki" ? "kachinuki" : "positional", daihyosen: f.get("daihyosen") === "on",
+    red: { name: str(f, "red_name").slice(0, 60) || "Aka", players: red }, white: { name: str(f, "white_name").slice(0, 60) || "Shiro", players: white } };
+  const svc = supabaseService();
+  const { error } = await svc.from("challenges").insert({
+    dojo_id: d.dojo.id, challenger_id: red[0], opponent_id: white[0], stake: 0, ranked, team, pool, accepts,
+    status: done ? "accepted" : "pending", ...(done ? { responded_at: new Date().toISOString() } : {}),
+    message: str(f, "message").slice(0, 280) || null, proposed_for: str(f, "proposed_for") || null, created_by: d.me.profileId,
+  });
+  if (error) return { error: sql23(error.message) };
+  const myName = d.members.find((m) => m.id === me)?.name ?? "Someone";
+  await notifyMembers(d.dojo.id, all.filter((id) => !accepts[id]), `${myName}: ${ranked ? "Ranked" : "Normal"} team match`, `${red.length} vs ${white.length}. Accept or decline.`, `/d/${dojo}/challenges`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: done ? "Everyone is open for challenges: the team match is on the upcoming list." : "Team challenge sent. It goes on the upcoming list once everyone accepts." };
+}
+
+/** Turn "open for challenge" on or off. Turning it on also accepts challenges already waiting for you. */
+export async function setOpenForChallenge(f: FormData) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) throw new Error("Sign in first.");
+  const me = d.me.memberId;
+  const on = str(f, "on") === "1";
+  const ranked = str(f, "kind") !== "normal";
+  const svc = supabaseService();
+  const { error } = await svc.from("members").update(ranked ? { open_for_challenge: on } : { open_for_normal: on }).eq("id", me);
+  if (error) throw new Error(sql23(error.message));
+  if (on) {
+    const bal = balances(d).get(me) ?? 0;
+    for (const c of d.challenges.filter((x) => x.status === "pending" && (x.ranked !== false) === ranked)) {
+      if (!c.team && c.opponent === me && c.stake <= bal) await svc.from("challenges").update({ status: "accepted", responded_at: new Date().toISOString() }).eq("id", c.id);
+      else if (c.team && challengeFighters(c).includes(me) && !c.accepts?.[me] && (c.pool?.[me] ?? 0) <= bal) await acceptTeamSeat(d, c, me);
+    }
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+async function acceptTeamSeat(d: D, c: Challenge, me: string) {
+  const accepts = { ...(c.accepts ?? {}), [me]: true };
+  const done = challengeFighters(c).every((id) => accepts[id]);
+  await supabaseService().from("challenges").update({ accepts, ...(done ? { status: "accepted", responded_at: new Date().toISOString() } : {}) }).eq("id", c.id).eq("status", "pending");
+  if (done) await notifyMembers(d.dojo.id, challengeFighters(c), "Team match is on", "Everyone accepted. It's on the upcoming list.", `/d/${d.dojo.slug}/challenges`);
+}
+
+/**
+ * Join a matchmaking queue (Sò, 2026-12-04): Ranked or Normal, individual or team (size), at a stake
+ * (per player for teams; Ranked defaults to 10 SHC). Pairs at once with the closest Elo if someone fits.
+ */
+export async function joinQueue(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "You need to be a signed-in member." };
+  if (!d.me.bogu) return { error: "Only bogu members (shiaisha) can queue for matches." };
+  const me = d.me.memberId;
+  const ranked = str(f, "ranked") !== "0";
+  const format = str(f, "format") === "team" ? "team" : "individual";
+  const teamSize = format === "team" ? Math.min(7, Math.max(1, Math.floor(Number(str(f, "team_size")) || 2))) : 1;
+  const stake = Math.floor(Number(str(f, "stake") || (ranked ? RANKED_MIN_STAKE : 0)));
+  const pairing = str(f, "pairing") === "random" ? "random" : "elo";
+  if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
+  if (ranked && stake < RANKED_MIN_STAKE) return { error: `Ranked needs at least ${RANKED_MIN_STAKE} ${d.dojo.currency}.` };
+  if (stake > (balances(d).get(me) ?? 0)) return { error: `You don't have ${stake} ${d.dojo.currency}.` };
+  if (d.queue.some((q) => q.memberId === me && q.ranked === ranked && q.format === format && q.teamSize === teamSize && q.stake === stake))
+    return { error: "You're already waiting in that queue." };
+  const svc = supabaseService();
+  const { data: entry, error } = await svc.from("match_queue").insert({ dojo_id: d.dojo.id, member_id: me, ranked, format, team_size: teamSize, stake, pairing }).select("id").single();
+  if (error) return { error: sql23(error.message) };
+  const matched = await tryMatch(d, { id: entry.id, memberId: me, ranked, format, teamSize, stake, pairing });
+  revalidatePath(`/d/${dojo}`, "layout");
+  const what = `${ranked ? "Ranked" : "Normal"} ${format === "team" ? `${teamSize} vs ${teamSize} team` : "1 vs 1"}${stake ? `, ${stake} ${d.dojo.currency}${format === "team" ? " each" : ""}` : ""}`;
+  return { ok: matched ? `Matched! ${matched} It's on the upcoming list.` : `You're in the queue: ${what}. We'll match you with the closest Elo as soon as someone fits.` };
+}
+
+async function tryMatch(d: D, q: { id: string; memberId: string; ranked: boolean; format: string; teamSize: number; stake: number; pairing: "elo" | "random" }): Promise<string | null> {
+  const st = standings(d);
+  const rating = (id: string) => st.get(id)?.rating ?? d.rules.elo.defaultRating;
+  const bal = balances(d);
+  const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "?";
+  const pool = d.queue.filter((x) => x.memberId !== q.memberId && x.ranked === q.ranked && x.format === q.format && x.teamSize === q.teamSize && x.stake === q.stake && (bal.get(x.memberId) ?? 0) >= q.stake);
+  const svc = supabaseService();
+  const entryOf = (id: string) => pool.find((x) => x.memberId === id)!;
+  const busy = (a: string, b: string) => d.challenges.some((c) => !c.team && OPEN_CHALLENGE.includes(c.status) && [c.challenger, c.opponent].includes(a) && [c.challenger, c.opponent].includes(b));
+  if (q.format === "individual") {
+    const free = pool.filter((x) => !busy(q.memberId, x.memberId)).map((x) => ({ id: x.memberId, rating: rating(x.memberId) }));
+    const meS = { id: q.memberId, rating: rating(q.memberId) };
+    const opp = q.pairing === "random" ? randomOpponent(meS, free) : closestOpponent(meS, free);
+    if (!opp) return null;
+    const { data: c, error } = await svc.from("challenges").insert({ dojo_id: d.dojo.id, challenger_id: q.memberId, opponent_id: opp.id, stake: q.stake, ranked: q.ranked, status: "accepted", responded_at: new Date().toISOString(), message: "Matched by the queue", created_by: d.me!.profileId }).select("id").single();
+    if (error) return null;
+    await svc.from("match_queue").update({ status: "matched", challenge_id: c.id }).in("id", [q.id, entryOf(opp.id).id]);
+    await notifyMembers(d.dojo.id, [q.memberId, opp.id], "Match found", `${name(q.memberId)} vs ${name(opp.id)} (${q.ranked ? "Ranked" : "Normal"}). It's on the upcoming list.`, `/d/${d.dojo.slug}/challenges`);
+    return `${name(q.memberId)} vs ${name(opp.id)}.`;
+  }
+  const meS = { id: q.memberId, rating: rating(q.memberId) }, others = pool.map((x) => ({ id: x.memberId, rating: rating(x.memberId) }));
+  let t: { red: { id: string }[]; white: { id: string }[] } | null;
+  if (q.pairing === "random") t = randomTeams(meS, others, q.teamSize);
+  else { const group = teamGroup(meS, others, q.teamSize); t = group && balanceTeams(group); }
+  if (!t) return null;
+  const red = t.red.map((x) => x.id), white = t.white.map((x) => x.id);
+  const team: TeamPlan = { format: "positional", daihyosen: true, red: { name: "Aka", players: red }, white: { name: "Shiro", players: white } };
+  const ids = [...red, ...white];
+  const { data: c, error } = await svc.from("challenges").insert({
+    dojo_id: d.dojo.id, challenger_id: red[0], opponent_id: white[0], stake: 0, ranked: q.ranked, team, status: "accepted", responded_at: new Date().toISOString(),
+    pool: Object.fromEntries(ids.map((id) => [id, q.stake])), accepts: Object.fromEntries(ids.map((id) => [id, true])), message: "Matched by the queue", created_by: d.me!.profileId,
+  }).select("id").single();
+  if (error) return null;
+  await svc.from("match_queue").update({ status: "matched", challenge_id: c.id }).in("id", [q.id, ...ids.filter((id) => id !== q.memberId).map((id) => entryOf(id).id)]);
+  await notifyMembers(d.dojo.id, ids, "Team match found", `${red.map(name).join(", ")} vs ${white.map(name).join(", ")}. It's on the upcoming list.`, `/d/${d.dojo.slug}/challenges`);
+  return `${red.map(name).join(", ")} vs ${white.map(name).join(", ")}.`;
+}
+
+export async function leaveQueue(f: FormData) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) throw new Error("Sign in first.");
+  await supabaseService().from("match_queue").update({ status: "left" }).eq("id", str(f, "id")).eq("member_id", d.me.memberId).eq("status", "waiting");
+  revalidatePath(`/d/${dojo}`, "layout");
 }
 
 /** Court admin: put any two players on the upcoming list so members can bet before it starts. */
@@ -1565,10 +1751,10 @@ export async function scheduleBout(_: unknown, f: FormData): Promise<{ error?: s
     if (R.some((id) => W.includes(id))) return { error: "A player can't be on both teams." };
     const team: TeamPlan = { format: plan.format, daihyosen: Boolean(plan.daihyosen), red: { name: String(plan.red.name || "Aka").slice(0, 60), players: R }, white: { name: String(plan.white.name || "Shiro").slice(0, 60), players: W } };
     const { error } = await supabaseService().from("challenges").insert({
-      dojo_id: d.dojo.id, challenger_id: R[0], opponent_id: W[0], stake: 0, status: "accepted", responded_at: new Date().toISOString(), team,
+      dojo_id: d.dojo.id, challenger_id: R[0], opponent_id: W[0], stake: 0, status: "accepted", responded_at: new Date().toISOString(), team, ranked: f.get("ranked") === "on",
       message: str(f, "message").slice(0, 280) || "Team match scheduled by a court admin", proposed_for: str(f, "proposed_for") || null, created_by: d.me!.profileId,
     });
-    if (error) return { error: error.message };
+    if (error) return { error: sql23(error.message) };
     revalidatePath(`/d/${dojo}`, "layout");
     return { ok: "Team match added. Betting is open." };
   }
@@ -1581,10 +1767,10 @@ export async function scheduleBout(_: unknown, f: FormData): Promise<{ error?: s
   const bal = balances(d);
   if (stake > 0 && (stake > (bal.get(red) ?? 0) || stake > (bal.get(white) ?? 0))) return { error: `Both players need ${stake} ${d.dojo.currency} for that stake.` };
   const { error } = await supabaseService().from("challenges").insert({
-    dojo_id: d.dojo.id, challenger_id: red, opponent_id: white, stake, status: "accepted", responded_at: new Date().toISOString(),
+    dojo_id: d.dojo.id, challenger_id: red, opponent_id: white, stake, status: "accepted", responded_at: new Date().toISOString(), ranked: f.get("ranked") === "on",
     message: str(f, "message").slice(0, 280) || "Scheduled by a court admin", proposed_for: str(f, "proposed_for") || null, created_by: d.me!.profileId,
   });
-  if (error) return { error: error.message };
+  if (error) return { error: sql23(error.message) };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: "Bout scheduled. Betting is open." };
 }
@@ -1599,7 +1785,17 @@ export async function respondChallenge(f: FormData) {
   const me = d.me.memberId;
   const official = isRecorder(d.me);
   let status: string;
-  if (action === "accept" || action === "decline") {
+  if ((action === "accept" || action === "decline") && c.team) {
+    // Team challenge: each invited player answers; one decline calls it off.
+    if (!me || !challengeFighters(c).includes(me) || c.accepts?.[me] || c.status !== "pending") throw new Error("You can't answer this team match.");
+    if (action === "accept") {
+      if ((c.pool?.[me] ?? 0) > (balances(d).get(me) ?? 0)) throw new Error(`You need ${c.pool?.[me]} ${d.dojo.currency} for your share.`);
+      await acceptTeamSeat(d, c, me);
+      revalidatePath(`/d/${dojo}`, "layout");
+      return;
+    }
+    status = "declined";
+  } else if (action === "accept" || action === "decline") {
     if (me !== c.opponent || c.status !== "pending") throw new Error("Only the challenged player can answer a pending challenge.");
     if (action === "accept" && c.stake > (balances(d).get(me) ?? 0)) throw new Error(`You need ${c.stake} ${d.dojo.currency} to accept this stake.`);
     status = action === "accept" ? "accepted" : "declined";
@@ -1634,12 +1830,35 @@ export async function startChallenge(f: FormData) {
   if (!d || d.mode !== "live" || !isRecorder(d.me)) throw new Error("Only court admins can start a bout.");
   const c = d.challenges.find((x) => x.id === id);
   if (!c || !["accepted", "live"].includes(c.status)) throw new Error("This challenge isn't ready to start.");
-  if (c.status === "accepted") {
-    const { error } = await supabaseService().from("challenges").update({ status: "live", started_at: new Date().toISOString() }).eq("id", id);
-    if (error) throw new Error(error.message);
-  }
-  revalidatePath(`/d/${dojo}`, "layout");
+  // Betting stays open until hajime (Sò, 2026-12-04): the recorder closes it when the clock first starts.
   redirect(`/d/${dojo}/shiai/live?challenge=${id}`);
+}
+
+/** The recorder pressed Hajime on a bout from the upcoming list: betting closes (status → live). */
+export async function closeBetting(input: { dojo: string; challengeId: string }): Promise<{ error?: string }> {
+  const d = await loadDojo(input.dojo);
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only court admins can start a bout." };
+  await supabaseService().from("challenges").update({ status: "live", started_at: new Date().toISOString() }).eq("id", input.challengeId).eq("status", "accepted");
+  revalidatePath(`/d/${input.dojo}`, "layout");
+  return {};
+}
+
+/**
+ * A live record set up in the recorder (Sò, 2026-12-04): it goes on the upcoming list at once so members who
+ * aren't fighting can bet until hajime. Returns the challenge id the recorder carries through to the commit.
+ */
+export async function openLiveRecord(input: { dojo: string; red: string; white: string; team?: TeamPlan | null; ranked: boolean; stake: number }): Promise<{ error?: string; id?: string }> {
+  const d = await loadDojo(input.dojo);
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
+  const stake = Math.max(0, Math.floor(input.stake || 0));
+  const { data, error } = await supabaseService().from("challenges").insert({
+    dojo_id: d.dojo.id, challenger_id: input.red, opponent_id: input.white, stake: input.team ? 0 : stake, ranked: input.ranked, team: input.team ?? null,
+    status: "accepted", responded_at: new Date().toISOString(), message: "Live record · betting open until hajime", proposed_for: new Date().toISOString().slice(0, 10), created_by: d.me!.profileId,
+  }).select("id").single();
+  // Before SQL 23 runs the record still works, just without the betting window.
+  if (error) return sql23(error.message) === NEED_SQL23 ? {} : { error: error.message };
+  revalidatePath(`/d/${input.dojo}`, "layout");
+  return { id: data.id };
 }
 
 // ───────────── spectator betting ─────────────

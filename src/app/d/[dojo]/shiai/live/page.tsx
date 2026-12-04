@@ -30,9 +30,14 @@ export default async function LivePage({ params, searchParams }: { params: Promi
         elo={d.rules.elo}
         stake={{ scale: d.rules.shc.stakeScale, flat: usesFlatStake(d.rules.shc, new Date().toISOString().slice(0, 10)), winTax: d.rules.shc.winTax ?? 0 }}
         mods={modifierCatalog(d.rules)}
+        planned={d.challenges.filter((c) => c.status === "accepted" || c.status === "live").map((c) => ({
+          id: c.id, live: c.status === "live", ranked: c.ranked !== false, team: !!c.team,
+          label: c.team ? `${c.team.red.name} vs ${c.team.white.name} (${c.team.red.players.length} vs ${c.team.white.players.length})` : `${d.members.find((m) => m.id === c.challenger)?.name ?? "?"} vs ${d.members.find((m) => m.id === c.opponent)?.name ?? "?"}`,
+          bets: d.bets.filter((b) => b.challengeId === c.id).length, when: c.proposedFor,
+        }))}
         challenge={(() => {
-          const c = challengeId ? d.challenges.find((x) => x.id === challengeId && x.status === "live") : undefined;
-          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake, team: c.team ?? null, modifiers: withEffects((c.modifiers ?? []).map((x) => ({ key: x.key, by: x.by === c.challenger ? ("red" as const) : ("white" as const) })), modifierCatalog(d.rules).defs) } : null;
+          const c = challengeId ? d.challenges.find((x) => x.id === challengeId && (x.status === "live" || x.status === "accepted")) : undefined;
+          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake, team: c.team ?? null, ranked: c.ranked !== false, modifiers: withEffects((c.modifiers ?? []).map((x) => ({ key: x.key, by: x.by === c.challenger ? ("red" as const) : ("white" as const) })), modifierCatalog(d.rules).defs) } : null;
         })()}
       />
     </div>
