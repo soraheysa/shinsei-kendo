@@ -5,6 +5,7 @@ import { Notice } from "@/components/ui";
 import { NavGroup, NavLink, type NavItem } from "@/components/NavLink";
 import { BottomTabs, MobileMenu } from "@/components/MobileNav";
 import { signOut } from "./actions";
+import { AchievementDecree } from "@/components/AchievementDecree";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -49,6 +50,7 @@ export default async function DojoLayout({ children, params }: { children: React
   ];
   return (
     <div className="flex min-h-dvh flex-col">
+      {me?.memberId && d.mode === "live" && <AchievementDecree dojo={dojo} />}
       <header className="brand-band sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-[max(1rem,env(safe-area-inset-left))] py-2 md:py-3">
           <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>

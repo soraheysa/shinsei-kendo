@@ -212,3 +212,9 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - `lib/pendingData.ts` `decisionFor` says whether the viewer can decide it now; the inbox shows Approve / Deny (`DecideButtons`), which call `inboxDecide`. It runs the same decide function as the admin desk and marks the notification read (also when someone else already handled it).
 - Every decide function also marks the decider's own notifications about that item read (`markRefRead`).
 - Player profile: BoT, admins and the owner see a Grade card with pending claims (certificate link, Verify / Deny) and a quick grade form (saving verifies a self-declared grade).
+
+## Achievement decrees and first-time unlock rewards (2026-12-04, SQL 25)
+- `achievement_unlocks` (member, achievement, medal 1–3, reward, baseline, seen_at), unique per member/achievement/medal.
+- `claimAchievements` (called once per visit by `AchievementDecree` in the dojo layout) records newly earned medals (`newUnlocks`), pays each first-time unlock reward from the Central Bank (ledger kind grant, memo "Achievement unlocked · …"), and returns unseen decrees. Medals dated before `UNLOCKS_FROM` (2026-12-04), or undated on a member's first check, are a quiet baseline: no reward, no decree.
+- Rewards per medal are set per achievement (`AchievementDef.rewards`, default 10/25/50 SHC) in the achievements editor.
+- The decree: tsuba-shaped edict, 褒賞状 header, medal (金/銀/銅), message, reward, club seal 新生 bottom-left and Sò's seal 黎福成倫 bottom-right in Yuji Syuku (Google Fonts, only those characters).

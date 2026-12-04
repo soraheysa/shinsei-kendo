@@ -20,7 +20,9 @@ import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nex
 import { replay } from "@/lib/engine/replay";
 import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
 import { activeTitles, awardId, seasonLine, titleMetricOf, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
-import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
+import { MEDALS, newUnlocks, validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
+import { achievementsFor } from "@/lib/achievementsData";
+import { needText } from "@/components/Achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
 import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, myShare, poolProblem, randomOpponent, randomTeams, teamGroup, unevenShares, unevenTeams } from "@/lib/engine/matchmaking";
@@ -1189,6 +1191,7 @@ export async function saveAchievements(_: unknown, f: FormData): Promise<{ error
   const clean: AchievementDef[] = list.map((a) => ({
     key: String(a.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(a.name ?? "").trim().slice(0, 40), group: String(a.group ?? "Other").trim().slice(0, 30) || "Other",
     metric: String(a.metric), levels: [0, 1, 2].map((i) => Number(a.levels?.[i] ?? 0)) as [number, number, number], enabled: a.enabled !== false, seasonal: !!a.seasonal,
+    ...(Array.isArray(a.rewards) ? { rewards: [0, 1, 2].map((i) => Math.max(0, Math.round(Number(a.rewards?.[i] ?? 0)) || 0)) as [number, number, number] } : {}),
   }));
   const problem = validateCatalog(clean);
   if (problem) return { error: problem };
@@ -2511,4 +2514,58 @@ export async function uploadAvatar(_: unknown, f: FormData): Promise<{ error?: s
   if (me) return { error: me.message.includes("avatar_path") ? "Run SQL 17 (guild plates) in Supabase first." : me.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: "Photo saved." };
+}
+
+// ───────────── achievement decrees and first-time unlock rewards (Sò, 2026-12-04) ─────────────
+
+export type Decree = { id: string; name: string; group: string; medal: 1 | 2 | 3; reward: number; feat: string; member: string; currency: string };
+
+/**
+ * Records the signed-in member's newly earned medals (SQL 25), pays each first-time unlock reward from the
+ * Central Bank, and returns the decrees not yet shown. The unique row per member, achievement and medal means a
+ * reward is paid once even if two tabs check at the same time. Returns nothing until SQL 25 is run.
+ */
+export async function claimAchievements(dojo: string): Promise<Decree[]> {
+  try {
+    const d = await loadDojo(dojo);
+    if (!d || d.mode !== "live" || !d.me?.memberId) return [];
+    const memberId = d.me.memberId;
+    const st = standings(d).get(memberId);
+    const member = d.members.find((m) => m.id === memberId);
+    if (!st || !member || !isListed(member)) return [];
+    const svc = supabaseService();
+    const { data: had, error } = await svc.from("achievement_unlocks").select("achievement, medal").eq("member_id", memberId);
+    if (error) return [];
+    const earned = achievementsFor(d, st);
+    const rows = newUnlocks(earned, new Set((had ?? []).map((r) => `${r.achievement}:${r.medal}`)), !had?.length);
+    if (rows.length) {
+      const { data: added } = await svc.from("achievement_unlocks")
+        .upsert(rows.map((r) => ({ dojo_id: d.dojo.id, member_id: memberId, ...r, seen_at: r.baseline ? new Date().toISOString() : null })), { onConflict: "member_id,achievement,medal", ignoreDuplicates: true })
+        .select("achievement, medal, reward");
+      const bank = d.members.find((m) => m.isBank);
+      const pay = (added ?? []).filter((r) => r.reward > 0);
+      if (pay.length) await svc.from("ledger").insert(pay.map((r) => ({
+        dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: memberId, amount: r.reward, kind: "grant", created_by: d.me!.profileId,
+        memo: `Achievement unlocked · ${earned.find((a) => a.def.key === r.achievement)?.def.name ?? r.achievement} (${MEDALS[r.medal - 1]})`,
+      })));
+      if (pay.length) revalidatePath(`/d/${dojo}`, "layout");
+    }
+    const { data: unseen } = await svc.from("achievement_unlocks").select("id, achievement, medal, reward").eq("member_id", memberId).is("seen_at", null).eq("baseline", false).order("created_at").limit(10);
+    return (unseen ?? []).flatMap((r) => {
+      const a = earned.find((x) => x.def.key === r.achievement);
+      if (!a) return [];
+      const lvl = a.def.levels[r.medal - 1];
+      return [{ id: r.id, name: a.def.name, group: a.def.group, medal: r.medal as 1 | 2 | 3, reward: r.reward, feat: needText(a.metric, lvl, d.rules.tiers), member: member.name, currency: d.dojo.currency }];
+    });
+  } catch (e) {
+    console.error("claimAchievements", e);
+    return [];
+  }
+}
+
+/** The member closed a decree: don't show it again. */
+export async function dismissDecree(dojo: string, id: string): Promise<void> {
+  const d = await loadDojo(dojo);
+  if (!d?.me?.memberId || !/^[0-9a-f-]{36}$/i.test(id)) return;
+  await supabaseService().from("achievement_unlocks").update({ seen_at: new Date().toISOString() }).eq("id", id).eq("member_id", d.me.memberId);
 }

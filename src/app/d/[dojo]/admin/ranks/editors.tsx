@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { awardAchievement, awardTitle, saveAchievements, saveTiers, saveTitles, setTitleIcon } from "../../actions";
 import { TitleIcon } from "@/components/TitleIcon";
 import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, titleMinLabel, type TitleDef } from "@/lib/engine/season";
-import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
+import { METRICS, metricOf, rewardsOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
 
 type Res = { error?: string; ok?: string };
@@ -66,8 +66,8 @@ export function AchievementEditor({ dojo, initial }: { dojo: string; initial: Ac
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="catalog" value={JSON.stringify(rows)} />
       <div className="overflow-x-auto">
-        <table className="tbl min-w-[980px]">
-          <thead><tr><th>On</th><th title="Resets each season">Season</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th /></tr></thead>
+        <table className="tbl min-w-[1180px]">
+          <thead><tr><th>On</th><th title="Resets each season">Season</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th title="SHC paid the first time a member reaches bronze / silver / gold">Unlock reward (SHC)</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const m = metricOf(r.metric);
@@ -86,6 +86,9 @@ export function AchievementEditor({ dojo, initial }: { dojo: string; initial: Ac
                     <td key={l}>{m?.kind === "manual" ? <span className="text-xs text-ink-soft">by hand</span>
                       : <input className="input w-20 py-1 text-sm" type="number" step="any" min={0} value={r.levels[l]} onChange={(e) => setLevel(i, l, Number(e.target.value))} />}</td>
                   ))}
+                  <td><div className="flex gap-1">{[0, 1, 2].map((l) => (
+                    <input key={l} className="input w-16 py-1 text-sm" type="number" min={0} step={1} aria-label={["Bronze", "Silver", "Gold"][l] + " unlock reward"} value={rewardsOf(r)[l]}
+                      onChange={(e) => set(i, { rewards: rewardsOf(r).map((x, k) => (k === l ? Math.max(0, Math.round(Number(e.target.value) || 0)) : x)) as [number, number, number] })} />))}</div></td>
                   <td><button type="button" className="btn py-1 text-xs" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Delete</button></td>
                 </tr>
               );
@@ -98,7 +101,7 @@ export function AchievementEditor({ dojo, initial }: { dojo: string; initial: Ac
         <button type="button" className="btn" onClick={() => setRows([...rows, { key: `a${Date.now().toString(36)}`, name: "", group: "Shiai", metric: "wins", levels: [1, 5, 10], enabled: true }])}>Add achievement</button>
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save achievements"}</button>
       </div>
-      <p className="text-xs text-ink-soft">For “peak tier”, use tier numbers (1 = top tier), going down from bronze to gold. “Awarded by the board” achievements are given by hand below. Turning one off hides it without losing its settings. Ticked “Season” achievements count only the current semester and start again at each season reset; the rest count the whole history.</p>
+      <p className="text-xs text-ink-soft">For “peak tier”, use tier numbers (1 = top tier), going down from bronze to gold. “Awarded by the board” achievements are given by hand below. Turning one off hides it without losing its settings. Ticked “Season” achievements count only the current semester and start again at each season reset; the rest count the whole history. The unlock reward is paid once per medal, the first time a member reaches it, and shows on their congratulation decree.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>

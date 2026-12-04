@@ -69,6 +69,37 @@ export interface AchievementDef {
   enabled?: boolean;
   /** Counts only the current season (semester) and starts again at each season reset. */
   seasonal?: boolean;
+  /** SHC paid the first time a member reaches bronze, silver and gold (Sò, 2026-12-04). Missing = DEFAULT_UNLOCK_REWARDS. */
+  rewards?: [number, number, number];
+}
+
+/** Default first-time unlock reward in SHC for bronze, silver, gold. */
+export const DEFAULT_UNLOCK_REWARDS: [number, number, number] = [10, 25, 50];
+export const rewardsOf = (def: AchievementDef): [number, number, number] => def.rewards ?? DEFAULT_UNLOCK_REWARDS;
+
+/** Unlock rewards and decrees start with medals earned from this day; older medals are recorded quietly. */
+export const UNLOCKS_FROM = "2026-12-04";
+
+export interface UnlockRow { achievement: string; medal: 1 | 2 | 3; reward: number; baseline: boolean }
+
+/**
+ * Medals a member holds that aren't recorded yet (`have` = "key:medal"). A medal dated before UNLOCKS_FROM, or
+ * with no date on the member's first check (totals and hand awards carry no date), is recorded as a quiet
+ * baseline with no reward. Everything else is a first-time unlock that pays the achievement's reward.
+ */
+export function newUnlocks(earned: EarnedAchievement[], have: Set<string>, firstCheck: boolean, from = UNLOCKS_FROM): UnlockRow[] {
+  const out: UnlockRow[] = [];
+  for (const a of earned) {
+    if (!a.medal) continue;
+    const top = MEDALS.indexOf(a.medal) + 1;
+    for (let lvl = 1; lvl <= top; lvl++) {
+      if (have.has(`${a.def.key}:${lvl}`)) continue;
+      const on = a.dates[lvl - 1];
+      const baseline = on ? on < from : firstCheck;
+      out.push({ achievement: a.def.key, medal: lvl as 1 | 2 | 3, reward: baseline ? 0 : Math.max(0, Math.round(rewardsOf(a.def)[lvl - 1] ?? 0)), baseline });
+    }
+  }
+  return out;
 }
 
 export const DEFAULT_ACHIEVEMENTS: AchievementDef[] = [
