@@ -1685,9 +1685,7 @@ export async function joinQueue(_: unknown, f: FormData): Promise<{ error?: stri
   const held = d.queue.filter((q) => q.memberId === me).reduce((s, q) => s + myShare(q.stake, q.teamSize, q.vsSize), 0);
   const bal = balances(d).get(me) ?? 0;
   if (held + share > bal) return { error: `This needs ${share} ${d.dojo.currency}; you have ${bal}${held ? `, with ${held} already held by your other queues` : ""}.` };
-  // Individual: one entry per category. Team: you may queue the same category several times (Sò, 2026-12-04).
-  if (format === "individual" && d.queue.some((q) => q.memberId === me && q.ranked === ranked && q.format === format && q.stake === stake))
-    return { error: "You're already waiting in that queue." };
+  // Any queue can take several entries from the same member (Sò, 2026-12-04); each holds its own SHC.
   const svc = supabaseService();
   const row = { dojo_id: d.dojo.id, member_id: me, ranked, format, team_size: teamSize, stake, pairing };
   let { data: entry, error } = await svc.from("match_queue").insert({ ...row, vs_size: vsSize }).select("id").single();
