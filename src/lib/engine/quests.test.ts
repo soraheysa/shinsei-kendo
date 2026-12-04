@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abandonPenalty, questSubtype, questType } from "./quests";
+import { postingFee, abandonPenalty, questSubtype, questType } from "./quests";
 
 describe("quests", () => {
   it("abandoning is free 3 times, then 10% of the reward", () => {
@@ -13,5 +13,13 @@ describe("quests", () => {
     expect(questType("stamina").label).toBe("Stamina training");
     expect(questSubtype("donation", "food")).toBe("Food & drink");
     expect(questType("nope").key).toBe("chore");
+  });
+});
+
+describe("posting fee", () => {
+  it("is 5% rounded up, at least 1", () => {
+    expect(postingFee(100)).toBe(5);
+    expect(postingFee(30)).toBe(2);
+    expect(postingFee(10)).toBe(1);
   });
 });

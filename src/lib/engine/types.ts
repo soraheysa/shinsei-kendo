@@ -90,6 +90,8 @@ export interface ShcParams {
   semesterIncome: number;
   /** Extra semester income by board seat (highest seat counts). */
   seatBonus?: { member: number; deputy: number; cfo: number; head: number };
+  /** Fee for posting a personal quest (0.05 = 5% of the reward). */
+  questFee?: number;
   /** Share of each member-to-member transfer paid to the house (0.03 = 3%). */
   transferFee?: number;
   /** Bogu rental fee per semester after getting bogu (index 0 = first semester). */

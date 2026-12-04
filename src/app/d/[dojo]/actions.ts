@@ -23,7 +23,7 @@ import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validate
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
-import { MAX_ACTIVE_QUESTS, QUEST_TYPES, abandonPenalty, holdsSlot, questType } from "@/lib/engine/quests";
+import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, holdsSlot, postingFee, questType, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
@@ -1660,14 +1660,27 @@ export async function transferShc(_: unknown, f: FormData): Promise<{ error?: st
 
 type Dojo = NonNullable<Awaited<ReturnType<typeof loadDojo>>>;
 
-async function taskGuard(f: FormData) {
+async function questCtx(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d || d.mode !== "live" || !d.me || !isLevel3(d.me)) throw new Error("Board members (Level 3) and above manage quests.");
-  return { dojo, d, me: d.me };
+  if (!d || d.mode !== "live" || !d.me?.memberId) throw new Error("Sign in as a member first.");
+  return { dojo, d, me: d.me as NonNullable<Dojo["me"]> & { memberId: string } };
+}
+async function taskGuard(f: FormData) {
+  const ctx = await questCtx(f);
+  if (!isLevel3(ctx.me)) throw new Error("Board members (Level 3) and above manage quests.");
+  return ctx;
 }
 const tryState = async (fn: () => Promise<string>): Promise<{ error?: string; ok?: string }> => {
   try { return { ok: await fn() }; } catch (e) { return { error: (e as Error).message }; }
+};
+/** Can this person manage (edit, take down) this quest? Level 3+, or the member who posted a personal quest. */
+const canManageQuest = (d: Dojo, t: { postedAs: string; posterMember: string | null }, me: Parameters<typeof isLevel3>[0] & { memberId: string | null }) =>
+  isLevel3(me) || (t.postedAs === "self" && t.posterMember === me.memberId);
+/** Who approves a board quest: that board's Head (owner/admin if no Head is seated). */
+const boardHeads = (d: Dojo, board: string) => {
+  const heads = d.boards.filter((b) => b.board === board && b.position === "head").map((b) => b.memberId);
+  return heads.length ? heads : d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
 };
 
 function questFields(f: FormData) {
@@ -1680,48 +1693,121 @@ function questFields(f: FormData) {
   return { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: f.get("repeatable") === "on", category, subtype };
 }
 
-/** Level 3+: post a quest. */
+/**
+ * Post a quest (Sò, 2026-12-04).
+ *  - "self": any member; the reward is held from their wallet plus a 5% posting fee to the house. One completion.
+ *  - "emb" / "boa" / "bot": Level 3+ on behalf of a board they sit on; paid by the club. Waits for that
+ *    board's Head unless the poster is Level 2+ (owner/admin) or is that Head.
+ *  - "club": owner/admin only; paid by the club, no approval.
+ */
 export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   return tryState(async () => {
-    const { dojo, d, me } = await taskGuard(f);
+    const { dojo, d, me } = await questCtx(f);
     const q = questFields(f);
-    const { error } = await supabaseService().from("tasks").insert({ dojo_id: d.dojo.id, ...q, created_by: me.profileId });
-    if (error) throw new Error(error.message.includes("category") ? "Run SQL 16 (quests) in Supabase first." : error.message);
+    const as = (["self", "emb", "boa", "bot", "club"].includes(str(f, "as")) ? str(f, "as") : "self") as PostedAs;
+    const admin = isAdmin(me);
+    const svc = supabaseService();
+    const row: Record<string, unknown> = { dojo_id: d.dojo.id, ...q, created_by: me.profileId, posted_as: as, poster_member: me.memberId };
+    let note = "";
+    if (as === "self") {
+      const fee = postingFee(q.reward, d.rules.shc.questFee ?? POSTING_FEE);
+      const have = balances(d).get(me.memberId) ?? 0;
+      if (q.reward + fee > have) throw new Error(`Posting this costs ${fmtNum(q.reward + fee)} ${d.dojo.currency} (${fmtNum(q.reward)} reward held + ${fmtNum(fee)} fee); you have ${fmtNum(have)}.`);
+      Object.assign(row, { repeatable: false, escrow: q.reward, fee, approval: "approved" });
+      const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
+      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : error.message);
+      const bank = d.members.find((m) => m.isBank);
+      const { error: le } = await svc.from("ledger").insert([
+        { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: q.reward, kind: "transfer", memo: `Quest reward held · ${q.title}`, created_by: me.profileId },
+        { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: fee, kind: "purchase", memo: `Quest posting fee · ${q.title}`, created_by: me.profileId },
+      ]);
+      if (le) { await svc.from("tasks").delete().eq("id", task.id); throw new Error(le.message); }
+      note = ` ${fmtNum(q.reward)} ${d.dojo.currency} is held for the reward and the fee was ${fmtNum(fee)}.`;
+    } else {
+      if (as === "club" && !admin) throw new Error("Only the owner and admins post as the club.");
+      if (as !== "club") {
+        if (!isLevel3(me)) throw new Error("Only board members (Level 3) and above post for a board.");
+        const seat = d.boards.find((b) => b.memberId === me.memberId && b.board === as);
+        if (!seat && !admin) throw new Error(`You don't sit on ${POSTED_AS_LABEL[as]}.`);
+        const needs = !admin && seat?.position !== "head";
+        row.approval = needs ? "pending" : "approved";
+        if (needs) note = ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} approves.`;
+      }
+      const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
+      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : error.message);
+      if (row.approval === "pending") await notifyMembers(d.dojo.id, boardHeads(d, as).filter((id) => id !== me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, `/d/${dojo}/quests#approve-${task.id}`);
+    }
     revalidatePath(`/d/${dojo}`, "layout");
-    return `Posted “${q.title}”.`;
+    return `Posted “${q.title}”.${note}`;
   });
 }
 
-/** Level 3+: change a quest's info. Members already on it keep the reward shown when it's confirmed. */
+/** Head of the board (or owner/admin): approve or reject a board quest. */
+async function decideQuestPost(f: FormData, ok: boolean) {
+  const { dojo, d, me } = await questCtx(f);
+  const t = d.tasks.find((x) => x.id === str(f, "id") && x.approval === "pending");
+  if (!t) throw new Error("That quest was already handled.");
+  if (!isAdmin(me) && !boardHeads(d, t.postedAs).includes(me.memberId)) throw new Error(`Only the Head of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"} approves this.`);
+  const svc = supabaseService();
+  await svc.from("tasks").update({ approval: ok ? "approved" : "rejected", active: ok, approved_by: me.profileId }).eq("id", t.id);
+  if (t.posterMember) {
+    const { data: prof } = await svc.from("members").select("profile_id").eq("id", t.posterMember).maybeSingle();
+    await notify(d.dojo.id, prof?.profile_id, ok ? "Quest approved" : "Quest not approved", t.title, `/d/${dojo}/quests`);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+export async function approveQuestPost(f: FormData) { await decideQuestPost(f, true); }
+export async function rejectQuestPost(f: FormData) { await decideQuestPost(f, false); }
+
+/** Change a quest's info. A personal quest's reward is fixed once posted (it's held from the wallet). */
 export async function updateTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   return tryState(async () => {
-    const { dojo, d } = await taskGuard(f);
+    const { dojo, d, me } = await questCtx(f);
     const t = d.tasks.find((x) => x.id === str(f, "id"));
     if (!t) throw new Error("Quest not found.");
+    if (!canManageQuest(d, t, me)) throw new Error("You can't edit this quest.");
     const q = questFields(f);
-    const { error } = await supabaseService().from("tasks").update(q).eq("id", t.id);
+    if (t.postedAs === "self") { q.reward = t.reward; q.repeatable = false; }
+    const { error } = await svc().from("tasks").update(q).eq("id", t.id);
     if (error) throw new Error(error.message);
     revalidatePath(`/d/${dojo}`, "layout");
     return "Saved.";
   });
 }
+const svc = () => supabaseService();
 
-/** Level 3+: take a quest off the board (or put it back). Members on it can still finish it. */
+/** Give back what's held for a personal quest that won't be completed (the fee is kept). */
+async function refundEscrow(d: Dojo, t: { id: string; title: string; escrow: number; posterMember: string | null }, by: string) {
+  if (!t.escrow || !t.posterMember) return;
+  const bank = d.members.find((m) => m.isBank);
+  await svc().from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: t.posterMember, amount: t.escrow, kind: "refund", memo: `Quest withdrawn · ${t.title}`, created_by: by });
+  await svc().from("tasks").update({ escrow: 0 }).eq("id", t.id);
+}
+
+/** Take a quest off the board (or put it back). Taking down a personal quest nobody is on refunds what was held. */
 export async function toggleTask(f: FormData) {
-  const { dojo, d } = await taskGuard(f);
+  const { dojo, d, me } = await questCtx(f);
   const t = d.tasks.find((x) => x.id === str(f, "id"));
   if (!t) throw new Error("Quest not found.");
-  await supabaseService().from("tasks").update({ active: !t.active }).eq("id", t.id);
+  if (!canManageQuest(d, t, me)) throw new Error("You can't change this quest.");
+  if (t.postedAs === "self") {
+    if (!t.active) throw new Error("A withdrawn personal quest can't go back up; post a new one.");
+    if (d.taskClaims.some((c) => c.taskId === t.id && holdsSlot(c.status))) throw new Error("Someone is on this quest. Wait until they finish or abandon it.");
+    await refundEscrow(d, t, me.profileId);
+  }
+  await svc().from("tasks").update({ active: !t.active }).eq("id", t.id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
-/** Level 3+: delete a quest nobody has picked yet. */
+/** Delete a quest nobody has picked yet (refunds a personal quest's held reward). */
 export async function deleteTask(f: FormData) {
-  const { dojo, d } = await taskGuard(f);
+  const { dojo, d, me } = await questCtx(f);
   const t = d.tasks.find((x) => x.id === str(f, "id"));
   if (!t) throw new Error("Quest not found.");
+  if (!canManageQuest(d, t, me)) throw new Error("You can't delete this quest.");
   if (d.taskClaims.some((c) => c.taskId === t.id)) throw new Error("Members have picked this quest, so it can only be removed from the board.");
-  await supabaseService().from("tasks").delete().eq("id", t.id);
+  await refundEscrow(d, t, me.profileId);
+  await svc().from("tasks").delete().eq("id", t.id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
@@ -1730,8 +1816,10 @@ const questDone = (d: Dojo, taskId: string, memberId: string) =>
 const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.memberId === memberId && holdsSlot(c.status)).length;
 
 /** Can this member take this quest? Returns a reason when not. */
-function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean }, memberId: string, who: string): string | null {
-  if (!t.active) return "That quest is off the board.";
+function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null }, memberId: string, who: string): string | null {
+  if (!t.active || t.approval !== "approved") return "That quest is off the board.";
+  if (t.postedAs === "self" && t.posterMember === memberId) return "You can't take your own quest.";
+  if (t.postedAs === "self" && d.taskClaims.some((c) => c.taskId === t.id && holdsSlot(c.status))) return "Someone is already on this quest.";
   if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === memberId && holdsSlot(c.status))) return `${who} already on this quest.`;
   if (!t.repeatable && questDone(d, t.id, memberId)) return `${who} already done this quest.`;
   if (slotsUsed(d, memberId) >= MAX_ACTIVE_QUESTS) return `${who} already on ${MAX_ACTIVE_QUESTS} quests. Finish or abandon one first.`;
@@ -1819,16 +1907,21 @@ async function payTask(d: Dojo, t: { title: string; reward: number }, memberId: 
 }
 
 async function decideTask(f: FormData, approve: boolean) {
-  const { dojo, d, me } = await taskGuard(f);
+  const { dojo, d, me } = await questCtx(f);
   const c = d.taskClaims.find((x) => x.id === str(f, "id") && (x.status === "pending" || x.status === "active"));
   if (!c) throw new Error("That quest was already handled.");
-  if (c.memberId === me.memberId) throw new Error("Someone else on the board confirms your own quests.");
+  if (c.memberId === me.memberId) throw new Error("Someone else confirms your own quests.");
   const t = d.tasks.find((x) => x.id === c.taskId);
   if (!t) throw new Error("Quest not found.");
+  if (!canManageQuest(d, t, me)) throw new Error("Board members (Level 3) and above, or the member who posted it, confirm quests.");
   const svc = supabaseService();
   const { data: upd } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString() }).eq("id", c.id).eq("status", c.status).select("id");
   if (!upd?.length) throw new Error("That quest was already handled.");
-  if (approve) await payTask(d, t, c.memberId, me.profileId, dojo);
+  if (approve) {
+    await payTask(d, t, c.memberId, me.profileId, dojo);
+    // A personal quest pays out once: the held reward is used, so it comes off the board.
+    if (t.postedAs === "self") await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id);
+  }
   else {
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", c.memberId).maybeSingle();
     await notify(d.dojo.id, prof?.profile_id, "Quest not confirmed", t.title, `/d/${dojo}/quests`);
