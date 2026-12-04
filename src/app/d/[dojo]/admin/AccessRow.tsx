@@ -32,7 +32,7 @@ export function AccessRow({ dojo, member, levels, seats, canOwner }: {
             {BOARD_KEYS.map(([k, label]) => (
               <label key={k} className="inline-flex items-center gap-1">{label}
                 <select name={`board_${k}`} defaultValue={seats[k] ?? ""} className="input w-auto py-0.5 text-xs" disabled={locked}>
-                  <option value="">—</option><option value="member">Member</option><option value="deputy">Deputy</option><option value="head">Head</option>
+                  <option value="">—</option><option value="member">Member</option><option value="deputy">Deputy</option><option value="head">Head</option>{k === "emb" && <option value="cfo">CFO</option>}
                 </select>
               </label>
             ))}

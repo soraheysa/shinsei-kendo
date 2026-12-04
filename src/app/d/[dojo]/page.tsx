@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { balances, loadDojo, standings, isListed, titleOf } from "@/lib/data";
+import { balances, fmtNum, loadDojo, standings, isListed, titleOf } from "@/lib/data";
 import { PlayerLink, Stat, TierBadge } from "@/components/ui";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
@@ -28,7 +28,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
         <Stat label="Bouts recorded" value={totalBouts} />
         <Stat label="Active challengers" value={active.length} hint={`${rows.length} on the roster`} />
         <Stat label="Top rating" value={top ? Math.round(top.rating) : "–"} hint={top?.name} />
-        <Stat label={`${d.dojo.currency} in circulation`} value={[...shcRows].reduce((s, r) => s + r.b, 0)} />
+        <Stat label={`${d.dojo.currency} in circulation`} value={fmtNum([...shcRows].reduce((s, r) => s + r.b, 0))} />
       </div>
 
       <section className="card p-4">
@@ -67,7 +67,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
                 <td className="num text-right">{s.wins}-{s.draws}-{s.losses}</td>
                 <td className="num text-right">{s.matches ? Math.round((s.wins / s.matches) * 100) + "%" : "–"}</td>
                 <td className="num text-right">{s.ipponsFor}</td>
-                <td className="num text-right">{bal.get(s.id) ?? 0}</td>
+                <td className="num text-right">{fmtNum(bal.get(s.id) ?? 0)}</td>
               </tr>
             ))}
           </tbody>

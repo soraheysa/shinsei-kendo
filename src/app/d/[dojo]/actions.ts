@@ -5,10 +5,10 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
+import { LEVELS, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
-import { MODIFIERS, type AppliedModifier } from "@/lib/engine/modifiers";
+import { MODIFIERS, modifierForItem, type AppliedModifier } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { DAIHYOSEN, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
@@ -252,49 +252,179 @@ export async function voidMatch(f: FormData) {
   revalidatePath(`/d/${dojo}/shiai`);
 }
 
-export async function placeOrder(_: unknown, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+/**
+ * Market order (Sò, 2026-12-04). Buffs, nerfs and hayasuburi go through at once
+ * when the member has enough SHC: paid to the bank and added to their inventory.
+ * Items (real gear) wait for the EMB CFO, then the Head of EMB; SHC is taken at
+ * the final approval.
+ */
+export async function placeOrder(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "You need to be a signed-in member." };
-  const cart = JSON.parse(str(f, "cart") || "{}") as Record<string, number>;
-  const lines = Object.entries(cart)
-    .filter(([, q]) => q > 0)
-    .map(([itemId, qty]) => {
+  const me = d.me.memberId;
+  let cart: Record<string, number>;
+  try { cart = JSON.parse(str(f, "cart") || "{}"); } catch { return { error: "Couldn't read your cart." }; }
+  type Line = { item_id: string; name: string; qty: number; price: number; category: string };
+  const lines: (Line | null)[] = Object.entries(cart)
+    .filter(([, q]) => Number(q) > 0)
+    .map(([itemId, q]) => {
       const it = d.shop.find((s) => s.id === itemId);
-      return it && it.price != null ? { item_id: it.id, name: it.name, qty, price: it.price } : null;
+      const qty = Math.floor(Number(q));
+      return it && it.price != null && qty > 0 && qty <= 999 ? { item_id: it.id, name: it.name, qty, price: it.price, category: it.category } : null;
     });
   if (!lines.length || lines.some((l) => !l)) return { error: "Your cart is empty or has an item without a price." };
-  const total = lines.reduce((s, l) => s + l!.qty * l!.price, 0);
-  const have = balances(d).get(d.me.memberId) ?? 0;
-  if (total > have) return { error: `That costs ${total} ${d.dojo.currency}; you have ${have}.` };
-  const sb = await supabaseServer();
-  const { error } = await sb.from("orders").insert({
-    dojo_id: d.dojo.id, member_id: d.me.memberId, target_member_id: str(f, "target") || null,
-    lines, total, note: str(f, "note") || null, status: "pending",
-  });
-  if (error) return { error: error.message };
-  revalidatePath(`/d/${dojo}/shop`);
-  return { ok: true };
+  const all = lines as Line[];
+  const total = all.reduce((s, l) => s + l.qty * l.price, 0);
+  const have = balances(d).get(me) ?? 0;
+  if (total > have) return { error: `That costs ${fmtNum(total)} ${d.dojo.currency}; you have ${fmtNum(have)}.` };
+  const svc = supabaseService();
+  const bank = d.members.find((m) => m.isBank);
+  const note = str(f, "note") || null;
+  const instant = all.filter((l) => l.category !== "item"), gear = all.filter((l) => l.category === "item");
+  const strip = (ls: Line[]) => ls.map(({ category: _c, ...l }) => l);
+  const done: string[] = [];
+  // Don't take credit if the inventory table isn't there yet (SQL 14 not run).
+  const { error: ready } = await svc.from("inventory_moves").select("id").limit(1);
+  if (ready) return { error: "The market is being upgraded. Try again soon (an admin needs to finish setup)." };
+  if (instant.length) {
+    const sum = instant.reduce((s, l) => s + l.qty * l.price, 0);
+    const { data: order, error } = await svc.from("orders").insert({ dojo_id: d.dojo.id, member_id: me, lines: strip(instant), total: sum, note, status: "approved", decided_at: new Date().toISOString() }).select("id").single();
+    if (error) return { error: error.message };
+    const memo = instant.map((l) => `${l.qty}× ${l.name}`).join(", ");
+    if (sum > 0) {
+      const { error: le } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: me, to_member: bank?.id ?? null, amount: sum, kind: "purchase", order_id: order.id, memo, created_by: d.me.profileId });
+      if (le) return { error: le.message };
+    }
+    const { error: ie } = await svc.from("inventory_moves").insert(instant.map((l) => ({ dojo_id: d.dojo.id, member_id: me, shop_item_id: l.item_id, item_name: l.name, category: l.category, qty: l.qty, reason: "Bought", order_id: order.id, created_by: d.me!.profileId })));
+    if (ie) return { error: `Paid, but the inventory couldn't be updated (${ie.message}). Tell an admin.` };
+    done.push(`Bought ${memo}. It's in your wallet.`);
+  }
+  if (gear.length) {
+    const sum = gear.reduce((s, l) => s + l.qty * l.price, 0);
+    const { error } = await svc.from("orders").insert({ dojo_id: d.dojo.id, member_id: me, lines: strip(gear), total: sum, note, status: "pending", stage: "cfo" });
+    if (error) return { error: error.message };
+    await notifyMembers(d.dojo.id, embSeats(d, "cfo"), "Item order to approve (CFO)", `${d.members.find((m) => m.id === me)?.name}: ${gear.map((l) => `${l.qty}× ${l.name}`).join(", ")} (${fmtNum(sum)} ${d.dojo.currency})`, `/d/${dojo}/admin#orders`);
+    done.push(`Item order sent: the EMB CFO approves it first, then the Head of EMB. ${d.dojo.currency} is taken only when it's approved.`);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: done.join(" ") };
+}
+
+/** Notify specific members (by member id). */
+async function notifyMembers(dojoId: string, memberIds: string[], title: string, body: string, link: string) {
+  if (!memberIds.length) return notifyAdmins(dojoId, title, body, link);
+  const svc = supabaseService();
+  const { data } = await svc.from("members").select("profile_id").in("id", memberIds).not("profile_id", "is", null);
+  const rows = (data ?? []).map((m) => ({ dojo_id: dojoId, profile_id: m.profile_id, title, body, link }));
+  if (rows.length) await svc.from("notifications").insert(rows);
 }
 
 export async function decideOrder(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
-  if (!d?.me) throw new Error("Not signed in");
-  const sb = await supabaseServer();
+  if (!d?.me?.memberId) throw new Error("Not signed in");
   const order = d.orders.find((o) => o.id === id);
   if (!order || order.status !== "pending") throw new Error("Order is not pending");
-  if (decision === "approve") {
-    const bank = d.members.find((m) => m.isBank);
+  const stage = order.stage ?? "head";
+  const approvers = orderApprovers(d, stage);
+  if (!approvers.includes(d.me.memberId)) throw new Error(stage === "cfo" ? "The EMB CFO approves this step." : "The Head of EMB approves this step.");
+  const svc = supabaseService();
+  const buyer = d.members.find((m) => m.id === order.memberId);
+  const { data: prof } = await svc.from("members").select("profile_id").eq("id", order.memberId).maybeSingle();
+  const what = order.lines.map((l) => `${l.qty}× ${l.name}`).join(", ");
+  const now = new Date().toISOString();
+  if (decision !== "approve") {
+    await svc.from("orders").update({ status: "rejected", decided_by: d.me.profileId, decided_at: now }).eq("id", id);
+    await notify(d.dojo.id, prof?.profile_id, "Item order not approved", what, `/d/${dojo}/shop`);
+  } else if (stage === "cfo") {
+    await svc.from("orders").update({ stage: "head" }).eq("id", id);
+    await notifyMembers(d.dojo.id, embSeats(d, "head"), "Item order to approve (Head of EMB)", `${buyer?.name}: ${what} (${fmtNum(order.total)} ${d.dojo.currency}). CFO approved.`, `/d/${dojo}/admin#orders`);
+  } else {
     const have = balances(d).get(order.memberId) ?? 0;
-    if (order.total > have) throw new Error("Member no longer has enough credit");
+    if (order.total > have) throw new Error(`${buyer?.name} no longer has enough ${d.dojo.currency}.`);
+    const bank = d.members.find((m) => m.isBank);
     if (order.total > 0) {
-      const { error } = await sb.from("ledger").insert({ dojo_id: d.dojo.id, from_member: order.memberId, to_member: bank?.id ?? null, amount: order.total, kind: "purchase", order_id: order.id, memo: order.lines.map((l) => `${l.qty}× ${l.name}`).join(", "), created_by: d.me.profileId });
+      const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: order.memberId, to_member: bank?.id ?? null, amount: order.total, kind: "purchase", order_id: order.id, memo: what, created_by: d.me.profileId });
       if (error) throw new Error(error.message);
     }
+    await svc.from("orders").update({ status: "approved", stage: null, decided_by: d.me.profileId, decided_at: now }).eq("id", id);
+    await notify(d.dojo.id, prof?.profile_id, "Item order approved", `${what}. Collect it from the EMB.`, `/d/${dojo}/wallet`);
   }
-  await sb.from("orders").update({ status: decision === "approve" ? "approved" : "rejected", decided_by: d.me.profileId, decided_at: new Date().toISOString() }).eq("id", id);
   revalidatePath(`/d/${dojo}`, "layout");
+}
+
+/** A member uses hayasuburi they own (skip their own, or grant to someone). */
+export async function spendHayasuburi(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in first." };
+  const me = d.me.memberId;
+  const item = str(f, "item"), blocks = Math.floor(Number(str(f, "blocks")));
+  const own = holdings(d, me).find((h) => (h.itemId ?? h.name) === item && h.category.startsWith("haya"));
+  if (!own) return { error: "You don't own that." };
+  if (!(blocks > 0) || blocks > own.qty) return { error: `You have ${own.qty} block(s) of 10.` };
+  const target = own.category === "haya_grant" ? d.members.find((m) => m.id === str(f, "target") && isListed(m) && m.id !== me) : null;
+  if (own.category === "haya_grant" && !target) return { error: "Pick who gets the hayasuburi." };
+  const reason = own.category === "haya_grant" ? `Granted ${blocks * 10} hayasuburi to ${target!.name}` : `Skipped ${blocks * 10} hayasuburi`;
+  const { error } = await supabaseService().from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: me, shop_item_id: own.itemId, item_name: own.name, category: own.category, qty: -blocks, reason, created_by: d.me.profileId });
+  if (error) return { error: error.message };
+  const name = d.members.find((m) => m.id === me)?.name;
+  await notifyAdmins(d.dojo.id, `Hayasuburi: ${name}`, reason, `/d/${dojo}/admin`);
+  if (target) {
+    const { data: prof } = await supabaseService().from("members").select("profile_id").eq("id", target.id).maybeSingle();
+    await notify(d.dojo.id, prof?.profile_id, `${name} granted you ${blocks * 10} hayasuburi`, "Time to swing.", `/d/${dojo}/wallet`);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `${reason}.` };
+}
+
+/** A fighter brings a buff (for themselves) or nerf (on the opponent) from their inventory to an accepted challenge. */
+export async function addChallengeModifier(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in first." };
+  const me = d.me.memberId;
+  const c = d.challenges.find((x) => x.id === str(f, "challenge"));
+  if (!c || c.team || ![c.challenger, c.opponent].includes(me)) return { error: "Only the two fighters can do this." };
+  if (c.status !== "accepted") return { error: "Buffs and nerfs can be added once the challenge is accepted and before it starts." };
+  const own = holdings(d, me).find((h) => (h.itemId ?? h.name) === str(f, "item"));
+  const def = own ? modifierForItem(own.name) : undefined;
+  if (!own || !def) return { error: "Pick a buff or nerf you own." };
+  const svc = supabaseService();
+  const { data: mv, error } = await svc.from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: me, shop_item_id: own.itemId, item_name: own.name, category: own.category, qty: -1, reason: "Used in a challenge", challenge_id: c.id, created_by: d.me.profileId }).select("id").single();
+  if (error) return { error: error.message };
+  const mods = [...(c.modifiers ?? []), { key: def.key, by: me, item: own.name, moveId: mv.id }];
+  const { error: ce } = await svc.from("challenges").update({ modifiers: mods }).eq("id", c.id);
+  if (ce) return { error: ce.message };
+  const opp = me === c.challenger ? c.opponent : c.challenger;
+  const { data: prof } = await svc.from("members").select("profile_id").eq("id", opp).maybeSingle();
+  await notify(d.dojo.id, prof?.profile_id, `${d.members.find((m) => m.id === me)?.name} used ${def.kind === "nerf" ? "a nerf on you" : "a buff"}: ${def.label}`, "It applies when the bout starts.", `/d/${dojo}/challenges`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `${own.name} added. It applies when the bout starts.` };
+}
+
+/** Take a buff/nerf back off a challenge before it starts (returned to the inventory). */
+export async function removeChallengeModifier(f: FormData) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) throw new Error("Sign in first.");
+  const c = d.challenges.find((x) => x.id === str(f, "challenge"));
+  const idx = Number(str(f, "index"));
+  const mod = c?.modifiers?.[idx];
+  if (!c || !mod || mod.by !== d.me.memberId || c.status !== "accepted") throw new Error("You can't change this now.");
+  await returnModifiers(d.dojo.id, c.id, [mod], d.me.profileId);
+  await supabaseService().from("challenges").update({ modifiers: c.modifiers!.filter((_, i) => i !== idx) }).eq("id", c.id);
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+/** Give buffs/nerfs back to their owners (challenge cancelled, voided, or taken off). */
+async function returnModifiers(dojoId: string, challengeId: string, mods: ChallengeModifier[], by: string) {
+  if (!mods.length) return;
+  const svc = supabaseService();
+  const { data: moves } = await svc.from("inventory_moves").select("*").in("id", mods.map((m) => m.moveId).filter(Boolean) as string[]);
+  const rows = (moves ?? []).map((v) => ({ dojo_id: dojoId, member_id: v.member_id, shop_item_id: v.shop_item_id, item_name: v.item_name, category: v.category, qty: 1, reason: "Returned from a challenge", challenge_id: challengeId, created_by: by }));
+  if (rows.length) await svc.from("inventory_moves").insert(rows);
 }
 
 export async function grantShc(f: FormData) {
@@ -807,7 +937,7 @@ export async function setMemberAccess(_: unknown, f: FormData): Promise<{ error?
   const seats: Seat[] = [];
   for (const b of ["emb", "boa", "bot"] as const) {
     const pos = str(f, `board_${b}`);
-    if (pos === "head" || pos === "deputy" || pos === "member") seats.push({ board: b, position: pos });
+    if (pos === "head" || pos === "deputy" || pos === "member" || (pos === "cfo" && b === "emb")) seats.push({ board: b, position: pos });
   }
   const problem = validateAccess(level, seats);
   if (problem) return { error: problem };
@@ -847,6 +977,7 @@ export async function setMemberListed(f: FormData) {
     for (const c of d.challenges.filter((c) => ["pending", "accepted", "live"].includes(c.status) && challengeFighters(c).includes(m.id))) {
       await svc.from("challenges").update({ status: "void" }).eq("id", c.id);
       await settleChallengeBets(d.dojo.id, c.id, "void");
+      await returnModifiers(d.dojo.id, c.id, c.modifiers ?? [], d.me.profileId);
     }
     await svc.from("board_memberships").delete().eq("member_id", m.id);
     const { error } = await svc.from("members").update({ active: false, role: m.role === "owner" || m.role === "admin" || m.role === "board" ? "non_shiaisha" : m.role }).eq("id", m.id);
@@ -1388,13 +1519,13 @@ export async function respondChallenge(f: FormData) {
   const svc = supabaseService();
   const { error } = await svc.from("challenges").update({ status, ...(action === "accept" || action === "decline" ? { responded_at: new Date().toISOString() } : {}), ...(action === "reopen" ? { started_at: null } : {}) }).eq("id", id);
   if (error) throw new Error(error.message);
-  if (status === "cancelled" || status === "void") await settleChallengeBets(d.dojo.id, id, "void");
+  if (status === "cancelled" || status === "void") { await settleChallengeBets(d.dojo.id, id, "void"); await returnModifiers(d.dojo.id, id, c.modifiers ?? [], d.me!.profileId); }
   const name = (mid: string) => d.members.find((m) => m.id === mid)?.name ?? "—";
   const { data: rows } = await svc.from("members").select("id, profile_id").in("id", [c.challenger, c.opponent]);
   const profileOf = (mid: string) => rows?.find((r) => r.id === mid)?.profile_id;
   if (status === "accepted" && action === "accept") await notify(d.dojo.id, profileOf(c.challenger), `${name(c.opponent)} accepted your challenge`, "It's on the upcoming bouts list. A court admin will start it.", `/d/${dojo}/challenges`);
   if (status === "declined") await notify(d.dojo.id, profileOf(c.challenger), `${name(c.opponent)} declined your challenge`, "", `/d/${dojo}/challenges`);
-  if (status === "cancelled" || status === "void") await notify(d.dojo.id, profileOf(status === "void" || me !== c.opponent ? c.opponent : c.challenger), `Challenge ${status === "void" ? "voided" : "cancelled"}`, `${name(c.challenger)} vs ${name(c.opponent)}. Any bets were refunded.`, `/d/${dojo}/challenges`);
+  if (status === "cancelled" || status === "void") await notify(d.dojo.id, profileOf(status === "void" || me !== c.opponent ? c.opponent : c.challenger), `Challenge ${status === "void" ? "voided" : "cancelled"}`, `${name(c.challenger)} vs ${name(c.opponent)}. Any bets and buffs/nerfs were returned.`, `/d/${dojo}/challenges`);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 

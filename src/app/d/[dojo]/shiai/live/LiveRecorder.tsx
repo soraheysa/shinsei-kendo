@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { fmtClock } from "@/lib/engine/live";
 import { expectedScore, kFactor } from "@/lib/engine/elo";
 import { adjustedExpected, forecast } from "@/lib/engine/forecast";
-import { MODIFIERS, isPlainRules } from "@/lib/engine/modifiers";
+import { MODIFIERS, isPlainRules, type AppliedModifier } from "@/lib/engine/modifiers";
 import { positionNames, positionalPairs, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
 import type { EloParams, RecorderParams } from "@/lib/engine/types";
 import { createTeamMatch, finishTeamMatch } from "../../actions";
@@ -54,7 +54,7 @@ const fresh = (cfg: RecorderParams): Flow => ({
 });
 const resize = (a: string[], n: number) => Array.from({ length: n }, (_, i) => a[i] ?? "");
 
-export interface ChallengeStart { id: string; red: string; white: string; stake: number; team?: TeamPlan | null }
+export interface ChallengeStart { id: string; red: string; white: string; stake: number; team?: TeamPlan | null; modifiers?: AppliedModifier[] }
 
 export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge }: {
   dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stake: { scale: number; flat: boolean; winTax: number };
@@ -85,7 +85,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
     } else if (challenge && saved?.challengeId !== challenge.id) {
       saved = {
         ...fresh(cfg), kind: "individual", step: "prebout", redLineup: [challenge.red], whiteLineup: [challenge.white], bet: challenge.stake,
-        challengeId: challenge.id, bout: { red: challenge.red, white: challenge.white, label: "", daihyosen: false, modifiers: [], events: [] },
+        challengeId: challenge.id, bout: { red: challenge.red, white: challenge.white, label: "", daihyosen: false, modifiers: challenge.modifiers ?? [], events: [] },
       };
     }
     if (saved) setFlow(saved);
