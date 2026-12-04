@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { isListed, loadDojo, standings } from "@/lib/data";
+import { countedGrade, isListed, loadDojo, standings } from "@/lib/data";
 import { plateFor } from "@/lib/plateData";
 import { GuildPlate, MaterialBadge } from "@/components/GuildPlate";
 import { BOARD_FRAME, MATERIALS, materialFor, type Material } from "@/lib/engine/plates";
@@ -15,7 +15,7 @@ export default async function Guild({ params }: { params: Promise<{ dojo: string
     .map((m) => plateFor(d, m.id, st)!)
     .sort((a, b) => ORDER.indexOf(a.material) - ORDER.indexOf(b.material) || (b.frame?.rank ?? 0) - (a.frame?.rank ?? 0) || (b.elo ?? 0) - (a.elo ?? 0));
   const counts = new Map<Material, number>();
-  for (const m of d.members.filter((x) => isListed(x))) { const k = materialFor(m.grade, m.dan); counts.set(k, (counts.get(k) ?? 0) + 1); }
+  for (const m of d.members.filter((x) => isListed(x))) { const g = countedGrade(m); const k = materialFor(g.grade, g.dan); counts.set(k, (counts.get(k) ?? 0) + 1); }
   return (
     <div className="space-y-6">
       <div>

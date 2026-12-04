@@ -178,3 +178,7 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - Donation quests pay per unit: `tasks.reward` is per unit, `unit_label` names the unit, `max_units` caps it (required on a personal one, whose escrow is reward × max). The member reports `task_claims.units`; the confirmer sets `paid_units` and is paid reward × paid_units (`claimPay`). A personal quest refunds the unused hold.
 - Chore quests run a week from when taken (`choreWeekOver`): reporting and confirming open after 7 days, and any Level 3+ member can confirm (`confirmsQuest`).
 - Decay activity counts quests too (`lastActive`, PR #35).
+
+### Unverified grades count as none (2026-12-04, SQL 22)
+- Sign-up no longer needs a certificate to state a 2 kyu+ grade: without one it's stored as `registrations.declared_grade` and, when EMB confirms the member, becomes `members.grade` with `grade_verified = false`.
+- `countedGrade()` (data.ts) is the grade that counts: an unverified grade is treated as no grade (plain plate material, "Unverified" on the plate, guild counts). BoT verifies via a certificate claim from My profile.

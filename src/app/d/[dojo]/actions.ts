@@ -6,7 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
-import { GRADES, danOf, gradeLabel, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
+import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, modifierForItem, type AppliedModifier } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
@@ -642,10 +642,13 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
     if (!hit) return { error: "We couldn't find that invitation code. Check it with the member who gave it to you, or leave it blank." };
     referredBy = hit.id;
   } else if (reg.requireReferralCode) return { error: "An invitation code from a current member is required." };
-  // Optional: an existing 2 kyu+ grade, verified later by BoT and above.
+  // Optional: an existing 2 kyu+ grade, verified later by BoT and above. Sign-up doesn't require the certificate
+  // (Sò, 2026-12-04): without one it's saved as a declared grade, which counts as no grade until verified.
   const claimGrade = str(f, "claim_grade");
   const claimFile = f.get("certificate");
-  if (claimGrade) {
+  const withCert = claimFile instanceof File && claimFile.size > 0;
+  if (claimGrade && !isClaimable(claimGrade)) return { error: "Only 2 kyu and above can be declared. Lower kyu are given by the Board of Training after an exam." };
+  if (claimGrade && withCert) {
     const problem = validateClaim({ grade: claimGrade, issuedOn: str(f, "grade_issued_on"), issuedPlace: str(f, "grade_issued_place"), hasFile: claimFile instanceof File && claimFile.size > 0 });
     if (problem) return { error: problem };
   }
@@ -655,9 +658,10 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
     dojo_id: d.dojo.id, profile_id: d.me.profileId, member_type: memberType, email: d.me.email,
     rmit_email: rmitEmail, display_name: displayName, full_name: fullName,
     referral_code_used: code || null, referred_by: referredBy, fee_due: fee, consent: true, status,
+    ...(claimGrade && !withCert ? { declared_grade: claimGrade } : {}),
   }).select("id").single();
-  if (error) return { error: error.message.includes("registrations_one_open") ? "You already have a registration in progress." : error.message };
-  if (claimGrade && claimFile instanceof File) {
+  if (error) return { error: error.message.includes("registrations_one_open") ? "You already have a registration in progress." : error.message.includes("declared_grade") ? "Declaring a grade without a certificate needs SQL 22 in Supabase first. Add your certificate, or leave the grade blank for now." : error.message };
+  if (claimGrade && withCert && claimFile instanceof File) {
     const up = await uploadCertificate(claimFile, `${d.dojo.id}/applicants/${d.me.profileId}`);
     if ("error" in up) return { error: `Your registration was sent, but the certificate didn't upload (${up.error}). Add it from your profile once you're confirmed.` };
     const { error: ce } = await svc.from("grade_claims").insert({
@@ -752,7 +756,9 @@ export async function decideRegistration(f: FormData) {
     // A grade claimed at sign-up now belongs to the member and waits for BoT and above.
     const { data: linked } = await svc.from("grade_claims").update({ member_id: member.id }).eq("registration_id", r.id).eq("status", "pending").select("grade");
     if (linked?.length) await notifyGraders(d.dojo.id, "Grade to verify", `${display} claims ${gradeLabel(linked[0].grade)} (certificate attached).`, `/d/${dojo}/admin#grades`);
-    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.`, `/d/${dojo}/me`);
+    // A grade declared without a certificate is kept as self-declared: it counts as no grade until BoT verifies it.
+    else if (r.declaredGrade) await svc.from("members").update({ grade: r.declaredGrade, dan: danOf(r.declaredGrade), grade_verified: false }).eq("id", member.id);
+    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.${r.declaredGrade && !linked?.length ? ` Send your ${gradeLabel(r.declaredGrade)} certificate from your profile: until it's verified you count as ungraded.` : ""}`, `/d/${dojo}/me`);
     if (r.referredBy && reg.referralReward > 0) {
       const referrer = await svc.from("members").select("profile_id").eq("id", r.referredBy).maybeSingle();
       await notify(d.dojo.id, referrer.data?.profile_id, `+${reg.referralReward} ${d.dojo.currency} referral reward`, `${display} joined with your code.`, `/d/${dojo}/wallet`);
