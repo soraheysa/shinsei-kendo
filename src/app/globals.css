@@ -312,9 +312,9 @@ body { -webkit-tap-highlight-color: transparent; }
   background: radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / .7), transparent 60%), repeating-linear-gradient(95deg, rgb(120 90 40 / .035) 0 1px, transparent 1px 7px), repeating-linear-gradient(5deg, rgb(120 90 40 / .03) 0 1px, transparent 1px 11px), #f8f0dc; }
 .decree-inner::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: url("/brand/logo-mark-white.svg") center 58% / 70% no-repeat; opacity: .035; filter: invert(1) sepia(1) saturate(3) hue-rotate(-20deg); }
 .decree-rule { height: 1px; margin: .8rem auto .9rem; width: 70%; background: linear-gradient(90deg, transparent, #b52025 20%, #b52025 80%, transparent); }
-.decree-sign { position: relative; display: inline-block; padding: .4rem .3rem .1rem 0; }
-.decree-signature { display: block; font-size: 1.85rem; line-height: 1; letter-spacing: .04em; color: #1f1a14; transform: rotate(-3deg); text-shadow: 0 0 .5px rgb(31 26 20 / .6); }
-.decree-stamp { position: absolute; right: .5rem; top: -.75rem; width: 3.7rem; height: auto; transform: rotate(-9deg); opacity: .82; mix-blend-mode: multiply; filter: contrast(1.05); }
+.decree-sign { position: relative; display: inline-block; padding: 2.5rem 1.4rem 1.2rem 0; }
+.decree-signature { display: block; font-size: 1.48rem; line-height: 1; letter-spacing: .04em; color: #1f1a14; transform: rotate(-3deg); text-shadow: 0 0 .5px rgb(31 26 20 / .6); }
+.decree-stamp { position: absolute; right: -.1rem; top: .2rem; width: 5.55rem; height: auto; transform: rotate(-9deg); opacity: .82; mix-blend-mode: multiply; filter: contrast(1.05); }
 @media (prefers-reduced-motion: no-preference) {
   .decree-in { animation: decree-unroll .6s cubic-bezier(.2,.9,.3,1.1) both; }
   .decree-in .decree-signature { animation: decree-ink .7s .35s ease-out both; }

@@ -24,7 +24,7 @@ export function needText(metric: MetricDef, lvl: number, tiers: Tier[]): string 
   if (metric.kind === "tier") return `reach ${tierName(tiers, lvl)}`;
   if (metric.kind === "odds") return `win a bet at ×${lvl}+`;
   if (metric.kind === "manual") return "awarded by the board";
-  return `${lvl} ${metric.unit}`;
+  return `${lvl.toLocaleString("en-US")} ${metric.unit}`;
 }
 
 /** Text for the value and the next step. */
@@ -33,7 +33,8 @@ function progressText(a: EarnedAchievement, tiers: Tier[]): string {
   if (m.kind === "manual") return a.medal ? "Awarded by the board" : "Awarded by the board";
   if (m.kind === "tier") return a.next == null ? `Reached ${tierName(tiers, a.value)}` : `Best ${tierName(tiers, a.value)} · next: ${tierName(tiers, a.next)}`;
   if (m.kind === "odds") return a.value ? `Best ×${a.value.toFixed(2)}${a.next ? ` · next ×${a.next}` : ""}` : `Win a bet at ×${a.next} or more`;
-  return a.next == null ? `${a.value} ${m.unit}` : `${a.value} / ${a.next} ${m.unit}`;
+  const n = (v: number) => v.toLocaleString("en-US");
+  return a.next == null ? `${n(a.value)} ${m.unit}` : `${n(a.value)} / ${n(a.next)} ${m.unit}`;
 }
 
 export function AchievementGrid({ items, tiers }: { items: EarnedAchievement[]; tiers: Tier[] }) {

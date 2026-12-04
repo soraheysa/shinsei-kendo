@@ -8,6 +8,7 @@
  *      the team scoreboard after each bout until the team result is decided.
  * Everything is kept in this browser until committed, so a refresh is safe.
  */
+import { fmtElo } from "@/lib/format";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { fmtClock } from "@/lib/engine/live";
 import { expectedScore, kFactor } from "@/lib/engine/elo";
@@ -240,7 +241,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
     const PlayerSelect = ({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) => (
       <select className="input" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Choose player</option>
-        {players.map((p) => <option key={p.id} value={p.id} disabled={p.id !== value && picked.has(p.id)}>{p.name} · {Math.round(p.rating)} {p.tier}</option>)}
+        {players.map((p) => <option key={p.id} value={p.id} disabled={p.id !== value && picked.has(p.id)}>{p.name} · {fmtElo(p.rating)} {p.tier}</option>)}
       </select>
     );
     const individualOk = flow.kind === "individual" && flow.redLineup[0] && flow.whiteLineup[0];
@@ -434,7 +435,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
             {!isPlainRules(rules) && <div className="text-xs text-ink-soft">Without buffs/nerfs: {pct(plainF.red)} · {pct(plainF.draw)} · {pct(plainF.white)}</div>}
           </div>
           <WinBar f={f} redName={name(b.red)} whiteName={name(b.white)} />
-          <p className="text-xs text-ink-soft">From Elo ({Math.round(red?.rating ?? 0)} vs {Math.round(white?.rating ?? 0)}) and the buffs/nerfs below. It updates live after every point during the bout.</p>
+          <p className="text-xs text-ink-soft">From Elo ({fmtElo(red?.rating ?? 0)} vs {fmtElo(white?.rating ?? 0)}) and the buffs/nerfs below. It updates live after every point during the bout.</p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           {(["red", "white"] as const).map((side) => {

@@ -41,14 +41,15 @@ export function DecreeCard({ d, onAccept, busy }: { d: Decree; onAccept?: () => 
             <h2 className="h-display mt-3 text-center text-2xl font-semibold text-[#1b1a17]">{d.name}</h2>
             <div className="text-center text-xs uppercase tracking-[.2em] text-[#7a5c1c]">{medal.name} · {d.group}</div>
             <p className="mx-auto mt-3 max-w-[30ch] text-center text-[.95rem] leading-relaxed text-[#2b2620]">
-              By order of the RMIT Shinsei Kendo Club, <b>{d.member}</b> is hereby honoured for {d.feat}. Congratulations, and keep swinging!
+              {(d.message || `By order of the RMIT Shinsei Kendo Club, ${d.member} is hereby honoured for ${d.feat}. Congratulations, and keep swinging!`)
+                .split(d.member).map((part, i) => <span key={i}>{i > 0 && <b>{d.member}</b>}{part}</span>)}
             </p>
             {d.reward > 0 && (
               <p className="mx-auto mt-3 w-fit rounded-full border border-[#d9b24a] bg-[#fff6d6] px-3 py-1 text-sm font-semibold text-[#5b4410]">
                 <KobanIcon /> +{d.reward.toLocaleString("en-US")} {d.currency} reward, sent to your wallet
               </p>
             )}
-            <div className="mt-5 flex items-end justify-between gap-3">
+            <div className="mt-2 flex items-end justify-between gap-3">
               {onAccept ? <button className="btn btn-primary mb-1" onClick={onAccept} disabled={busy} autoFocus>{busy ? "…" : "Accept with honour"}</button> : <span />}
               {/* Sò's signature, with the RMIT 新生 seal stamped over it (Sò, 2026-12-04). */}
               <span className="decree-sign" role="img" aria-label="Signed 黎福成倫, stamped with the RMIT Shinsei seal">

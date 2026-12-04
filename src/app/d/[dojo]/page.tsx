@@ -1,3 +1,4 @@
+import { fmtElo } from "@/lib/format";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, loadDojo, standings, isListed, titleOf, materialOf } from "@/lib/data";
 import { PlayerLink, Stat, TierBadge } from "@/components/ui";
@@ -29,7 +30,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Bouts recorded" value={totalBouts} />
         <Stat label="Active challengers" value={active.length} hint={`${rows.length} on the roster`} />
-        <Stat label="Top rating" value={top ? Math.round(top.rating) : "–"} hint={top?.name} />
+        <Stat label="Top rating" value={top ? fmtElo(top.rating) : "–"} hint={top?.name} />
         <Stat label={`${d.dojo.currency} in circulation`} value={fmtNum([...shcRows].reduce((s, r) => s + r.b, 0))} />
       </div>
 
@@ -43,7 +44,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
             return (
               <div key={tier.name} className="rounded-xl border border-line p-2.5">
                 <TierBadge tier={tier} small />
-                <div className="mt-1 text-xs"><b className="num">{tier.min > 0 ? `${tier.min}${upper ? `–${upper - 1}` : "+"}` : `under ${upper}`}</b> Elo</div>
+                <div className="mt-1 text-xs"><b className="num">{tier.min > 0 ? `${fmtElo(tier.min)}${upper ? `–${fmtElo(upper - 1)}` : "+"}` : `under ${fmtElo(upper ?? 0)}`}</b> Elo</div>
                 <div className="text-xs text-ink-soft">{tier.role} · {n} {n === 1 ? "member" : "members"}</div>
               </div>
             );
@@ -65,7 +66,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
                 <td className="h-display text-ink-soft">{ROMAN[i] ?? i + 1}</td>
                 <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} title={titleOf(d, s.id)} badge={materialOf(d, s.id)} plate={plate(s.id)} /><div className="text-xs text-ink-soft">{s.tier.role}</div></td>
                 <td><TierBadge tier={s.tier} /></td>
-                <td className="num text-right font-semibold">{Math.round(s.rating)}</td>
+                <td className="num text-right font-semibold">{fmtElo(s.rating)}</td>
                 <td className="num text-right">{s.wins}-{s.draws}-{s.losses}</td>
                 <td className="num text-right">{s.matches ? Math.round((s.wins / s.matches) * 100) + "%" : "–"}</td>
                 <td className="num text-right">{s.ipponsFor}</td>

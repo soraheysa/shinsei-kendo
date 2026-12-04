@@ -20,7 +20,7 @@ import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nex
 import { replay } from "@/lib/engine/replay";
 import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
 import { activeTitles, awardId, seasonLine, titleMetricOf, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
-import { MEDALS, newUnlocks, validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
+import { DEFAULT_DECREE_MESSAGE, MEDALS, decreeMessage, newUnlocks, validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { achievementsFor } from "@/lib/achievementsData";
 import { needText } from "@/components/Achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
@@ -1191,11 +1191,18 @@ export async function saveAchievements(_: unknown, f: FormData): Promise<{ error
   const clean: AchievementDef[] = list.map((a) => ({
     key: String(a.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(a.name ?? "").trim().slice(0, 40), group: String(a.group ?? "Other").trim().slice(0, 30) || "Other",
     metric: String(a.metric), levels: [0, 1, 2].map((i) => Number(a.levels?.[i] ?? 0)) as [number, number, number], enabled: a.enabled !== false, seasonal: !!a.seasonal,
+    ...(String(a.message ?? "").trim() ? { message: String(a.message).trim().slice(0, 400) } : {}),
+    ...(Array.isArray(a.medalMessages) && a.medalMessages.some((x) => String(x ?? "").trim()) ? { medalMessages: [0, 1, 2].map((i) => String(a.medalMessages?.[i] ?? "").trim().slice(0, 400)) as [string, string, string] } : {}),
     ...(Array.isArray(a.rewards) ? { rewards: [0, 1, 2].map((i) => Math.max(0, Math.round(Number(a.rewards?.[i] ?? 0)) || 0)) as [number, number, number] } : {}),
   }));
   const problem = validateCatalog(clean);
   if (problem) return { error: problem };
-  const { error } = await patchRules(d, (raw) => ({ ...raw, achievements: clean, retiredDefaults: retire(raw, clean, "shc_") }));
+  const decree = str(f, "decree_message").trim().slice(0, 400);
+  const { error } = await patchRules(d, (raw) => {
+    const r: Record<string, unknown> = { ...raw, achievements: clean, retiredDefaults: retire(raw, clean, "shc_") };
+    if (f.has("decree_message")) { if (decree && decree !== DEFAULT_DECREE_MESSAGE) r.decreeMessage = decree; else delete r.decreeMessage; }
+    return r;
+  });
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: "Achievements saved." };
@@ -2518,7 +2525,7 @@ export async function uploadAvatar(_: unknown, f: FormData): Promise<{ error?: s
 
 // ───────────── achievement decrees and first-time unlock rewards (Sò, 2026-12-04) ─────────────
 
-export type Decree = { id: string; name: string; group: string; medal: 1 | 2 | 3; reward: number; feat: string; member: string; currency: string };
+export type Decree = { id: string; name: string; group: string; medal: 1 | 2 | 3; reward: number; feat: string; member: string; currency: string; message: string };
 
 /**
  * Records the signed-in member's newly earned medals (SQL 25), pays each first-time unlock reward from the
@@ -2555,7 +2562,9 @@ export async function claimAchievements(dojo: string): Promise<Decree[]> {
       const a = earned.find((x) => x.def.key === r.achievement);
       if (!a) return [];
       const lvl = a.def.levels[r.medal - 1];
-      return [{ id: r.id, name: a.def.name, group: a.def.group, medal: r.medal as 1 | 2 | 3, reward: r.reward, feat: needText(a.metric, lvl, d.rules.tiers), member: member.name, currency: d.dojo.currency }];
+      const feat = needText(a.metric, lvl, d.rules.tiers), medal = r.medal as 1 | 2 | 3;
+      const message = decreeMessage(a.def, medal, { member: member.name, name: a.def.name, medal: ["Bronze", "Silver", "Gold"][medal - 1], feat, group: a.def.group, reward: fmtNum(r.reward), currency: d.dojo.currency }, d.rules.decreeMessage);
+      return [{ id: r.id, name: a.def.name, group: a.def.group, medal, reward: r.reward, feat, member: member.name, currency: d.dojo.currency, message }];
     });
   } catch (e) {
     console.error("claimAchievements", e);

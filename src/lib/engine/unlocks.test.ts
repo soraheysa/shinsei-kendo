@@ -20,3 +20,14 @@ describe("newUnlocks", () => {
     expect(newUnlocks([a("bronze", [null, null, null])], new Set(), true).map((r) => r.baseline)).toEqual([true]);
   });
 });
+
+import { decreeMessage } from "./achievements";
+describe("decreeMessage", () => {
+  const vars = { member: "An", name: "Victor", medal: "Gold", feat: "30 wins", group: "Shiai", reward: "50", currency: "SHC" };
+  it("uses medal, then achievement, then club default, then built-in", () => {
+    expect(decreeMessage({ message: "Well done {member}", medalMessages: ["", "", "{medal} {name}!"] }, 3, vars)).toBe("Gold Victor!");
+    expect(decreeMessage({ message: "Well done {member}" }, 1, vars)).toBe("Well done An");
+    expect(decreeMessage({}, 1, vars, "{member}: +{reward} {currency} {unknown}")).toBe("An: +50 SHC {unknown}");
+    expect(decreeMessage({}, 1, vars)).toContain("honoured for 30 wins");
+  });
+});

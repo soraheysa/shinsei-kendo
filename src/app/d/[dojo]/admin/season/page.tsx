@@ -1,3 +1,4 @@
+import { fmtElo } from "@/lib/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can, fmtNum, isListed, loadDojo, seatPositions, standings } from "@/lib/data";
@@ -86,7 +87,7 @@ export default async function SeasonReset({ params, searchParams }: { params: Pr
                 <tr key={l.id} className={l.bouts ? "" : "text-ink-soft"}>
                   <td>{l.name}</td>
                   <td><TierBadge tier={l.tier} small /></td>
-                  <td className="num text-right">{l.ratingEnd}</td>
+                  <td className="num text-right">{fmtElo(l.ratingEnd)}</td>
                   <td className="num text-right">{l.gain > 0 ? "+" : ""}{l.gain}</td>
                   <td className="num text-right">{l.bouts}</td>
                   <td className="num text-right">{l.wins}</td>
