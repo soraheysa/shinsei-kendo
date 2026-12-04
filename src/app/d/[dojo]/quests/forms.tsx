@@ -6,7 +6,7 @@ import { QUEST_TYPES, questType } from "@/lib/engine/quests";
 type S = { error?: string; ok?: string };
 const Msg = ({ s }: { s: S }) => (<>{s?.error && <p className="w-full text-sm text-shu">{s.error}</p>}{s?.ok && <p className="w-full text-sm text-ok">{s.ok}</p>}</>);
 
-export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string }
+export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string; unitLabel?: string | null; maxUnits?: number | null }
 
 /** A tappable icon tile backed by a radio input (Sò, 2026-12-04: icons instead of dropdowns). */
 function Tile({ name, value, checked, onChange, icon, label, small }: { name: string; value: string; checked: boolean; onChange: () => void; icon: string; label: string; small?: boolean }) {
@@ -24,8 +24,13 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
   const [cat, setCat] = useState(quest?.category ?? "stamina");
   const [as, setAs] = useState(quest?.postedAs ?? postAs?.[0]?.key ?? "self");
   const [reward, setReward] = useState(quest?.reward ?? 0);
+  const [maxUnits, setMaxUnits] = useState(quest?.maxUnits ?? 0);
   const personal = as === "self";
-  const fee = reward > 0 ? Math.max(1, Math.ceil(reward * feeRate - 1e-9)) : 0;
+  // A donation quest pays per unit (Sò, 2026-12-04); a personal one holds the reward for every unit it can pay.
+  const donation = cat === "donation";
+  const hold = donation ? reward * maxUnits : reward;
+  const fee = hold > 0 ? Math.max(1, Math.ceil(hold * feeRate - 1e-9)) : 0;
+  const locked = !!quest && personal;
   const subs = questType(cat).subtypes;
   const [sub, setSub] = useState(quest?.subtype ?? questType(quest?.category ?? "stamina").subtypes[0]?.key ?? "");
   return (
@@ -66,9 +71,15 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
       )}
       <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder="e.g. 300 hayasuburi after practice" required maxLength={120} /></label>
       <label className="space-y-1 sm:col-span-2">Details<textarea name="description" className="input" rows={3} defaultValue={quest?.description ?? ""} placeholder="What counts as done, who to show it to, deadline…" maxLength={1000} /></label>
-      <label className="space-y-1">Reward ({currency})<input name="reward" className="input num" inputMode="numeric" defaultValue={quest?.reward} required readOnly={!!quest && personal} onChange={(e) => setReward(Math.floor(Number(e.target.value.replace(/\D/g, ""))) || 0)} /></label>
+      {donation && (
+        <>
+          <label className="space-y-1">Unit<input name="unit_label" className="input" defaultValue={quest?.unitLabel ?? ""} placeholder="e.g. kendogi, snack box (default: item)" maxLength={40} /></label>
+          <label className="space-y-1">Most units paid{personal ? "" : " (optional)"}<input name="max_units" className="input num" inputMode="numeric" defaultValue={quest?.maxUnits ?? ""} required={personal} readOnly={locked} placeholder={personal ? "e.g. 5" : "No limit"} onChange={(e) => setMaxUnits(Math.floor(Number(e.target.value.replace(/\D/g, ""))) || 0)} /></label>
+        </>
+      )}
+      <label className="space-y-1">{donation ? `Reward per unit (${currency})` : `Reward (${currency})`}<input name="reward" className="input num" inputMode="numeric" defaultValue={quest?.reward} required readOnly={locked} onChange={(e) => setReward(Math.floor(Number(e.target.value.replace(/\D/g, ""))) || 0)} /></label>
       {personal
-        ? <p className="self-end pb-2 text-xs text-ink-soft">{quest ? "A personal quest's reward is fixed once posted. It pays out once." : <>Paid from your wallet: <b className="num">{reward.toLocaleString("en-US")}</b> held for the reward + <b className="num">{fee.toLocaleString("en-US")}</b> fee ({Math.round(feeRate * 100)}%) = <b className="num">{(reward + fee).toLocaleString("en-US")}</b> {currency}{balance != null && reward + fee > balance ? <span className="text-shu"> (you have {balance.toLocaleString("en-US")})</span> : null}. Pays out once; withdraw it before anyone takes it to get the reward back.</>}</p>
+        ? <p className="self-end pb-2 text-xs text-ink-soft">{quest ? `A personal quest's reward${donation ? " and unit cap are" : " is"} fixed once posted. It pays out once.` : <>Paid from your wallet: <b className="num">{hold.toLocaleString("en-US")}</b> held for the reward{donation ? <> ({reward.toLocaleString("en-US")} × {maxUnits || 0} units)</> : null} + <b className="num">{fee.toLocaleString("en-US")}</b> fee ({Math.round(feeRate * 100)}%) = <b className="num">{(hold + fee).toLocaleString("en-US")}</b> {currency}{balance != null && hold + fee > balance ? <span className="text-shu"> (you have {balance.toLocaleString("en-US")})</span> : null}. Pays out once{donation ? "; units you don't confirm come back to you" : ""}; withdraw it before anyone takes it to get the reward back.</>}</p>
         : cat === "bounty" ? <p className="self-end pb-2 text-xs text-ink-soft">A bounty pays once.</p>
         : <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" name="repeatable" defaultChecked={quest?.repeatable} /> Can be done more than once</label>}
       <button className="btn btn-primary sm:col-span-2" disabled={pending}>{quest ? "Save quest" : "Post quest"}</button>
@@ -90,14 +101,20 @@ export function PickQuest({ dojo, task, disabled, reason }: { dojo: string; task
   );
 }
 
-export function FinishQuest({ dojo, claim }: { dojo: string; claim: string }) {
+export function FinishQuest({ dojo, claim, units, locked }: { dojo: string; claim: string; units?: { name: string; max: number | null }; locked?: boolean }) {
   const [state, action, pending] = useActionState(finishQuest, {} as S);
   return (
     <form action={action} className="flex flex-wrap gap-2">
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="id" value={claim} />
+      {units && (
+        <label className="flex w-full items-center gap-2 text-sm">How many {units.name}s
+          <input name="units" type="number" min={1} max={units.max ?? undefined} defaultValue={1} required className="input num w-24 py-1" />
+          {units.max ? <span className="text-xs text-ink-soft">up to {units.max}</span> : null}
+        </label>
+      )}
       <input name="note" className="input min-w-0 flex-1 py-1 text-sm" placeholder="What you did (optional)" maxLength={300} />
-      <button className="btn btn-primary py-1" disabled={pending}>Done</button>
+      <button className="btn btn-primary py-1" disabled={pending || locked}>Done</button>
       <Msg s={state} />
     </form>
   );

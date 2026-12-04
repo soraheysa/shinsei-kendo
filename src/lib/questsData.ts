@@ -1,4 +1,4 @@
-import { isAdmin, type DojoData, type Role } from "./data";
+import { isAdmin, isLevel3, type DojoData, type Role } from "./data";
 import { seasonStartOf } from "./achievementsData";
 
 /** Quests a member abandoned this semester (the free-abandon count resets every semester). */
@@ -14,6 +14,8 @@ export function abandonsThisSemester(d: DojoData, memberId: string) {
  */
 export function confirmsQuest(d: DojoData, t: { postedAs: string; posterMember: string | null; category: string }, who: { role: Role | null; memberId: string | null } | null): boolean {
   if (!who?.memberId) return false;
+  // Chore quests are confirmed week by week by any Level 3+ member (Sò, 2026-12-04), as well as by the giver.
+  if (t.category === "chore" && isLevel3(who)) return true;
   if (t.postedAs === "self") return t.posterMember === who.memberId;
   if (isAdmin(who)) return true;
   return t.postedAs !== "club" && d.boards.some((b) => b.memberId === who.memberId && b.board === t.postedAs);

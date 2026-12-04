@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, isAdmin, standings, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, holdsSlot, questSubtype, questType } from "@/lib/engine/quests";
+import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, perUnit, questSubtype, questType, unitName } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { GuildPlate } from "@/components/GuildPlate";
@@ -24,14 +24,14 @@ function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: strin
         <div className="flex items-start justify-between gap-3">
           <h3 className="h-display text-lg font-semibold leading-snug">{t.title}</h3>
           <div className="grid h-16 w-16 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-shu text-center text-shu" aria-label={`Reward ${t.reward} ${cur}`}>
-            <span className="num text-base font-bold leading-none">+{fmtNum(t.reward)}<span className="block text-[10px] font-semibold">{cur}</span></span>
+            <span className="num text-base font-bold leading-none">+{fmtNum(t.reward)}<span className="block text-[10px] font-semibold">{cur}{perUnit(t) ? ` / ${unitName(t)}` : ""}</span></span>
           </div>
         </div>
         {target}
         {t.description && <p className="whitespace-pre-line text-sm text-ink-soft">{t.description}</p>}
         <p className="text-xs text-ink-soft">
           <span className="mr-1 rounded-full border border-line px-1.5 font-semibold text-ink">{POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "Club"}</span>
-          {poster ? `Posted by ${poster} · ` : ""}{t.category === "bounty" ? "First to collect, pays once" : t.postedAs === "self" ? "One taker, pays once" : t.repeatable ? "Can be done more than once" : "Once per member"}
+          {poster ? `Posted by ${poster} · ` : ""}{perUnit(t) ? `Pays per ${unitName(t)}${t.maxUnits ? `, up to ${t.maxUnits}` : ""} · ` : ""}{t.category === "bounty" ? "First to collect, pays once" : t.postedAs === "self" ? "One taker, pays once" : isChore(t) ? `Weekly: confirmed after each week${t.repeatable ? ", can be taken again" : ""}` : t.repeatable ? "Can be done more than once" : "Once per member"}
         </p>
         <div className="mt-auto space-y-2">{children}</div>
       </div>
@@ -105,6 +105,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
         <h1 className="h-display text-4xl font-semibold">Quest board</h1>
         <p className="mt-1 max-w-3xl text-ink-soft">
           Take a quest, do it, and report it. Whoever gave the quest confirms it and the {cur} goes to your wallet: the member who posted a personal quest, anyone on the board for a board quest, the owner or an admin for a club quest (they can confirm board quests too). You can hold {MAX_ACTIVE_QUESTS} quests at a time.
+          Chores run a week at a time: report one after its week, and any board member (Level 3+) confirms it. Donations pay per unit: report how many you gave, and the confirmer sets how many count.
           Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
         </p>
       </div>
@@ -126,10 +127,11 @@ export default async function Quests({ params, searchParams }: { params: Promise
                 <Plate key={c.id} t={t} cur={cur} tone={c.status === "pending" ? "pending" : "active"}>
                   {c.status === "active" ? (
                     <>
-                      <FinishQuest dojo={dojo} claim={c.id} />
+                      {isChore(t) && <p className="text-xs text-ink-soft">Week runs to <b>{choreWeekLabel(c.createdAt)}</b>. Report it after that; a board member confirms the week.</p>}
+                      <FinishQuest dojo={dojo} claim={c.id} locked={isChore(t) && !choreWeekOver(c.createdAt)} units={perUnit(t) ? { name: unitName(t), max: t.maxUnits } : undefined} />
                       <form action={abandonQuest}>{hid(c.id)}<button className="text-xs text-ink-soft underline">Abandon ({pen ? `costs ${fmtNum(pen)} ${cur}` : "free"})</button></form>
                     </>
-                  ) : <p className="text-sm text-ink-soft">Reported {c.doneAt?.slice(0, 10)}{c.note ? `: “${c.note}”` : ""}.</p>}
+                  ) : <p className="text-sm text-ink-soft">Reported {c.doneAt?.slice(0, 10)}{c.units ? ` · ${c.units} ${unitName(t)}${c.units > 1 ? "s" : ""}` : ""}{c.note ? `: “${c.note}”` : ""}.</p>}
                 </Plate>
               );
             })}
@@ -162,17 +164,24 @@ export default async function Quests({ params, searchParams }: { params: Promise
             <div key={label as string} className="mt-3">
               <div className="text-xs uppercase tracking-wider text-ink-soft">{label as string} ({(list as typeof toConfirm).length})</div>
               <ul className="divide-y divide-line text-sm">
-                {(list as typeof toConfirm).map((c) => (
+                {(list as typeof toConfirm).map((c) => {
+                  const t = task(c.taskId);
+                  const pu = !!t && perUnit(t);
+                  return (
                   <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
-                    <span className="flex-1"><b>{name(c.memberId)}</b>: {task(c.taskId)?.title} <span className="num text-ink-soft">(+{fmtNum(task(c.taskId)?.reward ?? 0)})</span>{c.note && <span className="block text-xs text-ink-soft">“{c.note}”</span>}</span>
+                    <span className="flex-1"><b>{name(c.memberId)}</b>: {t?.title} <span className="num text-ink-soft">(+{fmtNum(t?.reward ?? 0)}{pu ? ` per ${unitName(t!)}` : ""})</span>{pu && c.units ? <span className="text-ink-soft"> · reported <b className="num text-ink">{c.units}</b></span> : null}{t && isChore(t) ? <span className="text-xs text-ink-soft"> · week to {choreWeekLabel(c.createdAt)}</span> : null}{c.note && <span className="block text-xs text-ink-soft">“{c.note}”</span>}</span>
                     {c.memberId === me ? <span className="text-xs text-ink-soft">Your own: someone else confirms</span> : (
                       <>
-                        <form action={approveTaskClaim}>{hid(c.id)}<button className="btn btn-primary py-1 text-xs">Confirm &amp; pay</button></form>
+                        <form action={approveTaskClaim} className="flex items-center gap-1">{hid(c.id)}
+                          {pu && <label className="flex items-center gap-1 text-xs">Units<input name="units" type="number" min={1} max={t!.maxUnits ?? undefined} defaultValue={c.units ?? 1} required className="input num w-16 py-1" title={`Confirmed ${unitName(t!)}s to pay for`} /></label>}
+                          <button className="btn btn-primary py-1 text-xs" disabled={!!t && isChore(t) && !choreWeekOver(c.createdAt)} title={t && isChore(t) && !choreWeekOver(c.createdAt) ? "Confirm once the week is over" : undefined}>Confirm &amp; pay</button>
+                        </form>
                         <form action={rejectTaskClaim}>{hid(c.id)}<button className="btn py-1 text-xs">Reject</button></form>
                       </>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </div>
           ))}
@@ -239,7 +248,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
               <tr key={c.id}>
                 <td className="num text-ink-soft">{(c.decidedAt ?? c.createdAt).slice(0, 10)}</td>
                 <td>{task(c.taskId)?.title ?? "Quest"}</td>
-                <td>{STATUS[c.status] ?? c.status}{c.status === "approved" ? ` · +${fmtNum(task(c.taskId)?.reward ?? 0)}` : ""}{c.penalty ? ` · −${fmtNum(c.penalty)} ${cur}` : ""}</td>
+                <td>{STATUS[c.status] ?? c.status}{c.status === "approved" ? ` · +${fmtNum(task(c.taskId) ? claimPay(task(c.taskId)!, c) : 0)}${c.paidUnits ? ` (${c.paidUnits} × ${fmtNum(task(c.taskId)?.reward ?? 0)})` : ""}` : ""}{c.penalty ? ` · −${fmtNum(c.penalty)} ${cur}` : ""}</td>
               </tr>
             ))}
           </tbody></table>

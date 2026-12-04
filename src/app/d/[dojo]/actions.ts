@@ -23,7 +23,7 @@ import { activeTitles, awardId, seasonLine, titleMetricOf, seasonTitles, titleWi
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
-import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, holdsSlot, postingFee, questType, type PostedAs } from "@/lib/engine/quests";
+import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, perUnit, postingFee, questType, unitName, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
@@ -1739,8 +1739,18 @@ function questFields(f: FormData) {
   const subtype = questType(category).subtypes.some((s) => s.key === sub) ? sub : null;
   if (category === "bounty" && !subtype) throw new Error("Pick what the bounty is for: a win against the player, or an ippon on them.");
   // A bounty pays once, to the first fighter who meets it.
-  return { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: category !== "bounty" && f.get("repeatable") === "on", category, subtype };
+  const q: { title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; unit_label?: string | null; max_units?: number | null } =
+    { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: category !== "bounty" && f.get("repeatable") === "on", category, subtype };
+  // A donation quest pays per unit (Sò, 2026-12-04): reward is per unit, with an optional cap on units.
+  if (category === "donation") {
+    const max = Math.floor(Number(str(f, "max_units").replace(/,/g, "")));
+    q.unit_label = str(f, "unit_label").slice(0, 40) || null;
+    q.max_units = max > 0 ? max : null;
+  }
+  return q;
 }
+const NEED_SQL21 = "Run SQL 21 (donation units) in Supabase first.";
+const sqlErr = (m: string) => (/unit/.test(m) ? NEED_SQL21 : m);
 
 /**
  * Post a quest (Sò, 2026-12-04).
@@ -1766,19 +1776,22 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
     }
     let note = "";
     if (as === "self") {
-      const fee = postingFee(q.reward, d.rules.shc.questFee ?? POSTING_FEE);
+      // A personal donation quest holds the reward for every unit it can pay (Sò, 2026-12-04).
+      if (q.category === "donation" && !q.max_units) throw new Error("Set the most units you'll pay for: that much is held from your wallet.");
+      const hold = q.reward * (q.max_units ?? 1);
+      const fee = postingFee(hold, d.rules.shc.questFee ?? POSTING_FEE);
       const have = balances(d).get(me.memberId) ?? 0;
-      if (q.reward + fee > have) throw new Error(`Posting this costs ${fmtNum(q.reward + fee)} ${d.dojo.currency} (${fmtNum(q.reward)} reward held + ${fmtNum(fee)} fee); you have ${fmtNum(have)}.`);
-      Object.assign(row, { repeatable: false, escrow: q.reward, fee, approval: "approved" });
+      if (hold + fee > have) throw new Error(`Posting this costs ${fmtNum(hold + fee)} ${d.dojo.currency} (${fmtNum(hold)} reward held + ${fmtNum(fee)} fee); you have ${fmtNum(have)}.`);
+      Object.assign(row, { repeatable: false, escrow: hold, fee, approval: "approved" });
       const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
-      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : error.message);
+      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
       const bank = d.members.find((m) => m.isBank);
       const { error: le } = await svc.from("ledger").insert([
-        { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: q.reward, kind: "transfer", memo: `Quest reward held · ${q.title}`, created_by: me.profileId },
+        { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: hold, kind: "transfer", memo: `Quest reward held · ${q.title}`, created_by: me.profileId },
         { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: fee, kind: "purchase", memo: `Quest posting fee · ${q.title}`, created_by: me.profileId },
       ]);
       if (le) { await svc.from("tasks").delete().eq("id", task.id); throw new Error(le.message); }
-      note = ` ${fmtNum(q.reward)} ${d.dojo.currency} is held for the reward and the fee was ${fmtNum(fee)}.`;
+      note = ` ${fmtNum(hold)} ${d.dojo.currency} is held for the reward and the fee was ${fmtNum(fee)}.`;
     } else {
       if (!isLevel3(me)) throw new Error("Only board members (Level 3) and above post board or club quests.");
       if (as !== "club") {
@@ -1792,7 +1805,7 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
       row.approval = admin ? "approved" : "pending";
       if (!admin) note = as === "club" ? " It goes on the board once a board Head, the owner or an admin approves." : ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} (or the owner or an admin) approves.`;
       const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
-      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : error.message);
+      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
       if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, `/d/${dojo}/quests#approve-${task.id}`);
     }
     revalidatePath(`/d/${dojo}`, "layout");
@@ -1828,10 +1841,16 @@ export async function updateTask(_: unknown, f: FormData): Promise<{ error?: str
     if (!t) throw new Error("Quest not found.");
     if (!canManageQuest(d, t, me)) throw new Error("You can't edit this quest.");
     const q = questFields(f);
-    if (t.postedAs === "self") { q.reward = t.reward; q.repeatable = false; }
+    if (t.postedAs === "self") {
+      // What's held is fixed: the reward, and for a donation quest the per-unit pay and the unit cap.
+      if (perUnit(t) !== perUnit(q)) throw new Error("A personal quest can't switch to or from Donation: withdraw it and post a new one.");
+      q.reward = t.reward; q.repeatable = false;
+      if (perUnit(t)) q.max_units = t.maxUnits;
+    }
     if ((t.category === "bounty") !== (q.category === "bounty")) throw new Error("A bounty stays a bounty: post a new quest instead.");
+    if (!perUnit(q) && t.unitLabel) Object.assign(q, { unit_label: null, max_units: null });
     const { error } = await svc().from("tasks").update(q).eq("id", t.id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sqlErr(error.message));
     revalidatePath(`/d/${dojo}`, "layout");
     return "Saved.";
   });
@@ -1839,10 +1858,10 @@ export async function updateTask(_: unknown, f: FormData): Promise<{ error?: str
 const svc = () => supabaseService();
 
 /** Give back what's held for a personal quest that won't be completed (the fee is kept). */
-async function refundEscrow(d: Dojo, t: { id: string; title: string; escrow: number; posterMember: string | null }, by: string) {
+async function refundEscrow(d: Dojo, t: { id: string; title: string; escrow: number; posterMember: string | null }, by: string, memo = `Quest withdrawn · ${t.title}`) {
   if (!t.escrow || !t.posterMember) return;
   const bank = d.members.find((m) => m.isBank);
-  await svc().from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: t.posterMember, amount: t.escrow, kind: "refund", memo: `Quest withdrawn · ${t.title}`, created_by: by });
+  await svc().from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: t.posterMember, amount: t.escrow, kind: "refund", memo, created_by: by });
   await svc().from("tasks").update({ escrow: 0 }).eq("id", t.id);
 }
 
@@ -1937,8 +1956,17 @@ async function myClaim(f: FormData, status: string) {
 export async function finishQuest(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   return tryState(async () => {
     const { dojo, d, me, c, t } = await myClaim(f, "active");
-    const { error } = await supabaseService().from("task_claims").update({ status: "pending", note: str(f, "note").slice(0, 300) || null, done_at: new Date().toISOString() }).eq("id", c.id);
-    if (error) throw new Error(error.message);
+    if (isChore(t) && !choreWeekOver(c.createdAt)) throw new Error(`This chore's week runs to ${choreWeekLabel(c.createdAt)}. Report it after that.`);
+    const upd: Record<string, unknown> = { status: "pending", note: str(f, "note").slice(0, 300) || null, done_at: new Date().toISOString() };
+    if (perUnit(t)) {
+      // How many units were donated (Sò, 2026-12-04): one report covers them all.
+      const n = Math.floor(Number(str(f, "units")));
+      if (!(n > 0)) throw new Error(`How many ${unitName(t)}s did you donate?`);
+      if (t.maxUnits && n > t.maxUnits) throw new Error(`This quest pays for up to ${t.maxUnits}.`);
+      upd.units = n;
+    }
+    const { error } = await supabaseService().from("task_claims").update(upd).eq("id", c.id);
+    if (error) throw new Error(sqlErr(error.message));
     const board = d.members.filter((m) => !m.isBank && isLevel3({ role: m.role }) && m.id !== me.memberId).map((m) => m.id);
     await notifyMembers(d.dojo.id, board, "Quest to confirm", `${d.members.find((m) => m.id === me.memberId)?.name}: ${t.title}`, `/d/${dojo}/quests`);
     revalidatePath(`/d/${dojo}`, "layout");
@@ -1992,14 +2020,14 @@ async function settleBounties(dojo: string, matchId: string) {
 }
 
 /** Pay a quest: a board quest from that board's wallet, anything else from the house. */
-async function payTask(d: Dojo, t: { title: string; reward: number; postedAs: string }, memberId: string, by: string | null, dojo: string) {
+async function payTask(d: Dojo, t: { title: string; postedAs: string }, amount: number, memberId: string, by: string | null, dojo: string, memo = t.title) {
   const svc = supabaseService();
   const bank = d.members.find((m) => m.isBank);
   const w = questWallet(d, t.postedAs);
-  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: w?.id ?? bank?.id ?? null, to_member: memberId, amount: t.reward, kind: "grant", memo: `Quest · ${t.title}`, created_by: by });
+  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: w?.id ?? bank?.id ?? null, to_member: memberId, amount, kind: "grant", memo: `Quest · ${memo}`, created_by: by });
   if (error) throw new Error(error.message);
   const { data: prof } = await svc.from("members").select("profile_id").eq("id", memberId).maybeSingle();
-  await notify(d.dojo.id, prof?.profile_id, `Quest confirmed: +${fmtNum(t.reward)} ${d.dojo.currency}`, t.title, `/d/${dojo}/wallet`);
+  await notify(d.dojo.id, prof?.profile_id, `Quest confirmed: +${fmtNum(amount)} ${d.dojo.currency}`, memo, `/d/${dojo}/wallet`);
 }
 
 async function decideTask(f: FormData, approve: boolean) {
@@ -2010,15 +2038,29 @@ async function decideTask(f: FormData, approve: boolean) {
   const t = d.tasks.find((x) => x.id === c.taskId);
   if (!t) throw new Error("Quest not found.");
   if (!confirmsQuest(d, t, me)) throw new Error(t.postedAs === "self" ? "The member who posted this quest confirms it." : t.postedAs === "club" ? "The owner or an admin confirms club quests." : `Members of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"}, the owner or an admin confirm this quest.`);
+  if (approve && isChore(t) && !choreWeekOver(c.createdAt)) throw new Error(`This chore's week runs to ${choreWeekLabel(c.createdAt)}; confirm it after that.`);
+  // A donation quest pays per unit: the confirmer sets how many count (Sò, 2026-12-04), within the quest's cap.
+  let units: number | null = null;
+  if (approve && perUnit(t)) {
+    units = Math.floor(Number(str(f, "units") || c.units || 1));
+    if (!(units > 0)) throw new Error("Set how many units to pay for (at least 1).");
+    if (t.maxUnits && units > t.maxUnits) throw new Error(`This quest pays for up to ${t.maxUnits}.`);
+  }
+  const amount = units ? t.reward * units : t.reward;
   const w = approve ? questWallet(d, t.postedAs) : null;
-  if (w && (balances(d).get(w.id) ?? 0) < t.reward) throw new Error(`The ${w.name} has only ${fmtNum(balances(d).get(w.id) ?? 0)} ${d.dojo.currency}; fund it before confirming this ${fmtNum(t.reward)} quest.`);
+  if (w && (balances(d).get(w.id) ?? 0) < amount) throw new Error(`The ${w.name} has only ${fmtNum(balances(d).get(w.id) ?? 0)} ${d.dojo.currency}; fund it before confirming this ${fmtNum(amount)} quest.`);
   const svc = supabaseService();
-  const { data: upd } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString() }).eq("id", c.id).eq("status", c.status).select("id");
+  const { data: upd, error: ue } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString(), ...(units ? { paid_units: units } : {}) }).eq("id", c.id).eq("status", c.status).select("id");
+  if (ue) throw new Error(sqlErr(ue.message));
   if (!upd?.length) throw new Error("That quest was already handled.");
   if (approve) {
-    await payTask(d, t, c.memberId, me.profileId, dojo);
+    await payTask(d, t, amount, c.memberId, me.profileId, dojo, units ? `${t.title} (${units} × ${unitName(t)})` : t.title);
     // A personal quest pays out once: the held reward is used, so it comes off the board.
-    if (t.postedAs === "self" || t.category === "bounty") await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id);
+    if (t.postedAs === "self" || t.category === "bounty") {
+      // Whatever a personal donation quest held beyond the confirmed units goes back to the poster.
+      if (t.postedAs === "self" && t.escrow > amount) await refundEscrow(d, { ...t, escrow: t.escrow - amount }, me.profileId, `Quest unused hold · ${t.title}`);
+      await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id);
+    }
   }
   else {
     // A rejected bounty claim puts the bounty back on the board.
