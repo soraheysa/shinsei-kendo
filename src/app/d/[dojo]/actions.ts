@@ -32,6 +32,7 @@ import { withShc } from "@/lib/shcData";
 import { questApprovers, refLink, refOf } from "@/lib/pendingData";
 import { SHC_DEFAULT_KEYS } from "@/lib/engine/shcStats";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
+import { isAlreadyRegistered, orphanedLoginId } from "@/lib/orphanLogin";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -1488,6 +1489,25 @@ export async function decideAdjustment(f: FormData) {
 }
 
 /**
+ * Create a sign-in account for a member. If the email already has an account
+ * that nobody uses (no linked member, no open registration), that account is
+ * released: it gets the new password and is linked to this member.
+ * Returns an error message, or null on success.
+ */
+async function createOrReuseLogin(svc: ReturnType<typeof supabaseService>, email: string, memberId: string, password: string, mustChange: boolean): Promise<string | null> {
+  const { error } = await svc.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { must_change_password: mustChange } });
+  if (!error) return null;
+  if (!isAlreadyRegistered(error.message)) return error.message;
+  const orphan = await orphanedLoginId(svc, email);
+  if (!orphan) return "this email's account is already linked to another member or has an open registration";
+  const { data: u } = await svc.auth.admin.getUserById(orphan);
+  const { error: upd } = await svc.auth.admin.updateUserById(orphan, { password, email_confirm: true, user_metadata: { ...(u.user?.user_metadata ?? {}), must_change_password: mustChange } });
+  if (upd) return upd.message;
+  const { error: link } = await svc.from("members").update({ profile_id: orphan }).eq("id", memberId).is("profile_id", null);
+  return link ? link.message : null;
+}
+
+/**
  * Owner/admin: create sign-in accounts with a temporary password for members
  * who have an email on file but no account yet. They must choose their own
  * password at first sign-in (user_metadata.must_change_password).
@@ -1504,8 +1524,8 @@ export async function createDefaultLogins(_: unknown, f: FormData): Promise<{ er
   for (const r of rows ?? []) {
     const email = String(r.invite_email ?? "").trim().toLowerCase();
     if (!email) continue;
-    const { error } = await svc.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { must_change_password: true } });
-    (error ? failed : done).push(error ? `${r.display_name} (${error.message})` : r.display_name);
+    const error = await createOrReuseLogin(svc, email, r.id, password, true);
+    (error ? failed : done).push(error ? `${r.display_name} (${error})` : r.display_name);
   }
   revalidatePath(`/d/${dojo}`, "layout");
   if (!done.length && !failed.length) return { ok: "Everyone with an email already has an account. Nothing to do." };
@@ -1532,8 +1552,8 @@ export async function setMemberPassword(_: unknown, f: FormData): Promise<{ erro
   } else {
     const email = String(row?.invite_email ?? "").trim().toLowerCase();
     if (!email) return { error: `${m.name} has no email on file. Add one above first.` };
-    const { error } = await svc.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { must_change_password: mustChange } });
-    if (error) return { error: error.message };
+    const error = await createOrReuseLogin(svc, email, m.id, password, mustChange);
+    if (error) return { error };
     created = true;
   }
   const at = new Date().toISOString();
