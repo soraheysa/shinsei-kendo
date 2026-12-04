@@ -997,8 +997,12 @@ export async function assignGrade(_: unknown, f: FormData): Promise<{ error?: st
 /** Marks the signed-in member's notifications about this item read (their link carries ?ref=kind:id). */
 async function markRefRead(d: Dojo, id: string) {
   if (!d.me?.profileId || !/^[0-9a-f-]+$/i.test(id)) return;
-  await supabaseService().from("notifications").update({ read_at: new Date().toISOString() })
-    .eq("dojo_id", d.dojo.id).eq("profile_id", d.me.profileId).is("read_at", null).like("link", `%ref=%${id}%`);
+  const now = new Date().toISOString();
+  const run = (patch: Record<string, string>) => supabaseService().from("notifications").update(patch)
+    .eq("dojo_id", d.dojo.id).eq("profile_id", d.me!.profileId).like("link", `%ref=%${id}%`);
+  // Read and moved to the Archive (SQL 26); before SQL 26, just read.
+  const { error } = await run({ read_at: now, archived_at: now });
+  if (error) await run({ read_at: now });
 }
 
 /**
@@ -1027,9 +1031,33 @@ export async function inboxDecide(_: unknown, f: FormData): Promise<{ error?: st
   }
   // Read once acted on, and also when someone else already handled it.
   if (!error || /already|not pending|isn't waiting|not open/i.test(error))
-    await supabaseService().from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id).eq("profile_id", d.me.profileId);
+    await archiveNotes(d.me.profileId, [n.id], true);
   revalidatePath(`/d/${dojo}`, "layout");
   return error ? { error } : { ok: approve ? "Approved." : "Denied." };
+}
+
+/** Read + archive (or restore) notifications of one person. Falls back to read only before SQL 26. */
+async function archiveNotes(profileId: string, ids: number[], archive: boolean): Promise<string | null> {
+  if (!ids.length) return null;
+  const now = new Date().toISOString();
+  const svc = supabaseService();
+  const { error } = await svc.from("notifications").update(archive ? { read_at: now, archived_at: now } : { archived_at: null }).in("id", ids).eq("profile_id", profileId);
+  if (!error) return null;
+  if (archive) await svc.from("notifications").update({ read_at: now }).in("id", ids).eq("profile_id", profileId);
+  return /archived_at/.test(error.message) ? "Run SQL 26 (notification archive) in Supabase first." : error.message;
+}
+
+/** Inbox archive (Sò, 2026-12-04): archive or restore one notification, or archive everything read. */
+export async function archiveNotification(f: FormData) {
+  const dojo = str(f, "dojo"), what = str(f, "what");
+  const d = await loadDojo(dojo);
+  if (!d?.me?.profileId) return;
+  const mine = d.notifications;
+  const ids = what === "read" ? mine.filter((n) => n.readAt && !n.archivedAt).map((n) => n.id)
+    : mine.filter((n) => String(n.id) === str(f, "id")).map((n) => n.id);
+  const err = await archiveNotes(d.me.profileId, ids, what !== "restore");
+  if (err) console.error("archiveNotification", err); // before SQL 26: read, not archived
+  revalidatePath(`/d/${dojo}`, "layout");
 }
 
 export async function markNotificationsRead(f: FormData) {

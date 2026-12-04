@@ -131,6 +131,8 @@ export const isListed = (m: { isBank: boolean; active?: boolean }) => !m.isBank 
 
 export interface Notification {
   id: number;
+  /** In the inbox Archive tab (SQL 26). */
+  archivedAt?: string | null;
   title: string;
   body: string | null;
   link: string | null;
@@ -455,7 +457,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("body_metrics").select("*").eq("dojo_id", dojo.id).order("measured_on"),
     sb.from("buy_backs").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
     sb.from("registrations").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
-    sb.from("notifications").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(30),
+    sb.from("notifications").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(150),
     sb.from("member_details").select("*").eq("dojo_id", dojo.id),
     sb.from("team_matches").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(50),
     sb.from("challenges").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(200),
@@ -526,7 +528,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       previousDojo: x.previous_dojo, emergencyName: x.emergency_name, emergencyPhone: x.emergency_phone, medicalNotes: x.medical_notes,
       gradeIssuedOn: x.grade_issued_on ?? null, gradeIssuedPlace: x.grade_issued_place ?? null, certificatePath: x.certificate_path ?? null, vkfNumber: x.vkf_number ?? null,
     })),
-    notifications: (notes.data ?? []).map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at })),
+    notifications: (notes.data ?? []).map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, readAt: n.read_at, createdAt: n.created_at, archivedAt: n.archived_at ?? null })),
     // Missing table (migration 0006 not run yet) just means no team matches.
     teamMatches: (teams.data ?? []).map((t) => ({
       id: t.id, playedOn: t.played_on, format: t.format, redName: t.red_name, whiteName: t.white_name,

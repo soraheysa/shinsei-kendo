@@ -220,3 +220,4 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - The decree: tsuba-shaped edict, 褒賞状 header, medal (金/銀/銅), message, reward, Sò's signature 黎福成倫 in Yuji Syuku (Google Fonts, only those characters) with the RMIT 新生 seal (public/brand/stamp.svg) stamped over it.
 - Decree messages (2026-12-04): club default in `rules.decreeMessage`, per achievement `message`, per medal `medalMessages`, edited in the achievements editor ("Message" row). Placeholders {member} {name} {medal} {feat} {group} {reward} {currency}; `decreeMessage()` in engine/achievements.ts.
 - Elo is shown with thousands separators (`fmtElo` in lib/format.ts, client-safe).
+- Inbox archive (2026-12-04, SQL 26 = notifications.archived_at): Inbox and Archive tabs. Archive / Move back / Archive all read; acting on a notification (or deciding the same item elsewhere) reads and archives it; notifications about something already handled show in the Archive.
