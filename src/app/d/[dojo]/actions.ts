@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
+import { LEVELS, boardWallet, isBoguRental, orderDeciders, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
@@ -365,14 +365,26 @@ export async function decideOrder(f: FormData) {
   const order = d.orders.find((o) => o.id === id);
   if (!order || order.status !== "pending") throw new Error("Order is not pending");
   const stage = order.stage ?? "head";
-  const approvers = orderApprovers(d, stage);
-  if (!approvers.includes(d.me.memberId)) throw new Error(stage === "cfo" ? "The EMB CFO approves this step." : "The Head of EMB approves this step.");
+  const rental = isBoguRental(order);
+  if (!orderDeciders(d, order).includes(d.me.memberId)) throw new Error(rental ? "The EMB, the owner or an admin confirms bogu rentals." : stage === "cfo" ? "The EMB CFO approves this step." : "The Head of EMB approves this step.");
   const svc = supabaseService();
   const buyer = d.members.find((m) => m.id === order.memberId);
   const { data: prof } = await svc.from("members").select("profile_id").eq("id", order.memberId).maybeSingle();
   const what = order.lines.map((l) => `${l.qty}× ${l.name}`).join(", ");
   const now = new Date().toISOString();
-  if (decision !== "approve") {
+  if (rental) {
+    // Bogu rental (Sò, 2026-12-04): the fee was held when it was asked for. Confirm = record the rental; deny = give it back.
+    const { data: upd } = await svc.from("orders").update({ status: decision === "approve" ? "approved" : "rejected", stage: null, decided_by: d.me.profileId, decided_at: now }).eq("id", id).eq("status", "pending").select("id");
+    if (!upd?.length) throw new Error("Order is not pending");
+    const bank = d.members.find((m) => m.isBank);
+    if (decision === "approve") {
+      await svc.from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: order.memberId, item_name: order.lines[0]?.name ?? "Bogu rental", category: "bogu_rent", qty: 1, reason: order.note, order_id: order.id, created_by: d.me.profileId });
+      await notify(d.dojo.id, prof?.profile_id, "Bogu rental confirmed", `${what}. Collect your bogu set from the EMB.`, `/d/${dojo}/wallet`);
+    } else {
+      if (order.total > 0) await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: order.memberId, amount: order.total, kind: "refund", order_id: order.id, memo: `Refund · ${what} (not confirmed)`, created_by: d.me.profileId });
+      await notify(d.dojo.id, prof?.profile_id, "Bogu rental not confirmed", `${what}. Your ${fmtNum(order.total)} ${d.dojo.currency} is back in your wallet. No club set is free right now; ask the EMB.`, `/d/${dojo}/wallet`);
+    }
+  } else if (decision !== "approve") {
     await svc.from("orders").update({ status: "rejected", decided_by: d.me.profileId, decided_at: now }).eq("id", id);
     await notify(d.dojo.id, prof?.profile_id, "Item order not approved", what, `/d/${dojo}/shop`);
   } else if (stage === "cfo") {
@@ -2515,14 +2527,19 @@ export async function rentBogu(_: unknown, f: FormData): Promise<{ error?: strin
   const svc = supabaseService();
   const { error: ready } = await svc.from("inventory_moves").select("id").limit(1);
   if (ready) return { error: "The market is being upgraded. Try again soon." };
+  // The club has few sets (Sò, 2026-12-04): a rental is a request the EMB confirms. The fee is held now and
+  // refunded if the EMB can't give a set.
   const bank = d.members.find((m) => m.isBank);
   const name = `Bogu rental · ${q.periodName}`;
-  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: me.id, to_member: bank?.id ?? null, amount: q.fee, kind: "purchase", memo: name, created_by: d.me.profileId });
-  if (error) return { error: error.message };
-  await svc.from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: me.id, item_name: name, category: "bogu_rent", qty: 1, reason: `bogu_rent:${q.period}`, created_by: d.me.profileId });
-  await notifyMembers(d.dojo.id, [...embSeats(d, "head"), ...embSeats(d, "cfo")], `Bogu rental: ${me.name}`, `${q.periodName}, paid ${fmtNum(q.fee)} ${d.dojo.currency}. Please hand over a bogu set.`, `/d/${dojo}/admin/bogu`);
+  const { data: order, error: oe } = await svc.from("orders").insert({ dojo_id: d.dojo.id, member_id: me.id, lines: [{ name, qty: 1, price: q.fee, category: "bogu_rent" }], total: q.fee, note: `bogu_rent:${q.period}`, status: "pending" }).select("id").single();
+  if (oe) return { error: oe.message };
+  if (q.fee > 0) {
+    const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: me.id, to_member: bank?.id ?? null, amount: q.fee, kind: "purchase", order_id: order.id, memo: `${name} (held until the EMB confirms)`, created_by: d.me.profileId });
+    if (error) { await svc.from("orders").delete().eq("id", order.id); return { error: error.message }; }
+  }
+  await notifyMembers(d.dojo.id, orderDeciders(d, { note: `bogu_rent:${q.period}` }).filter((id) => id !== me.id), `Bogu rental to confirm: ${me.name}`, `${q.periodName}, ${fmtNum(q.fee)} ${d.dojo.currency} held. Confirm if a club set is free.`, refLink(`/d/${dojo}/admin#orders`, "order", order.id));
   revalidatePath(`/d/${dojo}`, "layout");
-  return { ok: `Bogu rented for ${q.periodName} (${fmtNum(q.fee)} ${d.dojo.currency}). The EMB will hand it over.` };
+  return { ok: `Bogu rental requested for ${q.periodName}. ${fmtNum(q.fee)} ${d.dojo.currency} is held; the EMB confirms when a set is free, or you get it back.` };
 }
 
 

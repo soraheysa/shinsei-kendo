@@ -34,7 +34,7 @@ export function RentBoguForm({ dojo, fee, label, currency, disabled }: { dojo: s
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="dojo" value={dojo} />
-      <button className="btn btn-primary" disabled={pending || disabled}>Rent for {label} · {fmt(fee)} {currency}</button>
+      <button className="btn btn-primary" disabled={pending || disabled}>Request bogu for {label} · {fmt(fee)} {currency}</button>
       <Msg s={state} />
     </form>
   );
