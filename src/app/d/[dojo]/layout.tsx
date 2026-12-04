@@ -107,10 +107,13 @@ export default async function DojoLayout({ children, params }: { children: React
         )}
         {children}
       </main>
-      <footer className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 pb-6 pt-4 text-xs text-ink-soft">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
-        <span>RMIT Shinsei Kendo Club · 新生</span>
+      <footer className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 pb-6 pt-4 text-xs text-ink-soft md:flex-row md:items-center md:justify-between md:gap-4">
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
+          <span>RMIT Shinsei Kendo Club · 新生</span>
+        </div>
+        <span className="md:text-right">© 2026 by Sò | Luân Lê - All right reserved.</span>
       </footer>
       {/* Room for the phone tab bar so it never covers the footer or the last button on a page. */}
       <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden" />
