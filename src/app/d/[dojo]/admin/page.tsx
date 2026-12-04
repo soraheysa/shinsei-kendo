@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { LEVELS, balances, can, isEmb, isOfficial, lastActive, levelLabel, loadDojo, standings, isListed, fmtNum, orderApprovers } from "@/lib/data";
+import { LEVELS, balances, can, isEmb, isOfficial, lastActive, levelLabel, loadDojo, standings, isListed, fmtNum, orderDeciders, isBoguRental } from "@/lib/data";
 import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
@@ -222,19 +222,19 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
 
       {(isAdmin || pendingOrders.length > 0) && (
         <section id="orders" className="card overflow-x-auto">
-          <h2 className="h-display px-4 pt-4 text-xl font-semibold">Item orders ({pendingOrders.length})</h2>
-          <p className="px-4 text-sm text-ink-soft">Club items need the EMB CFO, then the Head of EMB. {d.dojo.currency} is taken when the Head approves. With no CFO or Head seated, the owner or an admin signs that step.</p>
+          <h2 className="h-display px-4 pt-4 text-xl font-semibold">Item orders &amp; bogu rentals ({pendingOrders.length})</h2>
+          <p className="px-4 text-sm text-ink-soft">Club items need the EMB CFO, then the Head of EMB. {d.dojo.currency} is taken when the Head approves. Bogu rentals need any EMB member to confirm a set is free; the fee is held and refunded if denied. With no CFO or Head seated, the owner or an admin signs that step.</p>
           <table className="tbl mt-2"><tbody>
             {pendingOrders.length === 0 && <tr><td className="text-ink-soft">Nothing waiting.</td></tr>}
             {pendingOrders.map((o) => (
               <tr key={o.id}>
                 <td className="num text-ink-soft">{o.createdAt.slice(0, 10)}</td>
                 <td><b>{byId.get(o.memberId)?.name}</b> <span className="text-ink-soft">({fmtNum(bal.get(o.memberId) ?? 0)} {d.dojo.currency})</span></td>
-                <td>{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}{o.targetId && <span className="text-ink-soft"> → {byId.get(o.targetId)?.name}</span>}{o.note && <div className="text-xs text-ink-soft">{o.note}</div>}</td>
+                <td>{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}{o.targetId && <span className="text-ink-soft"> → {byId.get(o.targetId)?.name}</span>}{o.note && !isBoguRental(o) && <div className="text-xs text-ink-soft">{o.note}</div>}</td>
                 <td className="num text-right font-semibold">{fmtNum(o.total)}</td>
-                <td className="text-xs text-ink-soft">{o.stage === "cfo" ? "Waiting for EMB CFO" : "Waiting for Head of EMB"}</td>
+                <td className="text-xs text-ink-soft">{isBoguRental(o) ? `Bogu rental · ${d.dojo.currency} held · any EMB confirms` : o.stage === "cfo" ? "Waiting for EMB CFO" : "Waiting for Head of EMB"}</td>
                 <td className="text-right whitespace-nowrap">
-                  {orderApprovers(d, o.stage ?? "head").includes(d.me!.memberId ?? "") ? <><form action={decideOrder} className="inline"><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={o.id} /><input type="hidden" name="decision" value="approve" /><button className="btn btn-primary py-1 text-xs">Approve</button></form>{" "}
+                  {orderDeciders(d, o).includes(d.me!.memberId ?? "") ? <><form action={decideOrder} className="inline"><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={o.id} /><input type="hidden" name="decision" value="approve" /><button className="btn btn-primary py-1 text-xs">Approve</button></form>{" "}
                   <form action={decideOrder} className="inline"><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={o.id} /><input type="hidden" name="decision" value="reject" /><button className="btn py-1 text-xs">Reject</button></form></> : <span className="text-xs text-ink-soft">Not your step</span>}
                 </td>
               </tr>

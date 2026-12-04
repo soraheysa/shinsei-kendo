@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { balances, can, fmtNum, loadDojo, rentedPeriods } from "@/lib/data";
+import { isBoguRental } from "@/lib/data";
 import { boguRentQuote, DEFAULT_BOGU_RENT } from "@/lib/engine/payouts";
 import { clubToday } from "@/lib/engine/semester";
 import { RentBoguForm } from "../shc-forms";
@@ -30,8 +31,9 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
       />
       <section className="card space-y-2 p-4">
         <h2 className="h-display text-2xl font-semibold">Bogu rental</h2>
-        <p className="text-sm text-ink-soft">For new bogu members: {fees.map((f, i) => `${fmtNum(f)} ${d.dojo.currency} for the ${["first", "second", "third", "fourth"][i] ?? `${i + 1}th`} semester`).join(", ")} after you get bogu status. After {fees.length} semesters (about {fees.length * 4} months) bogu can&apos;t be rented any more. Paid straight away; the EMB hands the set over.</p>
+        <p className="text-sm text-ink-soft">For new bogu members: {fees.map((f, i) => `${fmtNum(f)} ${d.dojo.currency} for the ${["first", "second", "third", "fourth"][i] ?? `${i + 1}th`} semester`).join(", ")} after you get bogu status. After {fees.length} semesters (about {fees.length * 4} months) bogu can&apos;t be rented any more. The club has a limited number of sets, so a rental is a request: the fee is held when you ask, and the EMB confirms when a set is free (or gives the fee back).</p>
         {!meM ? <p className="text-sm text-ink-soft">Sign in as a member to rent.</p>
+          : myOrders.some((o) => o.status === "pending" && isBoguRental(o)) ? <p className="text-sm"><b>Waiting for the EMB</b> to confirm your bogu rental. The fee is held until then.</p>
           : quote?.ok ? <RentBoguForm dojo={dojo} fee={quote.fee} label={quote.periodName} currency={d.dojo.currency} disabled={d.mode !== "live" || (myBal ?? 0) < quote.fee} />
           : <p className="text-sm">{quote?.reason}</p>}
       </section>

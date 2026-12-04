@@ -681,6 +681,16 @@ export function orderApprovers(d: DojoData, stage: "cfo" | "head" | null | undef
   return seats.length ? seats : d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
 }
 
+/** A bogu rental request (Sò, 2026-12-04): an order whose note is "bogu_rent:<period>", confirmed by the EMB. */
+export const isBoguRental = (o: { note: string | null }) => !!o.note?.startsWith("bogu_rent:");
+
+/** Who may decide an order now: bogu rentals any EMB member, the owner or an admin; item orders the CFO, then the Head of EMB. */
+export function orderDeciders(d: DojoData, o: { note: string | null; stage?: "cfo" | "head" | null }): string[] {
+  if (!isBoguRental(o)) return orderApprovers(d, o.stage ?? "head");
+  const emb = new Set(d.boards.filter((b) => b.board === "emb").map((b) => b.memberId));
+  return d.members.filter((m) => !m.isBank && m.active !== false && (m.role === "owner" || m.role === "admin" || m.role === "emb" || emb.has(m.id))).map((m) => m.id);
+}
+
 /** Level 3 and above: owner, admin, or a board member (confirms tasks, manages bogu). */
 export const isLevel3 = (w: Who) => !!w?.role && ["owner", "admin", "board"].includes(w.role);
 
@@ -691,8 +701,11 @@ export const seatPositions = (d: DojoData, memberId: string) => d.boards.filter(
 export const fmtNum = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** Rental periods a member has already paid bogu rental for. */
-export const rentedPeriods = (d: DojoData, memberId: string) =>
-  d.inventory.filter((v) => v.memberId === memberId && v.category === "bogu_rent" && v.qty > 0 && v.reason?.startsWith("bogu_rent:")).map((v) => v.reason!.slice("bogu_rent:".length));
+export const rentedPeriods = (d: DojoData, memberId: string) => [
+  ...d.inventory.filter((v) => v.memberId === memberId && v.category === "bogu_rent" && v.qty > 0 && v.reason?.startsWith("bogu_rent:")).map((v) => v.reason!.slice("bogu_rent:".length)),
+  // A request waiting for the EMB counts too, so it can't be sent twice.
+  ...d.orders.filter((o) => o.memberId === memberId && o.status === "pending" && isBoguRental(o)).map((o) => o.note!.slice("bogu_rent:".length)),
+];
 
 /**
  * The grade that counts (Sò, 2026-12-04): a grade the Board of Training hasn't verified is treated as no grade.

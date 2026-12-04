@@ -1,4 +1,4 @@
-import { can, isAdmin, isEmb, orderApprovers, type DojoData } from "./data";
+import { can, isAdmin, isEmb, orderDeciders, type DojoData } from "./data";
 import { choreWeekOver, isChore } from "./engine/quests";
 import { confirmsQuest } from "./questsData";
 
@@ -38,7 +38,7 @@ export function decisionFor(d: DojoData, ref: Ref | null): Decision {
       const o = d.orders.find((x) => x.id === ref.id);
       if (!o) return none;
       if (o.status !== "pending") return handled;
-      return orderApprovers(d, o.stage ?? "head").includes(me.memberId) ? { state: "open", approve: "Approve", deny: "Deny" } : handled;
+      return orderDeciders(d, o).includes(me.memberId) ? { state: "open", approve: o.note?.startsWith("bogu_rent:") ? "Confirm" : "Approve", deny: "Deny" } : handled;
     }
     case "reg": {
       if (!isEmb(me)) return none;
