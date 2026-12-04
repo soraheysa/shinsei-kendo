@@ -290,11 +290,15 @@ body { -webkit-tap-highlight-color: transparent; }
   .guild-rail .guild-card { transition: transform .3s ease, opacity .3s ease, filter .25s ease; }
 }
 
-/* Koban (Sò, 2026-12-04): a slow glint across the wallet coin. */
-.koban-sheen { position: absolute; inset: 2.7% 6%; border-radius: 50%; pointer-events: none; overflow: hidden;
-  background: linear-gradient(115deg, transparent 38%, rgb(255 250 225 / .55) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+/* Koban (Sò, 2026-12-04): glossy cream script amount like the printed numeral, and a slow glint across the coin. */
+.koban-amount { font-family: "Snell Roundhand", "Brush Script MT", "Segoe Script", "Apple Chancery", cursive; font-style: italic; font-weight: 800; line-height: 1; letter-spacing: -.01em;
+  background: linear-gradient(180deg, #fffdf0 0%, #fff2b0 45%, #f2d76a 60%, #fffbe6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 .06em #ff9a00) drop-shadow(0 .03em 0 #c77700) drop-shadow(0 0 .25em rgb(255 150 0 / .7)); }
+.koban-cur { margin-top: .4em; font-weight: 700; letter-spacing: .35em; color: #fff8dc; text-shadow: 0 0 6px rgb(230 120 0 / .9), 0 1px 0 #b86a00; }
+.koban-sheen { position: absolute; inset: 0; border-radius: 50cqw; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgb(255 252 235 / .5) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
 @media (prefers-reduced-motion: no-preference) {
   .koban-sheen { animation: mat-sheen 5.5s ease-in-out infinite; }
-  .koban:hover { transform: rotate(-3deg) scale(1.02); }
   .koban { transition: transform .4s ease; }
+  .koban:hover { transform: rotate(-2deg) scale(1.02); }
 }

@@ -53,7 +53,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
       </div>
       {/* The balance as a koban (Sò, 2026-12-04). */}
       <section className="card flex flex-wrap items-center gap-5 p-4 sm:p-6">
-        <Koban amount={fmtNum(bal)} currency={d.dojo.currency} className="h-56 w-[150px] shrink-0 sm:h-64 sm:w-[170px]" />
+        <Koban amount={fmtNum(bal)} currency={d.dojo.currency} className="w-[130px] shrink-0 sm:w-[150px]" />
         <div className="min-w-[180px] flex-1 space-y-3">
           <div>
             <div className="text-xs uppercase tracking-wider text-ink-soft">Balance</div>
