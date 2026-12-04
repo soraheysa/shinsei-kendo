@@ -10,7 +10,7 @@ const MEDAL = {
   3: { name: "Gold", kanji: "金", face: "radial-gradient(circle at 35% 30%, #fff4c2, #e2b13c 45%, #8a6312)" },
 } as const;
 // Only these characters are fetched from the calligraphy font.
-const FONT = "https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap&text=" + encodeURIComponent("褒賞状黎福成倫新生金銀銅");
+const FONT = "https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap&text=" + encodeURIComponent("褒賞状黎福成倫金銀銅");
 
 /** The achievement medal: a ribbon and a struck disc with 金 / 銀 / 銅. */
 export function DecreeMedal({ medal }: { medal: 1 | 2 | 3 }) {
@@ -26,7 +26,7 @@ export function DecreeMedal({ medal }: { medal: 1 | 2 | 3 }) {
   );
 }
 
-/** One decree: a tsuba-shaped edict on washi, with the club seal and Sò's seal stamped at the bottom corners. */
+/** One decree: a tsuba-shaped edict on washi, signed 黎福成倫 with the RMIT 新生 seal stamped over the signature. */
 export function DecreeCard({ d, onAccept, busy }: { d: Decree; onAccept?: () => void; busy?: boolean }) {
   const medal = MEDAL[d.medal];
   return (
@@ -48,10 +48,14 @@ export function DecreeCard({ d, onAccept, busy }: { d: Decree; onAccept?: () => 
                 <KobanIcon /> +{d.reward.toLocaleString("en-US")} {d.currency} reward, sent to your wallet
               </p>
             )}
-            <div className="mt-5 flex items-end justify-between gap-2">
-              <span className="decree-seal-round decree-script" aria-label="Club seal 新生">新生</span>
-              {onAccept && <button className="btn btn-primary mb-1" onClick={onAccept} disabled={busy} autoFocus>{busy ? "…" : "Accept with honour"}</button>}
-              <span className="decree-seal decree-script" aria-label="Seal of 黎福成倫"><span>黎福</span><span>成倫</span></span>
+            <div className="mt-5 flex items-end justify-between gap-3">
+              {onAccept ? <button className="btn btn-primary mb-1" onClick={onAccept} disabled={busy} autoFocus>{busy ? "…" : "Accept with honour"}</button> : <span />}
+              {/* Sò's signature, with the RMIT 新生 seal stamped over it (Sò, 2026-12-04). */}
+              <span className="decree-sign" role="img" aria-label="Signed 黎福成倫, stamped with the RMIT Shinsei seal">
+                <span className="decree-script decree-signature">黎福成倫</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/stamp.svg" alt="" className="decree-stamp" />
+              </span>
             </div>
           </div>
         </div>
