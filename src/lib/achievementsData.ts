@@ -2,6 +2,7 @@ import type { DojoData } from "./data";
 import { activeAchievements, computeAchievements, type AchievementDef, type EarnedAchievement } from "./engine/achievements";
 import type { Standing } from "./engine/replay";
 import { clubToday, currentSemester } from "./engine/semester";
+import { shcFactsFor } from "./shcData";
 
 export const catalogOf = (d: DojoData): AchievementDef[] => activeAchievements(d.rules.achievements as AchievementDef[] | undefined);
 
@@ -15,6 +16,7 @@ export function achievementsFor(d: DojoData, st: Standing): EarnedAchievement[] 
       .map((c) => ({ on: (c.decidedAt ?? c.createdAt).slice(0, 10), category: d.tasks.find((t) => t.id === c.taskId)?.category ?? "" })).sort((a, b) => a.on.localeCompare(b.on)),
     bountiesOn: d.tasks.filter((t) => t.category === "bounty" && t.target === st.id && t.approval === "approved").map((t) => t.createdAt.slice(0, 10)).sort(),
     questsPosted: d.tasks.filter((t) => t.posterMember === st.id && t.approval === "approved").map((t) => t.createdAt.slice(0, 10)).sort(),
+    shc: shcFactsFor(d, st.id),
     awards,
   }, catalogOf(d), seasonStartOf(d));
 }

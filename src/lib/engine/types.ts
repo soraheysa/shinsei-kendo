@@ -172,6 +172,8 @@ export interface RuleSet {
   titleAwards?: { season: string; seasonName: string; title: string; titleName: string; member: string }[];
   /** Semester ids whose season reset has been run. */
   closedSeasons?: string[];
+  /** Default achievement/title keys added after a club saved its own list, which an admin removed (kept out of the merge). */
+  retiredDefaults?: string[];
   /** Links and small extras edited from the admin desk. */
   extras?: { kendoGameUrl?: string | null; kendoGameNote?: string | null };
 }

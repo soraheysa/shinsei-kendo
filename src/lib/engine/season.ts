@@ -11,13 +11,14 @@
  */
 import type { BoutLine, Standing } from "./replay";
 import type { Tier } from "./types";
+import type { ShcStats } from "./shcStats";
 
 /**
  * What a title is won by (Sò, 2026-12-04: criteria grouped and adjustable by owner/admin).
  * `chance`: the W/D/L metrics can count only bouts where the member's pre-bout Elo win chance was under / over a %.
  * `target`: the ippon metric can count one strike only.
  */
-export interface TitleMetric { key: string; label: string; group: "Elo" | "W/D/L" | "Ippon" | "Bouts" | "Board"; manual?: boolean; chance?: boolean; target?: boolean; hidden?: boolean }
+export interface TitleMetric { key: string; label: string; group: "Elo" | "W/D/L" | "Ippon" | "Bouts" | "SHC" | "Board"; shc?: boolean; manual?: boolean; chance?: boolean; target?: boolean; hidden?: boolean }
 
 export const TITLE_METRICS: TitleMetric[] = [
   { key: "rating", label: "Highest Elo at season end", group: "Elo" },
@@ -31,6 +32,15 @@ export const TITLE_METRICS: TitleMetric[] = [
   { key: "bouts", label: "Most bouts", group: "Bouts" },
   { key: "fulltime", label: "Most drawn-out bouts (fought to the end of the timer)", group: "Bouts" },
   { key: "upsets", label: "Most wins with under 35% win chance", group: "W/D/L", hidden: true },
+  // SHC (Sò, 2026-12-04): these don't need a bout in the season.
+  { key: "shc_balance", label: "Highest SHC balance at season end", group: "SHC", shc: true },
+  { key: "shc_earned", label: "Most SHC earned in the season", group: "SHC", shc: true },
+  { key: "shc_spent", label: "Most SHC spent in the season", group: "SHC", shc: true },
+  { key: "shc_bet_best", label: "Biggest single bet win", group: "SHC", shc: true },
+  { key: "shc_bet_total", label: "Most SHC won from bets", group: "SHC", shc: true },
+  { key: "shc_given", label: "Most SHC sent to other members", group: "SHC", shc: true },
+  { key: "shc_donated", label: "Most SHC given to board quest funds", group: "SHC", shc: true },
+  { key: "shc_purchases", label: "Most market purchases", group: "SHC", shc: true },
   { key: "manual", label: "Picked by the board", group: "Board", manual: true },
 ];
 export const TITLE_TARGETS = [["men", "Men"], ["kote", "Kote"], ["do", "Dō"], ["tsuki", "Tsuki"]] as const;
@@ -60,6 +70,8 @@ export function describeTitle(t: TitleDef): string {
 export const titleMinLabel = (metric: string) => ({
   rating: "Elo at season end", peak: "Highest Elo reached", gain: "Elo gained over the season", loss: "Elo lost over the season",
   wins: "Wins", draws: "Draws", losses: "Losses", ippons: "Ippon scored", bouts: "Bouts", fulltime: "Drawn-out bouts", upsets: "Wins with under 35% win chance",
+  shc_balance: "SHC balance at season end", shc_earned: "SHC earned", shc_spent: "SHC spent", shc_bet_best: "SHC won on one bet", shc_bet_total: "SHC won from bets",
+  shc_given: "SHC sent to other members", shc_donated: "SHC given to board quest funds", shc_purchases: "Market purchases",
 } as Record<string, string>)[metric] ?? metric;
 
 export const DEFAULT_TITLES: TitleDef[] = [
@@ -71,6 +83,14 @@ export const DEFAULT_TITLES: TitleDef[] = [
   { key: "slayer", name: "Giant Slayer", metric: "wins", chance: { op: "under", pct: 35 } },
   { key: "spirit", name: "Spirit of Shinsei", metric: "manual" },
   { key: "taikai", name: "Taikai Medallist", metric: "manual", anytime: true },
+  { key: "t_richest", name: "Daimyō of Coin", metric: "shc_balance" },
+  { key: "t_earner", name: "Koban Collector", metric: "shc_earned" },
+  { key: "t_spender", name: "Big Spender", metric: "shc_spent" },
+  { key: "t_jackpot", name: "Jackpot", metric: "shc_bet_best" },
+  { key: "t_bookie", name: "Bane of the Bookmaker", metric: "shc_bet_total" },
+  { key: "t_giver", name: "Open Hand", metric: "shc_given" },
+  { key: "t_patron", name: "Guild Patron", metric: "shc_donated" },
+  { key: "t_shopper", name: "Market Regular", metric: "shc_purchases" },
 ];
 
 export const activeTitles = (list?: TitleDef[]) => (list?.length ? list : DEFAULT_TITLES).filter((t) => t.enabled !== false);
@@ -130,6 +150,8 @@ export interface SeasonLine {
   bonus: number;
   /** The season's bouts, for title criteria. */
   history: BoutLine[];
+  /** SHC over the season, for the SHC titles (filled in by the caller). */
+  shc?: ShcStats;
 }
 
 export function seasonLine(st: Standing, tiers: Tier[], startsOn: string, endsOn: string): SeasonLine {
@@ -152,9 +174,10 @@ export function seasonLine(st: Standing, tiers: Tier[], startsOn: string, endsOn
 /** Winners of each automatic title (members with at least one bout; ties share). */
 export function titleWinners(titles: TitleDef[], lines: SeasonLine[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  const active = lines.filter((l) => l.bouts > 0);
   for (const t of titles) {
     if (t.metric === "manual") continue;
+    // Bout titles need a bout in the season; SHC titles don't.
+    const active = titleMetricOf(t.metric)?.shc ? lines.filter((l) => !!l.shc) : lines.filter((l) => l.bouts > 0);
     const val = (l: SeasonLine) => titleValue(t, l);
     if (t.min != null) { out[t.key] = active.filter((l) => val(l) >= t.min!).map((l) => l.id); continue; }
     const best = Math.max(...active.map(val));
@@ -180,6 +203,14 @@ export function titleValue(t: TitleDef, l: SeasonLine): number {
     case "bouts": return l.bouts;
     case "fulltime": return h.filter((x) => x.fullTime).length;
     case "upsets": return l.upsets;
+    case "shc_balance": return l.shc?.balance ?? 0;
+    case "shc_earned": return l.shc?.earned ?? 0;
+    case "shc_spent": return l.shc?.spent ?? 0;
+    case "shc_bet_best": return l.shc?.betBest ?? 0;
+    case "shc_bet_total": return l.shc?.betTotal ?? 0;
+    case "shc_given": return l.shc?.given ?? 0;
+    case "shc_donated": return l.shc?.donated ?? 0;
+    case "shc_purchases": return l.shc?.purchases ?? 0;
     default: return 0;
   }
 }
