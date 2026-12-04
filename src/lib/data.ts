@@ -162,7 +162,9 @@ export interface OrderRow {
 /** A change to what a member owns from the market (+ bought, − used). */
 /** A task members complete for SHC; Level 3 and above confirm claims (Sò, 2026-12-04). */
 export interface Task { id: string; title: string; description: string | null; reward: number; repeatable: boolean; active: boolean; createdAt: string; category: string; subtype: string | null;
-  postedAs: string; posterMember: string | null; approval: "pending" | "approved" | "rejected"; escrow: number; fee: number }
+  postedAs: string; posterMember: string | null; approval: "pending" | "approved" | "rejected"; escrow: number; fee: number;
+  /** Bounty quests: the player to beat (or score on). */
+  target: string | null }
 /** active = picked, pending = reported done, approved/rejected by Level 3+, abandoned by the member. */
 export interface TaskClaim { id: string; taskId: string; memberId: string; note: string | null; status: "active" | "pending" | "approved" | "rejected" | "abandoned"; decidedAt: string | null; createdAt: string; doneAt: string | null; penalty: number }
 
@@ -291,6 +293,8 @@ export interface TeamMatch {
   createdAt: string;
 }
 
+export interface BoardWallet { board: Board; id: string; name: string }
+
 export interface DojoData {
   mode: "demo" | "live";
   dojo: { id: string; slug: string; name: string; currency: string };
@@ -326,6 +330,8 @@ export interface DojoData {
   inventory: InventoryMove[];
   tasks: Task[];
   taskClaims: TaskClaim[];
+  /** Board wallets (SQL 19): ledger accounts that pay a board's quests. */
+  boardWallets: BoardWallet[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
   pendingAdjustments: { id: string; member: string; delta: number; reason: string; createdAt: string }[];
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean } | null;
@@ -396,7 +402,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [],
+    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -455,7 +461,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const allMatches = (matches.data ?? []).map(toRecord);
   const events: Record<string, unknown[]> = {};
   for (const m of matches.data ?? []) if (Array.isArray(m.events) && m.events.length) events[m.id] = m.events;
-  const memberRows: Member[] = (members.data ?? []).map((m) => ({
+  const memberRows: Member[] = (members.data ?? []).filter((m) => !m.wallet_board).map((m) => ({
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
@@ -468,6 +474,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     dojo: { id: dojo.id, slug: dojo.slug, name: dojo.name, currency: dojo.currency_code },
     rules: applySemester(mergeRules(dojo.rules as Partial<RuleSet>), clubToday()),
     members: memberRows,
+    boardWallets: (members.data ?? []).filter((m) => m.wallet_board).map((m) => ({ board: m.wallet_board as Board, id: m.id, name: m.display_name })),
     matches: allMatches.filter((m) => m.status === "confirmed"),
     pending: allMatches.filter((m) => m.status !== "confirmed"),
     ledger: (ledger.data ?? []).map((l) => ({ id: l.id, from: l.from_member, to: l.to_member, amount: l.amount, kind: l.kind, memo: l.memo, createdAt: l.created_at })),
@@ -514,7 +521,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     })),
     inventory: (inventory.data ?? []).map((v) => ({ id: v.id, memberId: v.member_id, itemId: v.shop_item_id, name: v.item_name, category: v.category, qty: v.qty, reason: v.reason, orderId: v.order_id, challengeId: v.challenge_id, createdAt: v.created_at })),
     tasks: (tasks.data ?? []).map((t) => ({ id: t.id, title: t.title, description: t.description, reward: t.reward, repeatable: Boolean(t.repeatable), active: t.active !== false, createdAt: t.created_at, category: t.category ?? "chore", subtype: t.subtype ?? null,
-      postedAs: t.posted_as ?? "club", posterMember: t.poster_member ?? null, approval: t.approval ?? "approved", escrow: t.escrow ?? 0, fee: t.fee ?? 0 })),
+      postedAs: t.posted_as ?? "club", posterMember: t.poster_member ?? null, approval: t.approval ?? "approved", escrow: t.escrow ?? 0, fee: t.fee ?? 0, target: t.target_member ?? null })),
     taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0 })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
@@ -588,6 +595,15 @@ export function holdings(d: DojoData, memberId: string): { itemId: string | null
   }
   return [...m.values()].filter((x) => x.qty > 0).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }
+
+/** A board's wallet (null until SQL 19 has run). */
+export const boardWallet = (d: DojoData, board: string) => d.boardWallets.find((w) => w.board === board) ?? null;
+/** Who sees a board wallet: owner/admin, that board's Head and Deputy, and the EMB CFO for the EMB wallet. */
+export const seesBoardWallet = (d: DojoData, board: string) => {
+  if (!d.me) return false;
+  if (isAdmin(d.me)) return true;
+  return d.boards.some((b) => b.memberId === d.me!.memberId && b.board === board && (b.position === "head" || b.position === "deputy" || (board === "emb" && b.position === "cfo")));
+};
 
 /** EMB seat holders by position (for the item-order approval chain). */
 export const embSeats = (d: DojoData, position: BoardPosition) => d.boards.filter((b) => b.board === "emb" && b.position === position).map((b) => b.memberId);

@@ -22,7 +22,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
   const rows = d.ledger.filter((l) => l.from === memberId || l.to === memberId);
   const inflow = rows.filter((l) => l.to === memberId).reduce((s, l) => s + l.amount, 0);
   const outflow = rows.filter((l) => l.from === memberId).reduce((s, l) => s + l.amount, 0);
-  const who = (id: string | null) => (id ? byId.get(id)?.name ?? "?" : "Central Bank");
+  const who = (id: string | null) => (id ? byId.get(id)?.name ?? d.boardWallets.find((w) => w.id === id)?.name ?? "?" : "Central Bank");
   const now = new Date();
   const last = lastActive(d).get(memberId) ?? null;
   const decay = d.rules.shc.decay;
@@ -58,7 +58,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
       {isMe && d.mode === "live" && (
         <section className="card p-4">
           <div className="h-display text-xl font-semibold">Send {d.dojo.currency}</div>
-          <div className="mt-2"><TransferForm dojo={dojo} balance={bal} currency={d.dojo.currency} rate={d.rules.shc.transferFee ?? DEFAULT_TRANSFER_FEE} members={d.members.filter((x) => isListed(x) && x.id !== memberId).map((x) => ({ id: x.id, name: x.name })).sort((a, b) => a.name.localeCompare(b.name))} /></div>
+          <div className="mt-2"><TransferForm dojo={dojo} balance={bal} currency={d.dojo.currency} rate={d.rules.shc.transferFee ?? DEFAULT_TRANSFER_FEE} members={[...d.members.filter((x) => isListed(x) && x.id !== memberId).map((x) => ({ id: x.id, name: x.name })).sort((a, b) => a.name.localeCompare(b.name)), ...d.boardWallets.map((w) => ({ id: w.id, name: `${w.name} (board quest fund)` }))]} /></div>
         </section>
       )}
       <section className="card p-4">

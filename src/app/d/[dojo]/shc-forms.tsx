@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { rentBogu, setBogu, transferShc } from "./actions";
+import { fundBoardWallet, rentBogu, setBogu, transferShc } from "./actions";
 
 type S = { error?: string; ok?: string };
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -56,3 +56,21 @@ export function BoguRow({ dojo, m, canEdit }: { dojo: string; m: { id: string; n
   );
 }
 
+
+export function FundBoardWallet({ dojo, board, currency }: { dojo: string; board: string; currency: string }) {
+  const [state, action, pending] = useActionState(fundBoardWallet, {} as S);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2 text-sm">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="board" value={board} />
+      <select name="direction" className="input w-auto" defaultValue="add">
+        <option value="add">Add from the house</option>
+        <option value="back">Return to the house</option>
+      </select>
+      <input name="amount" className="input num w-24" inputMode="numeric" placeholder={currency} required />
+      <input name="note" className="input w-40" placeholder="Note (optional)" maxLength={120} />
+      <button className="btn btn-primary" disabled={pending}>Save</button>
+      <Msg s={state} />
+    </form>
+  );
+}

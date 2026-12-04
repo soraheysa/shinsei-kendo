@@ -1,9 +1,10 @@
 "use client";
+import type { PlateData } from "@/components/GuildPlate";
 import type { Strike } from "@/lib/engine/live";
 import type { SideRules } from "@/lib/engine/modifiers";
 import type { Forecast } from "@/lib/engine/forecast";
 
-export type P = { id: string; name: string; balance: number; rating: number; matches: number; tier: string };
+export type P = { id: string; name: string; balance: number; rating: number; matches: number; tier: string; plate?: PlateData | null };
 
 export const STRIKES: [Strike, string][] = [["M", "Men"], ["K", "Kote"], ["D", "Dō"], ["T", "Tsuki"]];
 export const STRIKE_LABEL: Record<string, string> = { M: "Men", K: "Kote", D: "Dō", T: "Tsuki", H: "Hansoku ippon" };

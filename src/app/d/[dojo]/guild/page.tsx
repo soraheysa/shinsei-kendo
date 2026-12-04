@@ -20,14 +20,14 @@ export default async function Guild({ params }: { params: Promise<{ dojo: string
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Guild Hall</h1>
-        <p className="mt-1 max-w-3xl text-ink-soft">Every member&apos;s plate. The material shows the grade, and a coloured border marks a board seat: one line for a member, a double line for a deputy or CFO, and an ornate border for a head.</p>
+        <p className="mt-1 max-w-3xl text-ink-soft">Every member&apos;s plate. The material shows the grade, and a moving border in the board&apos;s colour marks a board seat: one glint for a member, two brighter glints for a deputy or CFO, and gold bands with a glow for a head.</p>
       </div>
       <section className="card flex flex-wrap gap-x-5 gap-y-2 p-4 text-sm">
         {ORDER.map((k) => <span key={k} className="flex items-center gap-1.5"><MaterialBadge material={k} /> <b>{MATERIALS[k].label}</b> <span className="text-ink-soft">{MATERIALS[k].grades} · {counts.get(k) ?? 0}</span></span>)}
         <span className="w-full" />
         {Object.values(BOARD_FRAME).map((b) => <span key={b.label} className="flex items-center gap-1.5"><span className="inline-block h-3 w-6 rounded-sm" style={{ background: b.color }} /> {b.label} border</span>)}
       </section>
-      <div className="grid justify-items-center gap-5 [&>*]:w-full sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 justify-items-center gap-3 min-[360px]:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
         {plates.map((p) => <GuildPlate key={p.slug} p={p} dojo={dojo} />)}
       </div>
     </div>

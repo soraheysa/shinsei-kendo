@@ -45,7 +45,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
       {!demo && missing.length > 0 && <Notice tone="warn">Please add your {missing.join(" and ")}.</Notice>}
       {plate && (
         <section id="plate" className="card grid items-center gap-5 p-5 sm:grid-cols-[auto_1fr]">
-          <GuildPlate p={plate} />
+          <div className="w-[250px] justify-self-center"><GuildPlate p={plate} /></div>
           <div className="space-y-2">
             <h2 className="h-display text-xl font-semibold">My guild plate</h2>
             <p className="text-sm text-ink-soft">The material follows your grade; a board seat adds a border. Pronouns and date of birth are set below; only your star sign is shown. <Link className="underline" href={`/d/${dojo}/guild`}>See the Guild Hall</Link>.</p>

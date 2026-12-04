@@ -11,7 +11,12 @@ export const QUEST_TYPES: { key: string; label: string; icon: string; subtypes: 
   { key: "donation", label: "Donation", icon: "🎁", subtypes: [
     { key: "equipment", label: "Kendogi & equipment" }, { key: "creative", label: "Creative work" }, { key: "food", label: "Food & drink" }, { key: "other", label: "Others" },
   ] },
+  // A bounty on a player (Sò, 2026-12-04): settles itself from recorded bouts, nobody picks or confirms it.
+  { key: "bounty", label: "Bounty", icon: "🎯", subtypes: [
+    { key: "win", label: "Win against" }, { key: "ippon", label: "Ippon on" },
+  ] },
 ];
+export const isBounty = (t: { category: string }) => t.category === "bounty";
 export const questType = (k: string) => QUEST_TYPES.find((t) => t.key === k) ?? QUEST_TYPES[1];
 export const questSubtype = (k: string, s: string | null | undefined) => (s ? questType(k).subtypes.find((x) => x.key === s)?.label ?? null : null);
 
@@ -32,3 +37,20 @@ export const postingFee = (reward: number, rate = POSTING_FEE) => (reward > 0 ? 
 
 export type PostedAs = "self" | "emb" | "boa" | "bot" | "club";
 export const POSTED_AS_LABEL: Record<PostedAs, string> = { self: "Personal", emb: "EMB", boa: "BoA", bot: "BoT", club: "Club" };
+
+/**
+ * Who collects a bounty from this bout, if anyone: the target's opponent, when they beat the target ("win")
+ * or score at least one ippon on them ("ippon"). The poster of the bounty never collects it.
+ */
+export function bountyCollector(
+  b: { target: string; on: string; poster: string | null },
+  m: { red: string; white: string; redIppons: number; whiteIppons: number; outcome: "red" | "white" | "draw" },
+): string | null {
+  const side = m.red === b.target ? "red" : m.white === b.target ? "white" : null;
+  if (!side) return null;
+  const opp = side === "red" ? m.white : m.red;
+  if (opp === b.poster) return null;
+  const oppSide = side === "red" ? "white" : "red";
+  const hit = b.on === "ippon" ? (oppSide === "red" ? m.redIppons : m.whiteIppons) > 0 : m.outcome === oppSide;
+  return hit ? opp : null;
+}

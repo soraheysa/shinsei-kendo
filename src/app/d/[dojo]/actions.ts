@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
+import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, modifierForItem, type AppliedModifier } from "@/lib/engine/modifiers";
@@ -23,7 +23,7 @@ import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validate
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
-import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, holdsSlot, postingFee, questType, type PostedAs } from "@/lib/engine/quests";
+import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, holdsSlot, postingFee, questType, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
@@ -63,6 +63,7 @@ export async function recordMatch(_: unknown, f: FormData): Promise<{ error?: st
   }).select("id").single();
   if (error) return { error: error.message };
   await settleShc(dojo, inserted.id);
+  await settleBounties(dojo, inserted.id);
   revalidatePath(`/d/${dojo}/shiai`);
   redirect(`/d/${dojo}/shiai`);
 }
@@ -119,6 +120,7 @@ export async function commitLiveMatch(input: {
   }).select("id").single();
   if (error) return { error: error.message };
   await settleShc(input.dojo, inserted.id);
+  await settleBounties(input.dojo, inserted.id);
   if (challengeId) {
     await supabaseService().from("challenges").update({ status: "done", match_id: inserted.id }).eq("id", challengeId);
     // Bets are on the challenger (red) or the opponent (white), whichever side they stood on.
@@ -1608,7 +1610,9 @@ async function settleChallengeBets(dojoId: string, challengeId: string, outcome:
   const svc = supabaseService();
   const { data: open } = await svc.from("bets").select("*").eq("challenge_id", challengeId).eq("status", "open");
   if (!open?.length) return;
-  const { data: bank } = await svc.from("members").select("id").eq("dojo_id", dojoId).eq("is_bank", true).maybeSingle();
+  // Board wallets (SQL 19) are bank rows too; the Central Bank is the one without a board.
+  const { data: banks } = await svc.from("members").select("*").eq("dojo_id", dojoId).eq("is_bank", true);
+  const bank = (banks ?? []).find((b) => !b.wallet_board) ?? null;
   const { data: dj } = await svc.from("dojos").select("rules").eq("id", dojoId).single();
   const winTax = mergeRules(dj?.rules ?? null).betting.winTax;
   const results = settleBets(open.map((b) => ({ id: b.id, member: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds) })), outcome, winTax);
@@ -1633,7 +1637,8 @@ export async function transferShc(_: unknown, f: FormData): Promise<{ error?: st
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in as a member first." };
   const me = d.me.memberId;
-  const to = d.members.find((m) => m.id === str(f, "to") && isListed(m));
+  // A member, or a board wallet (Sò, 2026-12-04: members can chip in to a board's quest fund).
+  const to = d.members.find((m) => m.id === str(f, "to") && isListed(m)) ?? d.boardWallets.find((w) => w.id === str(f, "to"));
   if (!to || to.id === me) return { error: "Pick who to send to." };
   const amount = Math.floor(Number(str(f, "amount").replace(/,/g, "")));
   if (!(amount > 0)) return { error: "Enter a whole amount above 0." };
@@ -1653,12 +1658,35 @@ export async function transferShc(_: unknown, f: FormData): Promise<{ error?: st
   const { error } = await svc.from("ledger").insert(rows);
   if (error) return { error: error.message };
   const { data: prof } = await svc.from("members").select("profile_id").eq("id", to.id).maybeSingle();
-  await notify(d.dojo.id, prof?.profile_id, `${meName} sent you ${fmtNum(amount)} ${cur}`, note || "Transfer", `/d/${dojo}/wallet`);
+  if (prof?.profile_id) await notify(d.dojo.id, prof.profile_id, `${meName} sent you ${fmtNum(amount)} ${cur}`, note || "Transfer", `/d/${dojo}/wallet`);
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: `Sent ${fmtNum(amount)} ${cur} to ${to.name} (fee ${fmtNum(fee)}).` };
 }
 
 type Dojo = NonNullable<Awaited<ReturnType<typeof loadDojo>>>;
+
+/** Owner/admin: move SHC from the house into a board wallet, or back to the house. */
+export async function fundBoardWallet(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me) return { error: "Sign in first." };
+  if (!isAdmin(d.me)) return { error: "Only the owner and admins fund board wallets." };
+  const w = boardWallet(d, str(f, "board"));
+  if (!w) return { error: "Run SQL 19 (board wallets) in Supabase first." };
+  const amount = Math.floor(Number(str(f, "amount").replace(/,/g, "")));
+  if (!(amount > 0)) return { error: "Enter a whole amount above 0." };
+  const back = str(f, "direction") === "back";
+  if (back && amount > (balances(d).get(w.id) ?? 0)) return { error: `The ${w.name} only has ${fmtNum(balances(d).get(w.id) ?? 0)} ${d.dojo.currency}.` };
+  const bank = d.members.find((m) => m.isBank);
+  const note = str(f, "note").slice(0, 120);
+  const { error } = await supabaseService().from("ledger").insert({
+    dojo_id: d.dojo.id, from_member: back ? w.id : bank?.id ?? null, to_member: back ? bank?.id ?? null : w.id, amount,
+    kind: back ? "adjustment" : "grant", memo: `${back ? "Returned to the house" : "Board fund"} · ${w.name}${note ? ` · ${note}` : ""}`, created_by: d.me.profileId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `${back ? "Returned" : "Added"} ${fmtNum(amount)} ${d.dojo.currency} ${back ? "from" : "to"} the ${w.name}.` };
+}
 
 async function questCtx(f: FormData) {
   const dojo = str(f, "dojo");
@@ -1677,11 +1705,17 @@ const tryState = async (fn: () => Promise<string>): Promise<{ error?: string; ok
 /** Can this person manage (edit, take down) this quest? Level 3+, or the member who posted a personal quest. */
 const canManageQuest = (d: Dojo, t: { postedAs: string; posterMember: string | null }, me: Parameters<typeof isLevel3>[0] & { memberId: string | null }) =>
   isLevel3(me) || (t.postedAs === "self" && t.posterMember === me.memberId);
-/** Who approves a board quest: that board's Head (owner/admin if no Head is seated). */
-const boardHeads = (d: Dojo, board: string) => {
-  const heads = d.boards.filter((b) => b.board === board && b.position === "head").map((b) => b.memberId);
-  return heads.length ? heads : d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
+const admins = (d: Dojo) => d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
+/**
+ * Who approves a quest a board member proposed (Sò, 2026-12-04): for a board quest, that board's Head;
+ * for a club quest, any board Head; owner and admins always can. Never the poster.
+ */
+const questApprovers = (d: Dojo, postedAs: string, poster: string | null) => {
+  const heads = d.boards.filter((b) => b.position === "head" && (postedAs === "club" || b.board === postedAs)).map((b) => b.memberId);
+  return [...new Set([...heads, ...admins(d)])].filter((id) => id !== poster);
 };
+/** The board wallet that pays a board quest (null for club and personal quests). */
+const questWallet = (d: Dojo, postedAs: string) => (["emb", "boa", "bot"].includes(postedAs) ? boardWallet(d, postedAs) : null);
 
 function questFields(f: FormData) {
   const title = str(f, "title"), reward = Math.floor(Number(str(f, "reward").replace(/,/g, "")));
@@ -1690,15 +1724,18 @@ function questFields(f: FormData) {
   const category = QUEST_TYPES.some((t) => t.key === str(f, "category")) ? str(f, "category") : "chore";
   const sub = str(f, "subtype");
   const subtype = questType(category).subtypes.some((s) => s.key === sub) ? sub : null;
-  return { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: f.get("repeatable") === "on", category, subtype };
+  if (category === "bounty" && !subtype) throw new Error("Pick what the bounty is for: a win against the player, or an ippon on them.");
+  // A bounty pays once, to the first fighter who meets it.
+  return { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: category !== "bounty" && f.get("repeatable") === "on", category, subtype };
 }
 
 /**
  * Post a quest (Sò, 2026-12-04).
- *  - "self": any member; the reward is held from their wallet plus a 5% posting fee to the house. One completion.
- *  - "emb" / "boa" / "bot": Level 3+ on behalf of a board they sit on; paid by the club. Waits for that
- *    board's Head unless the poster is Level 2+ (owner/admin) or is that Head.
- *  - "club": owner/admin only; paid by the club, no approval.
+ *  - "self": any member; the reward is held from their wallet plus a 5% posting fee to the house. One completion. No approval.
+ *  - "emb" / "boa" / "bot": Level 3+ for a board they sit on; paid from that board's wallet when each completion is confirmed.
+ *  - "club": Level 3+; paid by the house.
+ *  Board and club quests proposed by a board member wait for approval (that board's Head, any Head for a club quest,
+ *  or owner/admin; never the poster). Owner and admins (Level 2+) post without approval.
  */
 export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   return tryState(async () => {
@@ -1708,6 +1745,12 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
     const admin = isAdmin(me);
     const svc = supabaseService();
     const row: Record<string, unknown> = { dojo_id: d.dojo.id, ...q, created_by: me.profileId, posted_as: as, poster_member: me.memberId };
+    if (q.category === "bounty") {
+      const target = d.members.find((m) => m.id === str(f, "target") && isListed(m));
+      if (!target) throw new Error("Pick the player the bounty is on.");
+      if (target.id === me.memberId) throw new Error("You can't put a bounty on yourself.");
+      row.target_member = target.id;
+    }
     let note = "";
     if (as === "self") {
       const fee = postingFee(q.reward, d.rules.shc.questFee ?? POSTING_FEE);
@@ -1724,30 +1767,35 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
       if (le) { await svc.from("tasks").delete().eq("id", task.id); throw new Error(le.message); }
       note = ` ${fmtNum(q.reward)} ${d.dojo.currency} is held for the reward and the fee was ${fmtNum(fee)}.`;
     } else {
-      if (as === "club" && !admin) throw new Error("Only the owner and admins post as the club.");
+      if (!isLevel3(me)) throw new Error("Only board members (Level 3) and above post board or club quests.");
       if (as !== "club") {
-        if (!isLevel3(me)) throw new Error("Only board members (Level 3) and above post for a board.");
         const seat = d.boards.find((b) => b.memberId === me.memberId && b.board === as);
         if (!seat && !admin) throw new Error(`You don't sit on ${POSTED_AS_LABEL[as]}.`);
-        const needs = !admin && seat?.position !== "head";
-        row.approval = needs ? "pending" : "approved";
-        if (needs) note = ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} approves.`;
+        const w = questWallet(d, as);
+        if (!w) throw new Error("Run SQL 19 (board wallets) in Supabase first.");
+        const have = balances(d).get(w.id) ?? 0;
+        if (q.reward > have) throw new Error(`The ${w.name} has ${fmtNum(have)} ${d.dojo.currency}, not enough for a ${fmtNum(q.reward)} reward. Ask an admin to fund it, or send ${d.dojo.currency} to it from your wallet.`);
       }
+      row.approval = admin ? "approved" : "pending";
+      if (!admin) note = as === "club" ? " It goes on the board once a board Head, the owner or an admin approves." : ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} (or the owner or an admin) approves.`;
       const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
       if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : error.message);
-      if (row.approval === "pending") await notifyMembers(d.dojo.id, boardHeads(d, as).filter((id) => id !== me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, `/d/${dojo}/quests#approve-${task.id}`);
+      if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, `/d/${dojo}/quests#approve-${task.id}`);
     }
     revalidatePath(`/d/${dojo}`, "layout");
     return `Posted “${q.title}”.${note}`;
   });
 }
 
-/** Head of the board (or owner/admin): approve or reject a board quest. */
+/** Approve or reject a proposed board or club quest (see questApprovers). */
 async function decideQuestPost(f: FormData, ok: boolean) {
   const { dojo, d, me } = await questCtx(f);
   const t = d.tasks.find((x) => x.id === str(f, "id") && x.approval === "pending");
   if (!t) throw new Error("That quest was already handled.");
-  if (!isAdmin(me) && !boardHeads(d, t.postedAs).includes(me.memberId)) throw new Error(`Only the Head of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"} approves this.`);
+  if (t.posterMember === me.memberId) throw new Error("Someone else approves a quest you proposed.");
+  if (!questApprovers(d, t.postedAs, t.posterMember).includes(me.memberId)) throw new Error(t.postedAs === "club" ? "A board Head, the owner or an admin approves club quests." : `Only the Head of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"} (or the owner or an admin) approves this.`);
+  const w = questWallet(d, t.postedAs);
+  if (ok && w && (balances(d).get(w.id) ?? 0) < t.reward) throw new Error(`The ${w.name} can't cover the ${fmtNum(t.reward)} reward right now. Fund it first.`);
   const svc = supabaseService();
   await svc.from("tasks").update({ approval: ok ? "approved" : "rejected", active: ok, approved_by: me.profileId }).eq("id", t.id);
   if (t.posterMember) {
@@ -1768,6 +1816,7 @@ export async function updateTask(_: unknown, f: FormData): Promise<{ error?: str
     if (!canManageQuest(d, t, me)) throw new Error("You can't edit this quest.");
     const q = questFields(f);
     if (t.postedAs === "self") { q.reward = t.reward; q.repeatable = false; }
+    if ((t.category === "bounty") !== (q.category === "bounty")) throw new Error("A bounty stays a bounty: post a new quest instead.");
     const { error } = await svc().from("tasks").update(q).eq("id", t.id);
     if (error) throw new Error(error.message);
     revalidatePath(`/d/${dojo}`, "layout");
@@ -1816,8 +1865,9 @@ const questDone = (d: Dojo, taskId: string, memberId: string) =>
 const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.memberId === memberId && holdsSlot(c.status)).length;
 
 /** Can this member take this quest? Returns a reason when not. */
-function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null }, memberId: string, who: string): string | null {
+function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null; category: string }, memberId: string, who: string): string | null {
   if (!t.active || t.approval !== "approved") return "That quest is off the board.";
+  if (t.category === "bounty") return "A bounty isn't picked: it pays out by itself when a recorded bout meets it.";
   if (t.postedAs === "self" && t.posterMember === memberId) return "You can't take your own quest.";
   if (t.postedAs === "self" && d.taskClaims.some((c) => c.taskId === t.id && holdsSlot(c.status))) return "Someone is already on this quest.";
   if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === memberId && holdsSlot(c.status))) return `${who} already on this quest.`;
@@ -1897,10 +1947,42 @@ export async function abandonQuest(f: FormData) {
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
-async function payTask(d: Dojo, t: { title: string; reward: number }, memberId: string, by: string, dojo: string) {
+/**
+ * Pay out every open bounty this bout meets (Sò, 2026-12-04). The first fighter to meet a bounty collects it,
+ * it comes off the board, and the payout is logged as a confirmed quest. Never fails the bout that triggered it.
+ */
+async function settleBounties(dojo: string, matchId: string) {
+  try {
+    const d = await loadDojo(dojo);
+    if (!d) return;
+    const svc = supabaseService();
+    const { data: m } = await svc.from("matches").select("red_id, white_id, red_marks, white_marks, outcome").eq("id", matchId).maybeSingle();
+    if (!m) return;
+    const redIppons = countIppons(m.red_marks ?? []), whiteIppons = countIppons(m.white_marks ?? []);
+    const bout = { red: m.red_id, white: m.white_id, redIppons, whiteIppons, outcome: (m.outcome as Outcome | null) ?? decideOutcome(redIppons, whiteIppons) };
+    for (const t of d.tasks.filter((x) => x.category === "bounty" && x.active && x.approval === "approved" && x.target)) {
+      const winner = bountyCollector({ target: t.target!, on: t.subtype ?? "win", poster: t.posterMember }, bout);
+      if (!winner) continue;
+      const w = questWallet(d, t.postedAs);
+      if (w && (balances(d).get(w.id) ?? 0) < t.reward) continue; // an empty board wallet: the bounty stays up until it's funded
+      // Take it off the board first so a second bout can't pay it twice.
+      const { data: took } = await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id).eq("active", true).select("id");
+      if (!took?.length) continue;
+      const now = new Date().toISOString();
+      await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: winner, status: "approved", note: "Bounty collected in a recorded bout", done_at: now, decided_at: now });
+      await payTask(d, t, winner, d.me?.profileId ?? null, dojo);
+    }
+  } catch (e) {
+    console.error("settleBounties", e);
+  }
+}
+
+/** Pay a quest: a board quest from that board's wallet, anything else from the house. */
+async function payTask(d: Dojo, t: { title: string; reward: number; postedAs: string }, memberId: string, by: string | null, dojo: string) {
   const svc = supabaseService();
   const bank = d.members.find((m) => m.isBank);
-  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: memberId, amount: t.reward, kind: "grant", memo: `Quest · ${t.title}`, created_by: by });
+  const w = questWallet(d, t.postedAs);
+  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: w?.id ?? bank?.id ?? null, to_member: memberId, amount: t.reward, kind: "grant", memo: `Quest · ${t.title}`, created_by: by });
   if (error) throw new Error(error.message);
   const { data: prof } = await svc.from("members").select("profile_id").eq("id", memberId).maybeSingle();
   await notify(d.dojo.id, prof?.profile_id, `Quest confirmed: +${fmtNum(t.reward)} ${d.dojo.currency}`, t.title, `/d/${dojo}/wallet`);
@@ -1914,6 +1996,8 @@ async function decideTask(f: FormData, approve: boolean) {
   const t = d.tasks.find((x) => x.id === c.taskId);
   if (!t) throw new Error("Quest not found.");
   if (!canManageQuest(d, t, me)) throw new Error("Board members (Level 3) and above, or the member who posted it, confirm quests.");
+  const w = approve ? questWallet(d, t.postedAs) : null;
+  if (w && (balances(d).get(w.id) ?? 0) < t.reward) throw new Error(`The ${w.name} has only ${fmtNum(balances(d).get(w.id) ?? 0)} ${d.dojo.currency}; fund it before confirming this ${fmtNum(t.reward)} quest.`);
   const svc = supabaseService();
   const { data: upd } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString() }).eq("id", c.id).eq("status", c.status).select("id");
   if (!upd?.length) throw new Error("That quest was already handled.");

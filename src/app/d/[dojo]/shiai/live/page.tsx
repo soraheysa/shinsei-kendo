@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { balances, isRecorder, loadDojo, standings, isListed } from "@/lib/data";
 import { Notice } from "@/components/ui";
+import { plateFor } from "@/lib/plateData";
 import { LiveRecorder } from "./LiveRecorder";
 import { usesFlatStake } from "@/lib/engine/stake";
 
@@ -22,7 +23,7 @@ export default async function LivePage({ params, searchParams }: { params: Promi
         currency={d.dojo.currency}
         players={d.members.filter((m) => isListed(m)).map((m) => {
           const s = table.get(m.id);
-          return { id: m.id, name: m.name, balance: bal.get(m.id) ?? 0, rating: s?.rating ?? d.rules.elo.defaultRating, matches: s?.matches ?? 0, tier: s?.tier.name ?? "" };
+          return { id: m.id, name: m.name, balance: bal.get(m.id) ?? 0, rating: s?.rating ?? d.rules.elo.defaultRating, matches: s?.matches ?? 0, tier: s?.tier.name ?? "", plate: plateFor(d, m.id, table) };
         }).sort((a, b) => a.name.localeCompare(b.name))}
         cfg={d.rules.recorder}
         elo={d.rules.elo}
