@@ -49,7 +49,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
-        {plate && <GuildPlate p={plate} />}
+        {plate && <div className="w-[240px]"><GuildPlate p={plate} /></div>}
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
           <h1 className="h-display text-4xl font-semibold">{member.name}{titleOf(d, member.id) && <span className="ml-3 align-middle text-base font-normal text-ink-soft">★ {titleOf(d, member.id)}</span>}</h1>

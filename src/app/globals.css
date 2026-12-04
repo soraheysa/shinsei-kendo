@@ -194,10 +194,33 @@ table.tbl th.text-right, table.tbl td.text-right { text-align: right; }
 .plate-emboss { text-shadow: 0 1px 0 rgb(255 255 255 / .35), 0 -1px 0 rgb(0 0 0 / .25); }
 .mat-wood .plate-emboss, .mat-bronze .plate-emboss, .mat-celestial .plate-emboss { text-shadow: 0 1px 0 rgb(0 0 0 / .45), 0 0 10px rgb(255 220 140 / .25); }
 
-/* Board frame: colour per board; rank 1 single, 2 double, 3 ornate (double + glow + corner crests). */
-.plate-frame { border: 3px solid var(--frame); }
-.plate-frame[data-rank="2"] { border-width: 5px; border-style: double; }
-.plate-frame[data-rank="3"] { border-width: 6px; border-style: double; box-shadow: 0 0 0 2px color-mix(in srgb, var(--frame) 40%, #f2c14e), 0 0 22px color-mix(in srgb, var(--frame) 45%, transparent); }
+/* Plate frame (Sò, 2026-12-04). The plate is tsuba-shaped with clip-path, so the frame is the outer layer showing
+   around the inset plate. No board seat: a thin dark rim. Board seat: the board's colour with light running round it,
+   rank 1 (member) one slow glint, rank 2 (deputy / CFO) two brighter glints, rank 3 (head) gold and colour bands,
+   faster, with a pulsing glow. All motion stops under prefers-reduced-motion. */
+@property --plate-a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.plate-frame { background: rgb(0 0 0 / .28); }
+.plate-celestial { background: linear-gradient(135deg, #8a6a1c, #f6dc8a, #b8902e, #fff1b8, #8a6a1c); }
+.plate-board { background: conic-gradient(from var(--plate-a), var(--frame) 0deg, var(--frame) 300deg, color-mix(in srgb, var(--frame) 30%, #fff) 330deg, var(--frame) 360deg); }
+.plate-board[data-rank="2"] { background: conic-gradient(from var(--plate-a), var(--frame) 0deg 120deg, color-mix(in srgb, var(--frame) 25%, #fff) 150deg, var(--frame) 180deg 300deg, color-mix(in srgb, var(--frame) 25%, #fff) 330deg, var(--frame) 360deg); }
+.plate-board[data-rank="3"] { background: conic-gradient(from var(--plate-a), var(--frame), #f2c14e 45deg, #fff6d0 60deg, #f2c14e 75deg, var(--frame) 120deg, var(--frame) 180deg, #f2c14e 225deg, #fff6d0 240deg, #f2c14e 255deg, var(--frame) 300deg, var(--frame)); }
+.plate-outer[data-rank="2"] { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--frame, #000) 35%, transparent)); }
+.plate-outer[data-rank="3"] { filter: drop-shadow(0 0 6px color-mix(in srgb, #f2c14e 70%, transparent)); }
+@media (prefers-reduced-motion: no-preference) {
+  .plate-board { animation: plate-spin 6s linear infinite; }
+  .plate-board[data-rank="2"] { animation-duration: 4.5s; }
+  .plate-board[data-rank="3"] { animation-duration: 3s; }
+  .plate-outer[data-rank="3"] { animation: plate-glow 2.4s ease-in-out infinite; }
+}
+@keyframes plate-spin { to { --plate-a: 360deg; } }
+@keyframes plate-glow {
+  0%, 100% { filter: drop-shadow(0 0 4px rgb(242 193 78 / .45)); }
+  50% { filter: drop-shadow(0 0 12px rgb(242 193 78 / .9)); }
+}
 
-/* The small badge next to a name: material only. */
-.mat-badge { display: inline-block; width: 1rem; height: 1rem; border-radius: 3px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); overflow: hidden; }
+/* The small badge next to a name: material only, in the same tsuba outline. */
+.mat-badge {
+  display: inline-block; width: 1rem; height: 1rem; vertical-align: -2px;
+  clip-path: polygon(calc(100% - 6px) 0px, calc(100% - 4.75px) 0.33px, calc(100% - 3.83px) 1.25px, calc(100% - 3.5px) 2.5px, calc(100% - 3.5px) 3.5px, calc(100% - 2.5px) 3.5px, calc(100% - 1.25px) 3.83px, calc(100% - 0.33px) 4.75px, calc(100% - 0px) 6px, calc(100% - 0px) calc(100% - 6px), calc(100% - 0.33px) calc(100% - 4.75px), calc(100% - 1.25px) calc(100% - 3.83px), calc(100% - 2.5px) calc(100% - 3.5px), calc(100% - 3.5px) calc(100% - 3.5px), calc(100% - 3.5px) calc(100% - 2.5px), calc(100% - 3.83px) calc(100% - 1.25px), calc(100% - 4.75px) calc(100% - 0.33px), calc(100% - 6px) calc(100% - 0px), 6px calc(100% - 0px), 4.75px calc(100% - 0.33px), 3.83px calc(100% - 1.25px), 3.5px calc(100% - 2.5px), 3.5px calc(100% - 3.5px), 2.5px calc(100% - 3.5px), 1.25px calc(100% - 3.83px), 0.33px calc(100% - 4.75px), 0px calc(100% - 6px), 0px 6px, 0.33px 4.75px, 1.25px 3.83px, 2.5px 3.5px, 3.5px 3.5px, 3.5px 2.5px, 3.83px 1.25px, 4.75px 0.33px, 6px 0px);
+}
+.mat-badge.mat-celestial { box-shadow: none; }

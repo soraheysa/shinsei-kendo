@@ -8,7 +8,7 @@ const Msg = ({ s }: { s: S }) => (<>{s?.error && <p className="w-full text-sm te
 
 export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string }
 
-export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC" }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string }) {
+export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC", players = [] }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string; players?: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(quest ? updateTask : createTask, {} as S);
   const [cat, setCat] = useState(quest?.category ?? "stamina");
   const [as, setAs] = useState(quest?.postedAs ?? postAs?.[0]?.key ?? "self");
@@ -29,7 +29,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
       )}
       <label className="space-y-1">Type
         <select name="category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}>
-          {QUEST_TYPES.map((t) => <option key={t.key} value={t.key}>{t.icon} {t.label}</option>)}
+          {QUEST_TYPES.filter((t) => !quest || (t.key === "bounty") === (quest.category === "bounty")).map((t) => <option key={t.key} value={t.key}>{t.icon} {t.label}</option>)}
         </select>
       </label>
       {subs.length > 0 ? (
@@ -39,11 +39,21 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
           </select>
         </label>
       ) : <div />}
+      {cat === "bounty" && !quest && (
+        <label className="space-y-1 sm:col-span-2">Bounty on
+          <select name="target" className="input" required defaultValue="">
+            <option value="" disabled>Pick a player…</option>
+            {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <span className="block text-xs text-ink-soft">Pays out by itself: the first fighter whose recorded bout meets it collects. Nobody picks or confirms a bounty.</span>
+        </label>
+      )}
       <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder="e.g. 300 hayasuburi after practice" required maxLength={120} /></label>
       <label className="space-y-1 sm:col-span-2">Details<textarea name="description" className="input" rows={3} defaultValue={quest?.description ?? ""} placeholder="What counts as done, who to show it to, deadline…" maxLength={1000} /></label>
       <label className="space-y-1">Reward ({currency})<input name="reward" className="input num" inputMode="numeric" defaultValue={quest?.reward} required readOnly={!!quest && personal} onChange={(e) => setReward(Math.floor(Number(e.target.value.replace(/\D/g, ""))) || 0)} /></label>
       {personal
         ? <p className="self-end pb-2 text-xs text-ink-soft">{quest ? "A personal quest's reward is fixed once posted. It pays out once." : <>Paid from your wallet: <b className="num">{reward.toLocaleString("en-US")}</b> held for the reward + <b className="num">{fee.toLocaleString("en-US")}</b> fee ({Math.round(feeRate * 100)}%) = <b className="num">{(reward + fee).toLocaleString("en-US")}</b> {currency}{balance != null && reward + fee > balance ? <span className="text-shu"> (you have {balance.toLocaleString("en-US")})</span> : null}. Pays out once; withdraw it before anyone takes it to get the reward back.</>}</p>
+        : cat === "bounty" ? <p className="self-end pb-2 text-xs text-ink-soft">A bounty pays once.</p>
         : <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" name="repeatable" defaultChecked={quest?.repeatable} /> Can be done more than once</label>}
       <button className="btn btn-primary sm:col-span-2" disabled={pending}>{quest ? "Save quest" : "Post quest"}</button>
       <Msg s={state} />

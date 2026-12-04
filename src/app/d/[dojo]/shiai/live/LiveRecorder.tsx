@@ -17,6 +17,7 @@ import { positionNames, positionalPairs, teamBoutRules, teamStatus, type TeamBou
 import type { EloParams, RecorderParams } from "@/lib/engine/types";
 import { createTeamMatch, finishTeamMatch } from "../../actions";
 import { Bout, type BoutResult, type BoutSetup } from "./Bout";
+import { GuildPlate } from "@/components/GuildPlate";
 import { Stepper, WinBar, describeSide, pct, type P } from "./shared";
 
 type Kind = "individual" | "team";
@@ -361,9 +362,12 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
             const opp = side === "red" ? "Shiro" : "Aka";
             return (
               <div key={side} className={`card space-y-3 p-4 ${side === "red" ? "border-t-8 border-t-shu" : "border-t-8 border-t-ink"}`}>
-                <div>
-                  <div className="text-xs font-semibold uppercase tracking-wider text-ink-soft">{side === "red" ? "Aka" : "Shiro"} · {byId(side === "red" ? b.red : b.white)?.tier}</div>
-                  <div className="h-display text-2xl font-semibold">{name(side === "red" ? b.red : b.white)}</div>
+                <div className="flex items-center gap-3">
+                  {byId(side === "red" ? b.red : b.white)?.plate && <div className="w-[130px] shrink-0"><GuildPlate p={byId(side === "red" ? b.red : b.white)!.plate!} size="sm" /></div>}
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-ink-soft">{side === "red" ? "Aka" : "Shiro"} · {byId(side === "red" ? b.red : b.white)?.tier}</div>
+                    <div className="h-display text-2xl font-semibold">{name(side === "red" ? b.red : b.white)}</div>
+                  </div>
                 </div>
                 {(["buff", "nerf"] as const).map((kind) => (
                   <div key={kind}>

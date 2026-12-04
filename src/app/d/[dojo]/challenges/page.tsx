@@ -8,6 +8,8 @@ import { betChances, poolTotals, quoteOdds } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { stakeOutcome, usesFlatStake } from "@/lib/engine/stake";
 import { Notice } from "@/components/ui";
+import { GuildPlate } from "@/components/GuildPlate";
+import { plateFor } from "@/lib/plateData";
 import { WinBar } from "../shiai/live/shared";
 import { removeChallengeModifier, respondChallenge, startChallenge } from "../actions";
 import { BetForm, ChallengeForm, ModifierForm, ScheduleForm } from "./forms";
@@ -28,6 +30,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const estimate = (a: string, b: string) => forecast({ eloExpected: expectedScore(rating(a), rating(b), est.scale), rules: resolveRules([]), secondsLeft: est.regulationSec });
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const rating = (id: string) => t.get(id)?.rating ?? d.rules.elo.defaultRating;
+  // A fighter's guild plate (Sò, 2026-12-04: plates show up where you meet another member).
+  const plate = (id: string) => { const p = plateFor(d, id, t); return p ? <GuildPlate p={p} dojo={dojo} size="sm" /> : null; };
   const players = d.members.filter((m) => isListed(m) && m.id !== me && m.bogu).map((m) => ({ id: m.id, name: m.name, rating: rating(m.id) })).sort((a, b) => a.name.localeCompare(b.name));
   const everyone = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
   const incoming = d.challenges.filter((c) => c.status === "pending" && c.opponent === me);
@@ -56,6 +60,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
           <ul className="mt-3 divide-y divide-line">
             {incoming.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
+                <div className="w-[150px] shrink-0">{plate(c.challenger)}</div>
                 <div className="min-w-[240px] flex-1 space-y-1">
                   <div className="font-semibold">{name(c.challenger)} challenged you</div>
                   <div className="text-sm text-ink-soft">{meta(c)}{c.message && <> · “{c.message}”</>}</div>
@@ -93,6 +98,12 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${c.status === "live" ? "bg-shu text-white" : "border border-line text-ink-soft"}`}>{c.status === "live" ? "On court" : "Betting open"}</span>
                 </div>
+                {!c.team && (
+                  <div className="grid grid-cols-2 justify-items-center gap-2">
+                    {plate(c.challenger)}
+                    {plate(c.opponent)}
+                  </div>
+                )}
                 {c.team && (
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {(["red", "white"] as const).map((sde) => (

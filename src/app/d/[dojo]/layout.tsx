@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isEmb, isOfficial, isRecorder, loadDojo } from "@/lib/data";
+import { isEmb, isOfficial, isRecorder, loadDojo, seesBoardWallet } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { NavGroup, NavLink, type NavItem } from "@/components/NavLink";
 import { signOut } from "./actions";
@@ -28,6 +28,7 @@ export default async function DojoLayout({ children, params }: { children: React
     { label: "SHC Market & Wallet", items: [
       { label: "Market", href: `${base}/shop` },
       { label: "Wallet", href: `${base}/wallet` },
+      ...(d.mode === "live" && (["emb", "boa", "bot"] as const).some((b) => seesBoardWallet(d, b)) ? [{ label: "Board Wallets", href: `${base}/boards` }] : []),
     ] },
     { label: "More", items: [
       { label: "Kendo Game", href: `${base}/game` },
