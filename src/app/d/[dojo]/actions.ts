@@ -22,6 +22,8 @@ import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester 
 import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
+import { MAX_ACTIVE_QUESTS, QUEST_TYPES, abandonPenalty, holdsSlot, questType } from "@/lib/engine/quests";
+import { abandonsThisSemester } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -1653,102 +1655,185 @@ export async function transferShc(_: unknown, f: FormData): Promise<{ error?: st
   return { ok: `Sent ${fmtNum(amount)} ${cur} to ${to.name} (fee ${fmtNum(fee)}).` };
 }
 
+type Dojo = NonNullable<Awaited<ReturnType<typeof loadDojo>>>;
+
 async function taskGuard(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d || d.mode !== "live" || !d.me || !isLevel3(d.me)) throw new Error("Board members (Level 3) and above manage tasks.");
+  if (!d || d.mode !== "live" || !d.me || !isLevel3(d.me)) throw new Error("Board members (Level 3) and above manage quests.");
   return { dojo, d, me: d.me };
 }
+const tryState = async (fn: () => Promise<string>): Promise<{ error?: string; ok?: string }> => {
+  try { return { ok: await fn() }; } catch (e) { return { error: (e as Error).message }; }
+};
 
-/** Level 3+: post a task members can complete for SHC. */
-export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
-  try {
-    const { dojo, d, me } = await taskGuard(f);
-    const title = str(f, "title"), reward = Math.floor(Number(str(f, "reward")));
-    if (!title) return { error: "Give the task a title." };
-    if (!(reward > 0)) return { error: "Set a reward above 0." };
-    const { error } = await supabaseService().from("tasks").insert({ dojo_id: d.dojo.id, title: title.slice(0, 120), description: str(f, "description").slice(0, 600) || null, reward, repeatable: f.get("repeatable") === "on", created_by: me.profileId });
-    if (error) return { error: error.message };
-    revalidatePath(`/d/${dojo}`, "layout");
-    return { ok: `Posted “${title}”.` };
-  } catch (e) { return { error: (e as Error).message }; }
+function questFields(f: FormData) {
+  const title = str(f, "title"), reward = Math.floor(Number(str(f, "reward").replace(/,/g, "")));
+  if (!title) throw new Error("Give the quest a title.");
+  if (!(reward > 0)) throw new Error("Set a reward above 0.");
+  const category = QUEST_TYPES.some((t) => t.key === str(f, "category")) ? str(f, "category") : "chore";
+  const sub = str(f, "subtype");
+  const subtype = questType(category).subtypes.some((s) => s.key === sub) ? sub : null;
+  return { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: f.get("repeatable") === "on", category, subtype };
 }
 
-/** Level 3+: close or reopen a task. */
+/** Level 3+: post a quest. */
+export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  return tryState(async () => {
+    const { dojo, d, me } = await taskGuard(f);
+    const q = questFields(f);
+    const { error } = await supabaseService().from("tasks").insert({ dojo_id: d.dojo.id, ...q, created_by: me.profileId });
+    if (error) throw new Error(error.message.includes("category") ? "Run SQL 16 (quests) in Supabase first." : error.message);
+    revalidatePath(`/d/${dojo}`, "layout");
+    return `Posted “${q.title}”.`;
+  });
+}
+
+/** Level 3+: change a quest's info. Members already on it keep the reward shown when it's confirmed. */
+export async function updateTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  return tryState(async () => {
+    const { dojo, d } = await taskGuard(f);
+    const t = d.tasks.find((x) => x.id === str(f, "id"));
+    if (!t) throw new Error("Quest not found.");
+    const q = questFields(f);
+    const { error } = await supabaseService().from("tasks").update(q).eq("id", t.id);
+    if (error) throw new Error(error.message);
+    revalidatePath(`/d/${dojo}`, "layout");
+    return "Saved.";
+  });
+}
+
+/** Level 3+: take a quest off the board (or put it back). Members on it can still finish it. */
 export async function toggleTask(f: FormData) {
   const { dojo, d } = await taskGuard(f);
   const t = d.tasks.find((x) => x.id === str(f, "id"));
-  if (!t) throw new Error("Task not found.");
+  if (!t) throw new Error("Quest not found.");
   await supabaseService().from("tasks").update({ active: !t.active }).eq("id", t.id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
-const taskDone = (d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, taskId: string, memberId: string) =>
-  d.taskClaims.some((c) => c.taskId === taskId && c.memberId === memberId && c.status !== "rejected");
+/** Level 3+: delete a quest nobody has picked yet. */
+export async function deleteTask(f: FormData) {
+  const { dojo, d } = await taskGuard(f);
+  const t = d.tasks.find((x) => x.id === str(f, "id"));
+  if (!t) throw new Error("Quest not found.");
+  if (d.taskClaims.some((c) => c.taskId === t.id)) throw new Error("Members have picked this quest, so it can only be removed from the board.");
+  await supabaseService().from("tasks").delete().eq("id", t.id);
+  revalidatePath(`/d/${dojo}`, "layout");
+}
 
-/** A member says they completed a task. */
-export async function claimTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+const questDone = (d: Dojo, taskId: string, memberId: string) =>
+  d.taskClaims.some((c) => c.taskId === taskId && c.memberId === memberId && ["active", "pending", "approved"].includes(c.status));
+const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.memberId === memberId && holdsSlot(c.status)).length;
+
+/** Can this member take this quest? Returns a reason when not. */
+function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean }, memberId: string, who: string): string | null {
+  if (!t.active) return "That quest is off the board.";
+  if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === memberId && holdsSlot(c.status))) return `${who} already on this quest.`;
+  if (!t.repeatable && questDone(d, t.id, memberId)) return `${who} already done this quest.`;
+  if (slotsUsed(d, memberId) >= MAX_ACTIVE_QUESTS) return `${who} already on ${MAX_ACTIVE_QUESTS} quests. Finish or abandon one first.`;
+  return null;
+}
+
+/** A member picks a quest (max 3 at once). */
+export async function pickQuest(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
   if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in as a member first." };
-  const t = d.tasks.find((x) => x.id === str(f, "task") && x.active);
-  if (!t) return { error: "That task is closed." };
-  const me = d.me.memberId;
-  if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === me && c.status === "pending")) return { error: "You already sent this one; it's waiting for the board." };
-  if (!t.repeatable && taskDone(d, t.id, me)) return { error: "You've already done this task." };
-  const { error } = await supabaseService().from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: me, note: str(f, "note").slice(0, 300) || null });
-  if (error) return { error: error.message };
-  const board = d.members.filter((m) => !m.isBank && isLevel3({ role: m.role }) && m.id !== me).map((m) => m.id);
-  await notifyMembers(d.dojo.id, board, "Task to confirm", `${d.members.find((m) => m.id === me)?.name}: ${t.title}`, `/d/${dojo}/tasks`);
+  const t = d.tasks.find((x) => x.id === str(f, "task"));
+  if (!t) return { error: "Quest not found." };
+  const p = pickProblem(d, t, d.me.memberId, "You're");
+  if (p) return { error: p.replace("You're already done", "You've already done") };
+  const { error } = await supabaseService().from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: d.me.memberId, status: "active" });
+  if (error) return { error: error.message.includes("status") ? "Run SQL 16 (quests) in Supabase first." : error.message };
   revalidatePath(`/d/${dojo}`, "layout");
-  return { ok: "Sent. A board member confirms it and the reward lands in your wallet." };
+  return { ok: `Quest taken: ${t.title}. Report it when it's done.` };
 }
 
-async function payTask(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, t: { title: string; reward: number }, memberId: string, by: string, dojo: string) {
+/** Level 3+: give a quest to a member. */
+export async function assignQuest(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  return tryState(async () => {
+    const { dojo, d, me } = await taskGuard(f);
+    const t = d.tasks.find((x) => x.id === str(f, "task"));
+    const m = d.members.find((x) => x.id === str(f, "member") && isListed(x));
+    if (!t || !m) throw new Error("Pick a quest and a member.");
+    const p = pickProblem(d, t, m.id, `${m.name} is`);
+    if (p) throw new Error(p.replace(" is already done", " has already done"));
+    const svc = supabaseService();
+    const { error } = await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: m.id, status: "active", assigned_by: me.profileId });
+    if (error) throw new Error(error.message);
+    const { data: prof } = await svc.from("members").select("profile_id").eq("id", m.id).maybeSingle();
+    await notify(d.dojo.id, prof?.profile_id, `New quest: ${t.title}`, `+${fmtNum(t.reward)} ${d.dojo.currency} when it's confirmed.`, `/d/${dojo}/quests`);
+    revalidatePath(`/d/${dojo}`, "layout");
+    return `${t.title} given to ${m.name}.`;
+  });
+}
+
+async function myClaim(f: FormData, status: string) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) throw new Error("Sign in as a member first.");
+  const c = d.taskClaims.find((x) => x.id === str(f, "id") && x.memberId === d.me!.memberId && x.status === status);
+  if (!c) throw new Error("That quest has changed. Refresh the page.");
+  const t = d.tasks.find((x) => x.id === c.taskId)!;
+  return { dojo, d, me: d.me, c, t };
+}
+
+/** The member reports a quest done; Level 3+ confirm it. */
+export async function finishQuest(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  return tryState(async () => {
+    const { dojo, d, me, c, t } = await myClaim(f, "active");
+    const { error } = await supabaseService().from("task_claims").update({ status: "pending", note: str(f, "note").slice(0, 300) || null, done_at: new Date().toISOString() }).eq("id", c.id);
+    if (error) throw new Error(error.message);
+    const board = d.members.filter((m) => !m.isBank && isLevel3({ role: m.role }) && m.id !== me.memberId).map((m) => m.id);
+    await notifyMembers(d.dojo.id, board, "Quest to confirm", `${d.members.find((m) => m.id === me.memberId)?.name}: ${t.title}`, `/d/${dojo}/quests`);
+    revalidatePath(`/d/${dojo}`, "layout");
+    return "Reported. A board member confirms it and the reward lands in your wallet.";
+  });
+}
+
+/** The member drops a quest. Free 3 times a semester, then 10% of the reward. */
+export async function abandonQuest(f: FormData) {
+  const { dojo, d, me, c, t } = await myClaim(f, "active");
+  const penalty = abandonPenalty(t?.reward ?? 0, abandonsThisSemester(d, me.memberId!));
+  const svc = supabaseService();
+  const { data: upd } = await svc.from("task_claims").update({ status: "abandoned", decided_at: new Date().toISOString(), penalty }).eq("id", c.id).eq("status", "active").select("id");
+  if (!upd?.length) throw new Error("That quest has changed. Refresh the page.");
+  if (penalty > 0) {
+    const bank = d.members.find((m) => m.isBank);
+    await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: penalty, kind: "adjustment", memo: `Quest abandoned · ${t.title}`, created_by: me.profileId });
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+async function payTask(d: Dojo, t: { title: string; reward: number }, memberId: string, by: string, dojo: string) {
   const svc = supabaseService();
   const bank = d.members.find((m) => m.isBank);
-  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: memberId, amount: t.reward, kind: "grant", memo: `Task · ${t.title}`, created_by: by });
+  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: memberId, amount: t.reward, kind: "grant", memo: `Quest · ${t.title}`, created_by: by });
   if (error) throw new Error(error.message);
   const { data: prof } = await svc.from("members").select("profile_id").eq("id", memberId).maybeSingle();
-  await notify(d.dojo.id, prof?.profile_id, `Task confirmed: +${fmtNum(t.reward)} ${d.dojo.currency}`, t.title, `/d/${dojo}/wallet`);
+  await notify(d.dojo.id, prof?.profile_id, `Quest confirmed: +${fmtNum(t.reward)} ${d.dojo.currency}`, t.title, `/d/${dojo}/wallet`);
 }
 
 async function decideTask(f: FormData, approve: boolean) {
   const { dojo, d, me } = await taskGuard(f);
-  const c = d.taskClaims.find((x) => x.id === str(f, "id") && x.status === "pending");
-  if (!c) throw new Error("That claim was already handled.");
-  if (c.memberId === me.memberId) throw new Error("Someone else on the board confirms your own tasks.");
+  const c = d.taskClaims.find((x) => x.id === str(f, "id") && (x.status === "pending" || x.status === "active"));
+  if (!c) throw new Error("That quest was already handled.");
+  if (c.memberId === me.memberId) throw new Error("Someone else on the board confirms your own quests.");
   const t = d.tasks.find((x) => x.id === c.taskId);
-  if (!t) throw new Error("Task not found.");
+  if (!t) throw new Error("Quest not found.");
   const svc = supabaseService();
-  const { data: upd } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString() }).eq("id", c.id).eq("status", "pending").select("id");
-  if (!upd?.length) throw new Error("That claim was already handled.");
+  const { data: upd } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString() }).eq("id", c.id).eq("status", c.status).select("id");
+  if (!upd?.length) throw new Error("That quest was already handled.");
   if (approve) await payTask(d, t, c.memberId, me.profileId, dojo);
   else {
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", c.memberId).maybeSingle();
-    await notify(d.dojo.id, prof?.profile_id, "Task not confirmed", t.title, `/d/${dojo}/tasks`);
+    await notify(d.dojo.id, prof?.profile_id, "Quest not confirmed", t.title, `/d/${dojo}/quests`);
   }
   revalidatePath(`/d/${dojo}`, "layout");
 }
 export async function approveTaskClaim(f: FormData) { await decideTask(f, true); }
 export async function rejectTaskClaim(f: FormData) { await decideTask(f, false); }
-
-/** Level 3+: mark a task done for a member directly (pays the reward). */
-export async function awardTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
-  try {
-    const { dojo, d, me } = await taskGuard(f);
-    const t = d.tasks.find((x) => x.id === str(f, "task"));
-    const m = d.members.find((x) => x.id === str(f, "member") && isListed(x));
-    if (!t || !m) return { error: "Pick a task and a member." };
-    if (m.id === me.memberId) return { error: "Someone else on the board confirms your own tasks." };
-    if (!t.repeatable && taskDone(d, t.id, m.id)) return { error: `${m.name} has already done this task.` };
-    const { error } = await supabaseService().from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: m.id, note: "Confirmed by the board", status: "approved", decided_by: me.profileId, decided_at: new Date().toISOString() });
-    if (error) return { error: error.message };
-    await payTask(d, t, m.id, me.profileId, dojo);
-    revalidatePath(`/d/${dojo}`, "layout");
-    return { ok: `${m.name} +${fmtNum(t.reward)} ${d.dojo.currency}.` };
-  } catch (e) { return { error: (e as Error).message }; }
-}
 
 /** Who may change bogu status: owner, admin, and the Board of Training. */
 const canSetBogu = (w: Parameters<typeof can>[0]) => !!w && (isAdmin(w) || can(w, "grade"));

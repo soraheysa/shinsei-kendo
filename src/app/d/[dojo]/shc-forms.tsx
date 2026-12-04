@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { awardTask, claimTask, createTask, rentBogu, setBogu, transferShc } from "./actions";
+import { rentBogu, setBogu, transferShc } from "./actions";
 
 type S = { error?: string; ok?: string };
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -56,46 +56,3 @@ export function BoguRow({ dojo, m, canEdit }: { dojo: string; m: { id: string; n
   );
 }
 
-export function TaskCreateForm({ dojo }: { dojo: string }) {
-  const [state, action, pending] = useActionState(createTask, {} as S);
-  return (
-    <form action={action} className="grid gap-2 text-sm sm:grid-cols-[1fr_7rem]">
-      <input type="hidden" name="dojo" value={dojo} />
-      <input name="title" className="input" placeholder="Task, e.g. Help set up the dojo before practice" required maxLength={120} />
-      <input name="reward" className="input num" inputMode="numeric" placeholder="Reward" required />
-      <textarea name="description" className="input sm:col-span-2" placeholder="Details (optional)" maxLength={600} rows={2} />
-      <label className="flex items-center gap-2"><input type="checkbox" name="repeatable" /> Can be done more than once</label>
-      <button className="btn btn-primary" disabled={pending}>Post task</button>
-      <Msg s={state} />
-    </form>
-  );
-}
-
-export function TaskClaimForm({ dojo, task }: { dojo: string; task: string }) {
-  const [state, action, pending] = useActionState(claimTask, {} as S);
-  return (
-    <form action={action} className="flex flex-wrap items-center gap-2 text-sm">
-      <input type="hidden" name="dojo" value={dojo} />
-      <input type="hidden" name="task" value={task} />
-      <input name="note" className="input max-w-xs py-1" placeholder="What you did (optional)" maxLength={300} />
-      <button className="btn py-1" disabled={pending}>I did this</button>
-      <Msg s={state} />
-    </form>
-  );
-}
-
-export function TaskAwardForm({ dojo, task, members }: { dojo: string; task: string; members: { id: string; name: string }[] }) {
-  const [state, action, pending] = useActionState(awardTask, {} as S);
-  return (
-    <form action={action} className="flex flex-wrap items-center gap-2 text-sm">
-      <input type="hidden" name="dojo" value={dojo} />
-      <input type="hidden" name="task" value={task} />
-      <select name="member" className="input max-w-[12rem] py-1" required defaultValue="">
-        <option value="" disabled>Confirm for…</option>
-        {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select>
-      <button className="btn py-1" disabled={pending}>Confirm &amp; pay</button>
-      <Msg s={state} />
-    </form>
-  );
-}
