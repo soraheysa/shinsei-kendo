@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { isEmb, isOfficial, isRecorder, loadDojo, seesBoardWallet } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { NavGroup, NavLink, type NavItem } from "@/components/NavLink";
+import { BottomTabs, MobileMenu } from "@/components/MobileNav";
 import { signOut } from "./actions";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
@@ -38,15 +39,29 @@ export default async function DojoLayout({ children, params }: { children: React
     ...(me && d.mode === "live" ? [{ label: "Inbox", href: `${base}/inbox`, badge: unread }] : []),
     ...(official ? [{ label: "Admin Panel", href: `${base}/admin`, badge: toConfirm }] : []),
   ];
+  // Phones get a bottom tab bar for the pages opened most, and a menu sheet for everything else.
+  const tabs = [
+    { label: "Ladder", href: base, exact: true, icon: "ladder" as const },
+    { label: "Challenges", href: `${base}/challenges`, badge: pendingChallenges, icon: "swords" as const },
+    { label: "Quests", href: `${base}/quests`, icon: "scroll" as const },
+    { label: "Wallet", href: `${base}/wallet`, icon: "wallet" as const },
+    me?.memberId ? { label: "Profile", href: `${base}/me`, icon: "user" as const } : { label: "Join", href: `${base}/join`, icon: "join" as const },
+  ];
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="brand-band sticky top-0 z-10">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+      <header className="brand-band sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-[max(1rem,env(safe-area-inset-left))] py-2 md:py-3">
           <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-horizontal.svg" alt="RMIT Shinsei Kendo Club" className="h-10 w-auto sm:h-11" />
+            <img src="/brand/logo-horizontal.svg" alt="RMIT Shinsei Kendo Club" className="h-9 w-auto md:h-11" />
           </Link>
-          <nav className="flex flex-wrap items-center gap-1 text-sm">
+          <div className="ml-auto flex items-center gap-2 md:hidden">
+            {d.mode === "demo" && <span className="rounded-full border border-white/20 px-2.5 py-1 text-xs text-band-ink-soft">Demo</span>}
+            {d.mode !== "demo" && !me && <Link href={`/login?next=/d/${dojo}`} className="btn btn-primary">Sign in</Link>}
+            <MobileMenu entries={nav} email={me?.email} demo={d.mode === "demo"} signOut={me ? signOut : undefined}
+              signInHref={`/login?next=/d/${dojo}`} joinHref={`/login?mode=join&next=/d/${dojo}/join`} />
+          </div>
+          <nav className="hidden flex-wrap items-center gap-1 text-sm md:flex">
             {nav.map((e) => "items" in e ? <NavGroup key={e.label} label={e.label} items={e.items} /> : (
               <NavLink key={e.href} href={e.href} exact={e.exact}>
                 {e.label}
@@ -54,7 +69,7 @@ export default async function DojoLayout({ children, params }: { children: React
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto text-sm">
+          <div className="ml-auto hidden text-sm md:block">
             {d.mode === "demo" ? (
               <span className="rounded-full border border-white/20 px-2.5 py-1 text-xs text-band-ink-soft">Demo data</span>
             ) : me ? (
@@ -72,7 +87,7 @@ export default async function DojoLayout({ children, params }: { children: React
         </div>
         <div className="brand-rule" />
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-[max(1rem,env(safe-area-inset-left))] py-6 md:py-8">
         {d.mode === "demo" && (
           <div className="mb-6">
             <Notice>
@@ -93,6 +108,9 @@ export default async function DojoLayout({ children, params }: { children: React
         <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
         <span>RMIT Shinsei Kendo Club · 新生</span>
       </footer>
+      {/* Room for the phone tab bar so it never covers the footer or the last button on a page. */}
+      <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden" />
+      <BottomTabs tabs={tabs} />
     </div>
   );
 }

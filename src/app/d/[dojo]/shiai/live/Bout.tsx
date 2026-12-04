@@ -225,7 +225,7 @@ export function Bout({
       </section>
 
       {modal && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setModal(null)}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center" onClick={() => setModal(null)}>
           <form key={modal.kind + ("ref" in modal ? modal.ref : "")} className="card w-full max-w-md space-y-3 p-5" onClick={(e) => e.stopPropagation()} onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
