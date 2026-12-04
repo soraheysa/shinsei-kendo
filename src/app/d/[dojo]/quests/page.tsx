@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fmtNum, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
+import { balances, fmtNum, isAdmin, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, QUEST_TYPES, abandonPenalty, holdsSlot, questSubtype, questType } from "@/lib/engine/quests";
+import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, holdsSlot, questSubtype, questType } from "@/lib/engine/quests";
 import { abandonsThisSemester } from "@/lib/questsData";
-import { abandonQuest, approveTaskClaim, deleteTask, rejectTaskClaim, toggleTask } from "../actions";
+import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { AssignQuest, FinishQuest, PickQuest, QuestEditor } from "./forms";
 
 /** The plate a quest sits on: brand band with its type, the reward as a stamp. */
-function Plate({ t, cur, children, tone }: { t: Task; cur: string; children?: React.ReactNode; tone?: "active" | "pending" | "off" }) {
+function Plate({ t, cur, children, tone, poster }: { t: Task; cur: string; children?: React.ReactNode; tone?: "active" | "pending" | "off"; poster?: string | null }) {
   const ty = questType(t.category);
   const sub = questSubtype(t.category, t.subtype);
   return (
@@ -26,7 +26,10 @@ function Plate({ t, cur, children, tone }: { t: Task; cur: string; children?: Re
           </div>
         </div>
         {t.description && <p className="whitespace-pre-line text-sm text-ink-soft">{t.description}</p>}
-        <p className="text-xs text-ink-soft">{t.repeatable ? "Can be done more than once" : "Once per member"}</p>
+        <p className="text-xs text-ink-soft">
+          <span className="mr-1 rounded-full border border-line px-1.5 font-semibold text-ink">{POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "Club"}</span>
+          {poster ? `Posted by ${poster} · ` : ""}{t.postedAs === "self" ? "One taker, pays once" : t.repeatable ? "Can be done more than once" : "Once per member"}
+        </p>
         <div className="mt-auto space-y-2">{children}</div>
       </div>
     </article>
@@ -48,10 +51,23 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const used = mineOpen.length;
   const abandoned = me ? abandonsThisSemester(d, me) : 0;
   const freeLeft = Math.max(0, FREE_ABANDONS - abandoned);
-  const onBoard = d.tasks.filter((t) => t.active && (!type || t.category === type));
-  const removed = d.tasks.filter((t) => !t.active);
-  const toConfirm = d.taskClaims.filter((c) => c.status === "pending");
-  const inProgress = d.taskClaims.filter((c) => c.status === "active");
+  const admin = isAdmin(d.me);
+  const manages = (t: Task | undefined) => !!t && live && (board || (t.postedAs === "self" && t.posterMember === me));
+  const heads = (b: string) => { const h = d.boards.filter((x) => x.board === b && x.position === "head").map((x) => x.memberId); return h.length ? h : d.members.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.id); };
+  const onBoard = d.tasks.filter((t) => t.active && t.approval === "approved" && (!type || t.category === type));
+  const removed = d.tasks.filter((t) => !t.active && t.approval !== "pending" && manages(t) && !(t.postedAs === "self" && t.escrow === 0 && t.approval === "approved" && d.taskClaims.some((c) => c.taskId === t.id && c.status === "approved")));
+  const awaiting = d.tasks.filter((t) => t.approval === "pending");
+  const toApprove = live && me ? awaiting.filter((t) => admin || heads(t.postedAs).includes(me)) : [];
+  const myAwaiting = awaiting.filter((t) => t.posterMember === me && !toApprove.includes(t));
+  const visibleClaim = (taskId: string) => manages(task(taskId));
+  const toConfirm = d.taskClaims.filter((c) => c.status === "pending" && visibleClaim(c.taskId));
+  const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
+  const postAs = !me ? [] : [
+    { key: "self", label: `Personal: paid from my wallet (+${Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% fee)` },
+    ...(isLevel3(d.me) ? d.boards.filter((b) => b.memberId === me).map((b) => ({ key: b.board, label: `${POSTED_AS_LABEL[b.board as PostedAs]} (club pays${admin || b.position === "head" ? "" : `; Head of ${POSTED_AS_LABEL[b.board as PostedAs]} approves`})` })) : []),
+    ...(admin ? [{ key: "club", label: "Club (club pays, no approval)" }] : []),
+  ];
+  const posterName = (t: Task) => (t.posterMember ? name(t.posterMember) : null);
   const history = me ? d.taskClaims.filter((c) => c.memberId === me && !holdsSlot(c.status)) : [];
   const members = d.members.filter((m) => isListed(m) && m.id !== me).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
   const reason = (t: Task) => {
@@ -70,7 +86,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
       <div>
         <h1 className="h-display text-4xl font-semibold">Quest board</h1>
         <p className="mt-1 max-w-3xl text-ink-soft">
-          Take a quest, do it, and report it. A board member (Level 3) or above confirms it and the {cur} goes to your wallet. You can hold {MAX_ACTIVE_QUESTS} quests at a time.
+          Take a quest, do it, and report it. A board member (Level 3) or above, or the member who posted it, confirms it and the {cur} goes to your wallet. You can hold {MAX_ACTIVE_QUESTS} quests at a time.
           Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
         </p>
       </div>
@@ -103,9 +119,27 @@ export default async function Quests({ params, searchParams }: { params: Promise
         </section>
       )}
 
-      {board && (toConfirm.length > 0 || inProgress.length > 0) && (
+      {toApprove.length > 0 && (
         <section className="card p-4">
-          <h2 className="h-display text-xl font-semibold">For the board</h2>
+          <h2 className="h-display text-xl font-semibold">Board quests to approve ({toApprove.length})</h2>
+          <ul className="mt-2 divide-y divide-line text-sm">
+            {toApprove.map((t) => (
+              <li key={t.id} id={`approve-${t.id}`} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="flex-1"><b>{POSTED_AS_LABEL[t.postedAs as PostedAs]}</b> · {t.title} <span className="num text-ink-soft">(+{fmtNum(t.reward)})</span> <span className="text-xs text-ink-soft">posted by {posterName(t)}</span>{t.description && <span className="block text-xs text-ink-soft">{t.description}</span>}</span>
+                <form action={approveQuestPost}>{hid(t.id)}<button className="btn btn-primary py-1 text-xs">Approve</button></form>
+                <form action={rejectQuestPost}>{hid(t.id)}<button className="btn py-1 text-xs">Reject</button></form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {myAwaiting.length > 0 && (
+        <p className="card p-4 text-sm">Waiting for a board Head to approve: {myAwaiting.map((t) => `${t.title} (${POSTED_AS_LABEL[t.postedAs as PostedAs]})`).join(", ")}.</p>
+      )}
+
+      {(toConfirm.length > 0 || inProgress.length > 0) && (
+        <section className="card p-4">
+          <h2 className="h-display text-xl font-semibold">{board ? "For the board" : "On your quests"}</h2>
           {[["Reported done", toConfirm], ["In progress", inProgress]].map(([label, list]) => (list as typeof toConfirm).length > 0 && (
             <div key={label as string} className="mt-3">
               <div className="text-xs uppercase tracking-wider text-ink-soft">{label as string} ({(list as typeof toConfirm).length})</div>
@@ -139,16 +173,16 @@ export default async function Quests({ params, searchParams }: { params: Promise
             const r = reason(t);
             const on = d.taskClaims.filter((c) => c.taskId === t.id && holdsSlot(c.status)).length;
             return (
-              <Plate key={t.id} t={t} cur={cur}>
+              <Plate key={t.id} t={t} cur={cur} poster={t.postedAs === "self" ? posterName(t) : null}>
                 {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
                 {live && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
-                {board && (
+                {manages(t) && (
                   <details className="border-t border-line pt-2 text-sm">
-                    <summary className="cursor-pointer text-ink-soft">Board: edit, give, remove</summary>
+                    <summary className="cursor-pointer text-ink-soft">{board ? "Board: edit, give, remove" : "Your quest: edit or withdraw"}</summary>
                     <div className="mt-2 space-y-3">
-                      <AssignQuest dojo={dojo} task={t.id} members={members} />
+                      {board && t.postedAs !== "self" && <AssignQuest dojo={dojo} task={t.id} members={members} />}
                       <QuestEditor dojo={dojo} quest={t} />
-                      <form action={toggleTask}>{hid(t.id)}<button className="btn py-1 text-xs">Take off the board</button></form>
+                      <form action={toggleTask}>{hid(t.id)}<button className="btn py-1 text-xs">{t.postedAs === "self" ? `Withdraw (refunds ${fmtNum(t.escrow)} ${cur}, fee kept)` : "Take off the board"}</button></form>
                     </div>
                   </details>
                 )}
@@ -158,17 +192,18 @@ export default async function Quests({ params, searchParams }: { params: Promise
         </div>
       </section>
 
-      {board && (
+      {me && live && (
         <section className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
-          <QuestEditor dojo={dojo} />
+          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board, paid by the club, once the board&apos;s Head approves; owner and admins don&apos;t need approval.</p>
+          <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={balances(d).get(me) ?? 0} currency={cur} />
           {removed.length > 0 && (
             <div className="border-t border-line pt-3 text-sm">
               <div className="mb-1 text-ink-soft">Off the board</div>
               {removed.map((t) => (
                 <div key={t.id} className="flex flex-wrap items-center gap-2 py-1">
                   <span className="flex-1">{questType(t.category).icon} {t.title} <span className="num text-ink-soft">(+{fmtNum(t.reward)})</span></span>
-                  <form action={toggleTask}>{hid(t.id)}<button className="text-xs underline">Put back</button></form>
+                  {t.postedAs !== "self" && <form action={toggleTask}>{hid(t.id)}<button className="text-xs underline">Put back</button></form>}
                   {!d.taskClaims.some((c) => c.taskId === t.id) && <form action={deleteTask}>{hid(t.id)}<button className="text-xs text-shu underline">Delete</button></form>}
                 </div>
               ))}

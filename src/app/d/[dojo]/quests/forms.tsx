@@ -6,16 +6,27 @@ import { QUEST_TYPES, questType } from "@/lib/engine/quests";
 type S = { error?: string; ok?: string };
 const Msg = ({ s }: { s: S }) => (<>{s?.error && <p className="w-full text-sm text-shu">{s.error}</p>}{s?.ok && <p className="w-full text-sm text-ok">{s.ok}</p>}</>);
 
-export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null }
+export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string }
 
-export function QuestEditor({ dojo, quest }: { dojo: string; quest?: QuestInfo }) {
+export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC" }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string }) {
   const [state, action, pending] = useActionState(quest ? updateTask : createTask, {} as S);
   const [cat, setCat] = useState(quest?.category ?? "stamina");
+  const [as, setAs] = useState(quest?.postedAs ?? postAs?.[0]?.key ?? "self");
+  const [reward, setReward] = useState(quest?.reward ?? 0);
+  const personal = as === "self";
+  const fee = reward > 0 ? Math.max(1, Math.ceil(reward * feeRate - 1e-9)) : 0;
   const subs = questType(cat).subtypes;
   return (
     <form action={action} className="grid gap-2 text-sm sm:grid-cols-2">
       <input type="hidden" name="dojo" value={dojo} />
       {quest && <input type="hidden" name="id" value={quest.id} />}
+      {!quest && postAs && (
+        <label className="space-y-1 sm:col-span-2">Post as
+          <select name="as" className="input" value={as} onChange={(e) => setAs(e.target.value)}>
+            {postAs.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          </select>
+        </label>
+      )}
       <label className="space-y-1">Type
         <select name="category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}>
           {QUEST_TYPES.map((t) => <option key={t.key} value={t.key}>{t.icon} {t.label}</option>)}
@@ -30,8 +41,10 @@ export function QuestEditor({ dojo, quest }: { dojo: string; quest?: QuestInfo }
       ) : <div />}
       <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder="e.g. 300 hayasuburi after practice" required maxLength={120} /></label>
       <label className="space-y-1 sm:col-span-2">Details<textarea name="description" className="input" rows={3} defaultValue={quest?.description ?? ""} placeholder="What counts as done, who to show it to, deadline…" maxLength={1000} /></label>
-      <label className="space-y-1">Reward (SHC)<input name="reward" className="input num" inputMode="numeric" defaultValue={quest?.reward} required /></label>
-      <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" name="repeatable" defaultChecked={quest?.repeatable} /> Can be done more than once</label>
+      <label className="space-y-1">Reward ({currency})<input name="reward" className="input num" inputMode="numeric" defaultValue={quest?.reward} required readOnly={!!quest && personal} onChange={(e) => setReward(Math.floor(Number(e.target.value.replace(/\D/g, ""))) || 0)} /></label>
+      {personal
+        ? <p className="self-end pb-2 text-xs text-ink-soft">{quest ? "A personal quest's reward is fixed once posted. It pays out once." : <>Paid from your wallet: <b className="num">{reward.toLocaleString("en-US")}</b> held for the reward + <b className="num">{fee.toLocaleString("en-US")}</b> fee ({Math.round(feeRate * 100)}%) = <b className="num">{(reward + fee).toLocaleString("en-US")}</b> {currency}{balance != null && reward + fee > balance ? <span className="text-shu"> (you have {balance.toLocaleString("en-US")})</span> : null}. Pays out once; withdraw it before anyone takes it to get the reward back.</>}</p>
+        : <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" name="repeatable" defaultChecked={quest?.repeatable} /> Can be done more than once</label>}
       <button className="btn btn-primary sm:col-span-2" disabled={pending}>{quest ? "Save quest" : "Post quest"}</button>
       <Msg s={state} />
     </form>
