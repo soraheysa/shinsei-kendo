@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { balances, fmtNum, isAdmin, standings, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, holdsSlot, questSubtype, questType } from "@/lib/engine/quests";
-import { abandonsThisSemester } from "@/lib/questsData";
+import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
@@ -65,7 +65,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const awaiting = d.tasks.filter((t) => t.approval === "pending");
   const toApprove = live && me ? awaiting.filter(approves) : [];
   const myAwaiting = awaiting.filter((t) => t.posterMember === me && !toApprove.includes(t));
-  const visibleClaim = (taskId: string) => manages(task(taskId));
+  // The quest giver confirms (Sò, 2026-12-04): see confirmsQuest.
+  const visibleClaim = (taskId: string) => { const t = task(taskId); return live && !!t && confirmsQuest(d, t, d.me); };
   const toConfirm = d.taskClaims.filter((c) => c.status === "pending" && visibleClaim(c.taskId));
   const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
   const postAs = !me ? [] : [
@@ -103,7 +104,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
       <div>
         <h1 className="h-display text-4xl font-semibold">Quest board</h1>
         <p className="mt-1 max-w-3xl text-ink-soft">
-          Take a quest, do it, and report it. A board member (Level 3) or above, or the member who posted it, confirms it and the {cur} goes to your wallet. You can hold {MAX_ACTIVE_QUESTS} quests at a time.
+          Take a quest, do it, and report it. Whoever gave the quest confirms it and the {cur} goes to your wallet: the member who posted a personal quest, anyone on the board for a board quest, the owner or an admin for a club quest (they can confirm board quests too). You can hold {MAX_ACTIVE_QUESTS} quests at a time.
           Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
         </p>
       </div>
@@ -156,7 +157,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
 
       {(toConfirm.length > 0 || inProgress.length > 0) && (
         <section className="card p-4">
-          <h2 className="h-display text-xl font-semibold">{board ? "For the board" : "On your quests"}</h2>
+          <h2 className="h-display text-xl font-semibold">To confirm</h2>
           {[["Reported done", toConfirm], ["In progress", inProgress]].map(([label, list]) => (list as typeof toConfirm).length > 0 && (
             <div key={label as string} className="mt-3">
               <div className="text-xs uppercase tracking-wider text-ink-soft">{label as string} ({(list as typeof toConfirm).length})</div>
@@ -193,7 +194,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
               <Plate key={t.id} t={t} cur={cur} poster={t.postedAs === "self" ? posterName(t) : null} target={bountyTarget(t)}>
                 {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
                 {live && t.category !== "bounty" && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
-                {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : "No need to pick it: record a bout that meets it and it pays out."}</p>}
+                {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : "No need to pick it: a recorded bout that meets it claims it, then the bounty giver confirms."}</p>}
                 {manages(t) && (
                   <details className="border-t border-line pt-2 text-sm">
                     <summary className="cursor-pointer text-ink-soft">{board ? "Board: edit, give, remove" : "Your quest: edit or withdraw"}</summary>
@@ -213,7 +214,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
       {me && live && (
         <section className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
-          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: it pays out by itself to the first fighter whose recorded bout meets it.</p>
+          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: the first fighter whose recorded bout meets it gets the claim, and the bounty giver confirms it.</p>
           <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} />
           {removed.length > 0 && (
             <div className="border-t border-line pt-3 text-sm">

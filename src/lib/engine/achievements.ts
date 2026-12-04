@@ -38,6 +38,14 @@ export const METRICS: MetricDef[] = [
   { key: "challenger", unit: "challenges sent", kind: "count" },
   { key: "punter", unit: "bets won", kind: "count" },
   { key: "longshot", unit: "best winning odds", kind: "odds" },
+  // Quests (Sò, 2026-12-04)
+  { key: "quests", unit: "quests completed", kind: "count" },
+  { key: "quest_stamina", unit: "stamina quests completed", kind: "count" },
+  { key: "quest_chore", unit: "club chores completed", kind: "count" },
+  { key: "quest_donation", unit: "donation quests completed", kind: "count" },
+  { key: "bounty_hunter", unit: "bounties collected", kind: "count" },
+  { key: "wanted", unit: "bounties posted on you", kind: "count" },
+  { key: "quest_giver", unit: "quests posted (on the board)", kind: "count" },
   { key: "manual", unit: "awarded by the board", kind: "manual" },
 ];
 export const metricOf = (key: string) => METRICS.find((m) => m.key === key);
@@ -69,6 +77,13 @@ export const DEFAULT_ACHIEVEMENTS: AchievementDef[] = [
   { key: "challenger", name: "Challenger spirit", group: "Community", metric: "challenger", levels: [1, 5, 10], seasonal: true },
   { key: "punter", name: "Sharp eye", group: "Community", metric: "punter", levels: [1, 5, 15], seasonal: true },
   { key: "longshot", name: "Long shot", group: "Community", metric: "longshot", levels: [3, 5, 8] },
+  { key: "quests", name: "Adventurer", group: "Quests", metric: "quests", levels: [3, 10, 25], seasonal: true },
+  { key: "quest_stamina", name: "Iron body", group: "Quests", metric: "quest_stamina", levels: [3, 10, 20] },
+  { key: "quest_chore", name: "Dojo keeper", group: "Quests", metric: "quest_chore", levels: [3, 10, 20] },
+  { key: "quest_donation", name: "Patron", group: "Quests", metric: "quest_donation", levels: [1, 3, 5] },
+  { key: "bounty_hunter", name: "Bounty hunter", group: "Quests", metric: "bounty_hunter", levels: [1, 3, 5] },
+  { key: "wanted", name: "Most wanted", group: "Quests", metric: "wanted", levels: [1, 3, 5] },
+  { key: "quest_giver", name: "Quest giver", group: "Quests", metric: "quest_giver", levels: [1, 5, 10] },
 ];
 /** Kept for older imports. */
 export const ACHIEVEMENTS = DEFAULT_ACHIEVEMENTS;
@@ -105,6 +120,10 @@ export interface EarnedAchievement {
 export interface CommunityFacts {
   challengesSent: string[];
   betsWon: { on: string; odds: number }[];
+  /** Confirmed quest completions (date and quest type), bounties posted on this member, quests they posted. */
+  questsDone?: { on: string; category: string }[];
+  bountiesOn?: string[];
+  questsPosted?: string[];
   /** Manual medals for this member: achievement key → 1..3. */
   awards?: Record<string, number>;
 }
@@ -148,6 +167,13 @@ function measure(st: Standing, tiers: Tier[], facts: CommunityFacts, since?: str
   }
   facts.challengesSent.filter((d) => !since || d >= since).forEach((d, i) => push("challenger", d, i + 1));
   facts.betsWon.filter((b) => !since || b.on >= since).forEach((b, i) => { push("punter", b.on, i + 1); push("longshot", b.on, b.odds); });
+  const inSeason = (on: string) => !since || on >= since;
+  const done = (facts.questsDone ?? []).filter((q) => inSeason(q.on));
+  done.forEach((q, i) => push("quests", q.on, i + 1));
+  for (const [metric, cat] of [["quest_stamina", "stamina"], ["quest_chore", "chore"], ["quest_donation", "donation"], ["bounty_hunter", "bounty"]] as const)
+    done.filter((q) => q.category === cat).forEach((q, i) => push(metric, q.on, i + 1));
+  (facts.bountiesOn ?? []).filter(inSeason).forEach((on, i) => push("wanted", on, i + 1));
+  (facts.questsPosted ?? []).filter(inSeason).forEach((on, i) => push("quest_giver", on, i + 1));
   const strikes = (t: "men" | "kote" | "do" | "tsuki") => (since ? history.reduce((n, h) => n + (h.strikes?.[t] ?? 0), 0) : st.targets[t] ?? 0);
   const totals: Record<string, number> = { men: strikes("men"), kote: strikes("kote"), do: strikes("do"), tsuki: strikes("tsuki") };
   return { series, totals, peak, rankOf };
