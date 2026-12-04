@@ -282,3 +282,10 @@ body { -webkit-tap-highlight-color: transparent; }
 }
 @keyframes guild-spin { to { --guild-a: 360deg; } }
 @keyframes guild-stamp { 0% { transform: rotate(-6deg) scale(1.6); opacity: 0; } 70% { transform: rotate(-6deg) scale(.92); opacity: 1; } 100% { transform: rotate(-6deg) scale(1); } }
+/* Phone carousel for the match-type cards: hide the scrollbar; the off-centre card sits back a little. */
+.guild-rail { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.guild-rail::-webkit-scrollbar { display: none; }
+@media (max-width: 639px) {
+  .guild-rail .guild-card[aria-pressed="false"] { transform: scale(.93); opacity: .8; }
+  .guild-rail .guild-card { transition: transform .3s ease, opacity .3s ease, filter .25s ease; }
+}
