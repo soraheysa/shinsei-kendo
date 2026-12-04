@@ -8,6 +8,17 @@ const Msg = ({ s }: { s: S }) => (<>{s?.error && <p className="w-full text-sm te
 
 export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string }
 
+/** A tappable icon tile backed by a radio input (Sò, 2026-12-04: icons instead of dropdowns). */
+function Tile({ name, value, checked, onChange, icon, label, small }: { name: string; value: string; checked: boolean; onChange: () => void; icon: string; label: string; small?: boolean }) {
+  return (
+    <label className={`press flex cursor-pointer items-center gap-2 rounded-xl border-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${small ? "px-3 py-1.5 text-sm" : "flex-col justify-center px-2 py-3 text-center text-sm"} ${checked ? "border-brand bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-semibold" : "border-line hover:border-ink-soft"}`}>
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
+      <span aria-hidden className={small ? "text-lg leading-none" : "text-3xl leading-none"}>{icon}</span>
+      <span>{label}</span>
+    </label>
+  );
+}
+
 export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC", players = [] }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string; players?: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(quest ? updateTask : createTask, {} as S);
   const [cat, setCat] = useState(quest?.category ?? "stamina");
@@ -16,6 +27,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
   const personal = as === "self";
   const fee = reward > 0 ? Math.max(1, Math.ceil(reward * feeRate - 1e-9)) : 0;
   const subs = questType(cat).subtypes;
+  const [sub, setSub] = useState(quest?.subtype ?? questType(quest?.category ?? "stamina").subtypes[0]?.key ?? "");
   return (
     <form action={action} className="grid gap-2 text-sm sm:grid-cols-2">
       <input type="hidden" name="dojo" value={dojo} />
@@ -27,18 +39,22 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
           </select>
         </label>
       )}
-      <label className="space-y-1">Type
-        <select name="category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}>
-          {QUEST_TYPES.filter((t) => !quest || (t.key === "bounty") === (quest.category === "bounty")).map((t) => <option key={t.key} value={t.key}>{t.icon} {t.label}</option>)}
-        </select>
-      </label>
-      {subs.length > 0 ? (
-        <label className="space-y-1">Kind
-          <select name="subtype" className="input" defaultValue={quest?.subtype ?? subs[0].key} key={cat}>
-            {subs.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-        </label>
-      ) : <div />}
+      <fieldset className="space-y-1 sm:col-span-2">
+        <legend>Type</legend>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {QUEST_TYPES.filter((t) => !quest || (t.key === "bounty") === (quest.category === "bounty")).map((t) => (
+            <Tile key={t.key} name="category" value={t.key} checked={cat === t.key} onChange={() => { setCat(t.key); setSub(t.subtypes[0]?.key ?? ""); }} icon={t.icon} label={t.label} />
+          ))}
+        </div>
+      </fieldset>
+      {subs.length > 0 && (
+        <fieldset className="space-y-1 sm:col-span-2" key={cat}>
+          <legend>{cat === "bounty" ? "Bounty for" : "Kind"}</legend>
+          <div className="flex flex-wrap gap-2">
+            {subs.map((x) => <Tile key={x.key} small name="subtype" value={x.key} checked={sub === x.key} onChange={() => setSub(x.key)} icon={x.icon ?? "•"} label={x.label} />)}
+          </div>
+        </fieldset>
+      )}
       {cat === "bounty" && !quest && (
         <label className="space-y-1 sm:col-span-2">Bounty on
           <select name="target" className="input" required defaultValue="">

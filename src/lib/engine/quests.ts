@@ -3,17 +3,17 @@
  * and a Level 3+ member confirms to pay the posted reward. Abandoning is free 3
  * times per semester; from the 4th, 10% of the quest's reward is charged.
  */
-export const QUEST_TYPES: { key: string; label: string; icon: string; subtypes: { key: string; label: string }[] }[] = [
+export const QUEST_TYPES: { key: string; label: string; icon: string; subtypes: { key: string; label: string; icon?: string }[] }[] = [
   { key: "stamina", label: "Stamina training", icon: "💪", subtypes: [
-    { key: "hayasuburi", label: "Hayasuburi" }, { key: "running", label: "Laps running" }, { key: "frog", label: "Frog leap" }, { key: "other", label: "Other training" },
+    { key: "hayasuburi", label: "Hayasuburi", icon: "🗡️" }, { key: "running", label: "Laps running", icon: "🏃" }, { key: "frog", label: "Frog leap", icon: "🐸" }, { key: "other", label: "Other training", icon: "🏋️" },
   ] },
   { key: "chore", label: "Club chore", icon: "🧹", subtypes: [] },
   { key: "donation", label: "Donation", icon: "🎁", subtypes: [
-    { key: "equipment", label: "Kendogi & equipment" }, { key: "creative", label: "Creative work" }, { key: "food", label: "Food & drink" }, { key: "other", label: "Others" },
+    { key: "equipment", label: "Kendogi & equipment", icon: "🥋" }, { key: "creative", label: "Creative work", icon: "🎨" }, { key: "food", label: "Food & drink", icon: "🍱" }, { key: "other", label: "Others", icon: "📦" },
   ] },
   // A bounty on a player (Sò, 2026-12-04): settles itself from recorded bouts, nobody picks or confirms it.
   { key: "bounty", label: "Bounty", icon: "🎯", subtypes: [
-    { key: "win", label: "Win against" }, { key: "ippon", label: "Ippon on" },
+    { key: "win", label: "Win against", icon: "⚔️" }, { key: "ippon", label: "Ippon on", icon: "💥" },
   ] },
 ];
 export const isBounty = (t: { category: string }) => t.category === "bounty";
