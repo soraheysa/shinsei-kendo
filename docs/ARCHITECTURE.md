@@ -182,3 +182,6 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 ### Unverified grades count as none (2026-12-04, SQL 22)
 - Sign-up no longer needs a certificate to state a 2 kyu+ grade: without one it's stored as `registrations.declared_grade` and, when EMB confirms the member, becomes `members.grade` with `grade_verified = false`.
 - `countedGrade()` (data.ts) is the grade that counts: an unverified grade is treated as no grade (plain plate material, "Unverified" on the plate, guild counts). BoT verifies via a certificate claim from My profile.
+
+### Challenge type colours (2026-12-04)
+- `challengeKind()` (engine/challengeKind.ts): stake challenge (red), friendly challenge (blue), practice bout added by a court admin (green, `created_by` is not the challenger), team match (purple). Shown as a chip and a coloured left edge on the Challenges page.

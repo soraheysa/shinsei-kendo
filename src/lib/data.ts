@@ -69,6 +69,8 @@ export const isOfficial = (w: Who) => can(w, "manage");
 
 export interface Member {
   id: string;
+  /** The sign-in profile linked to this member, if any. */
+  profileId?: string | null;
   slug: string;
   name: string;
   role: Role;
@@ -272,6 +274,8 @@ export interface Challenge {
   team?: TeamPlan | null;
   /** Buffs/nerfs the fighters used from their inventory. */
   modifiers?: ChallengeModifier[];
+  /** Profile that created it (a court admin for practice bouts and team matches). */
+  createdBy?: string | null;
 }
 
 export interface BetRow {
@@ -471,7 +475,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const events: Record<string, unknown[]> = {};
   for (const m of matches.data ?? []) if (Array.isArray(m.events) && m.events.length) events[m.id] = m.events;
   const memberRows: Member[] = (members.data ?? []).filter((m) => !m.wallet_board).map((m) => ({
-    id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
+    id: m.id, profileId: m.profile_id ?? null, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
     bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
@@ -512,7 +516,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     })),
     challenges: (challenges.data ?? []).map((c) => ({
       id: c.id, challenger: c.challenger_id, opponent: c.opponent_id, stake: c.stake ?? 0, message: c.message, proposedFor: c.proposed_for,
-      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at, team: (c.team as TeamPlan | null) ?? null, modifiers: (c.modifiers as ChallengeModifier[] | null) ?? [],
+      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at, team: (c.team as TeamPlan | null) ?? null, modifiers: (c.modifiers as ChallengeModifier[] | null) ?? [], createdBy: c.created_by ?? null,
     })),
     bets: (bets.data ?? []).map((b) => ({
       id: b.id, challengeId: b.challenge_id, memberId: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds),
