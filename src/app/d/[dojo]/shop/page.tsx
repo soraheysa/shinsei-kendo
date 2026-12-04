@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { balances, can, loadDojo, isListed } from "@/lib/data";
+import { balances, can, fmtNum, loadDojo } from "@/lib/data";
 import Link from "next/link";
 import { ShopClient } from "./ShopClient";
 
@@ -13,7 +13,7 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Challenger Market</h1>
-        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals. An admin approves each order before credit is taken.{can(d.me, "grant_shc") && <> <Link className="underline" href={`/d/${dojo}/admin/market`}>Edit items &amp; prices</Link></>}</p>
+        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals. Buffs, nerfs and hayasuburi go through straight away and land in your wallet; club items need EMB approval.{can(d.me, "grant_shc") && <> <Link className="underline" href={`/d/${dojo}/admin/market`}>Edit items &amp; prices</Link></>}</p>
       </div>
       <ShopClient
         dojo={dojo}
@@ -21,14 +21,13 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
         balance={myBal}
         currency={d.dojo.currency}
         items={d.shop}
-        members={d.members.filter((m) => isListed(m) && m.id !== d.me?.memberId).map((m) => ({ id: m.id, name: m.name }))}
       />
       {myOrders.length > 0 && (
         <section className="card overflow-x-auto">
           <h2 className="h-display px-4 pt-4 text-xl font-semibold">My orders</h2>
           <table className="tbl mt-2"><tbody>
             {myOrders.map((o) => (
-              <tr key={o.id}><td className="num text-ink-soft">{o.createdAt.slice(0, 10)}</td><td>{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}</td><td className="num text-right">{o.total}</td><td className="capitalize">{o.status}</td></tr>
+              <tr key={o.id}><td className="num text-ink-soft">{o.createdAt.slice(0, 10)}</td><td>{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}</td><td className="num text-right">{fmtNum(o.total)}</td><td className="capitalize">{o.status === "pending" ? (o.stage === "cfo" ? "Waiting for EMB CFO" : "Waiting for Head of EMB") : o.status}</td></tr>
             ))}
           </tbody></table>
         </section>

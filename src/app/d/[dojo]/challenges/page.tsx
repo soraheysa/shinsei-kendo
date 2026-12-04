@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { balances, isRecorder, loadDojo, standings, type Challenge, isListed, challengeFighters, challengeSides } from "@/lib/data";
+import { balances, fmtNum, holdings, isRecorder, loadDojo, standings, type Challenge, isListed, challengeFighters, challengeSides } from "@/lib/data";
 import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
-import { resolveRules } from "@/lib/engine/modifiers";
+import { MODIFIERS, modifierForItem, resolveRules } from "@/lib/engine/modifiers";
 import { betChances, poolTotals, quoteOdds } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { stakeOutcome, usesFlatStake } from "@/lib/engine/stake";
 import { Notice } from "@/components/ui";
 import { WinBar } from "../shiai/live/shared";
-import { respondChallenge, startChallenge } from "../actions";
-import { BetForm, ChallengeForm, ScheduleForm } from "./forms";
+import { removeChallengeModifier, respondChallenge, startChallenge } from "../actions";
+import { BetForm, ChallengeForm, ModifierForm, ScheduleForm } from "./forms";
 
 export default async function Challenges({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -34,11 +34,13 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const sent = d.challenges.filter((c) => c.status === "pending" && c.challenger === me);
   const othersPending = d.challenges.filter((c) => c.status === "pending" && c.challenger !== me && c.opponent !== me);
   const upcoming = d.challenges.filter((c) => c.status === "accepted" || c.status === "live").reverse();
+  const owned = me ? holdings(d, me).filter((h) => h.qty > 0).flatMap((h) => { const m = modifierForItem(h.name); return m ? [{ key: h.itemId ?? h.name, label: `${h.name} (${m.kind})`, qty: h.qty }] : []; }) : [];
+  const modLabel = (key: string) => MODIFIERS.find((x) => x.key === key);
   const recent = d.challenges.filter((c) => ["done", "declined", "cancelled", "void"].includes(c.status)).slice(0, 12);
 
   const Hidden = ({ c, action }: { c: Challenge; action?: string }) => (<><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={c.id} />{action && <input type="hidden" name="action" value={action} />}</>);
   const vs = (c: Challenge) => { const sd = challengeSides(c, name); return <><span className="text-shu">{sd.red}</span> <span className="text-ink-soft">vs</span> {sd.white}{c.team && <span className="ml-1 rounded-full border border-line px-1.5 align-middle text-[11px] font-normal text-ink-soft">team</span>}</>; };
-  const meta = (c: Challenge) => [c.team ? `${c.team.red.players.length} vs ${c.team.white.players.length}, ${c.team.format === "kachinuki" ? "kachinuki" : "positional"}${c.team.daihyosen ? " + daihyōsen" : ""}` : c.stake ? `Stake ${c.stake} ${cur}` : "No stake", c.proposedFor ? `preferred date ${c.proposedFor}` : "date to be set"].filter(Boolean).join(" · ");
+  const meta = (c: Challenge) => [c.team ? `${c.team.red.players.length} vs ${c.team.white.players.length}, ${c.team.format === "kachinuki" ? "kachinuki" : "positional"}${c.team.daihyosen ? " + daihyōsen" : ""}` : c.stake ? `Stake ${fmtNum(c.stake)} ${cur}` : "No stake", c.proposedFor ? `preferred date ${c.proposedFor}` : "date to be set"].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -100,15 +102,32 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
                 )}
                 <WinBar f={f} redName={sd.red} whiteName={sd.white} compact />
                 <div className="grid grid-cols-3 gap-2 text-sm">
-                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on {sd.red}</div><b className="num">{pool.red} {cur}</b></div>
-                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on a draw</div><b className="num">{pool.draw} {cur}</b></div>
-                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on {sd.white}</div><b className="num">{pool.white} {cur}</b></div>
+                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on {sd.red}</div><b className="num">{fmtNum(pool.red)} {cur}</b></div>
+                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on a draw</div><b className="num">{fmtNum(pool.draw)} {cur}</b></div>
+                  <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Bet on {sd.white}</div><b className="num">{fmtNum(pool.white)} {cur}</b></div>
                 </div>
                 {c.stake > 0 && <p className="text-xs text-ink-soft">Fighters&apos; stake: {stakeOutcome(c.stake, stakeCfg, cur)}</p>}
                 {mine.length > 0 && <p className="text-xs">Your bets: {mine.map((b) => `${b.amount} on ${b.side === "draw" ? "a draw" : sd[b.side]}`).join(", ")}</p>}
                 {c.status === "accepted" && me && !fighter && bp.enabled && (
                   <BetForm dojo={dojo} challenge={c.id} redName={sd.red} whiteName={sd.white} odds={odds} chance={shares} winTax={bp.winTax} currency={cur} max={Math.max(0, Math.min(bp.maxStake - myTotal, bal.get(me) ?? 0))} disabled={!live || bp.maxStake - myTotal <= 0} />
                 )}
+                {(c.modifiers ?? []).length > 0 && (
+                  <ul className="space-y-1 text-xs">
+                    {c.modifiers!.map((x, i) => {
+                      const def = modLabel(x.key);
+                      return (
+                        <li key={i} className="flex flex-wrap items-center gap-2">
+                          <span className={`rounded-full border px-1.5 ${def?.kind === "nerf" ? "border-shu text-shu" : "border-ok text-ok"}`}>{def?.kind ?? "modifier"}</span>
+                          <span>{name(x.by)}: {def?.label ?? x.item}{def?.kind === "nerf" ? ` on ${name(x.by === c.challenger ? c.opponent : c.challenger)}` : ""}</span>
+                          {x.by === me && c.status === "accepted" && (
+                            <form action={removeChallengeModifier}><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="challenge" value={c.id} /><input type="hidden" name="index" value={i} /><button className="underline text-ink-soft">take back</button></form>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {fighter && c.status === "accepted" && !c.team && live && <ModifierForm dojo={dojo} challenge={c.id} owned={owned} />}
                 {fighter && c.status === "accepted" && <p className="text-xs text-ink-soft">You are fighting in this bout, so you cannot bet on it.</p>}
                 {official && (
                   <div className="flex flex-wrap gap-2 border-t border-line pt-3">

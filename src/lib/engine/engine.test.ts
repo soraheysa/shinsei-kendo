@@ -78,3 +78,12 @@ describe("legacy sheet parity", () => {
     expect([...a.values()].map((s) => s.rating)).toEqual([...b.values()].map((s) => s.rating));
   });
 });
+
+import { modifierForItem as _mfi } from "./modifiers";
+describe("modifierForItem", () => {
+  it("matches market items by name, ignoring case and spaces", () => {
+    expect(_mfi("0.5 Ippon head start")?.key).toBe("half_head");
+    expect(_mfi("  1 ippon HEAD start ")?.key).toBe("one_head");
+    expect(_mfi("Bokuto")).toBeUndefined();
+  });
+});

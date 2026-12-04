@@ -1,6 +1,6 @@
 /** Board rules (Sò, 2026-12-03). Mirrors the database trigger check_board_rules. */
 export type BoardKey = "emb" | "boa" | "bot";
-export type Position = "head" | "deputy" | "member";
+export type Position = "head" | "deputy" | "member" | "cfo";
 export interface Seat { board: BoardKey; position: Position }
 
 export function validateAccess(level: string, seats: Seat[]): string | null {
@@ -9,6 +9,7 @@ export function validateAccess(level: string, seats: Seat[]): string | null {
   if ((level === "admin" || level === "board") && seats.length === 0) return "Admins and board members must belong to at least one board.";
   if ((level === "shiaisha" || level === "non_shiaisha") && seats.length > 0) return "Shiaisha and non-shiaisha can't sit on a board. Choose Board of Management or Admin.";
   if (boards.includes("emb") && seats.length > 1) return "EMB members can't join another board.";
+  if (seats.some((s) => s.position === "cfo" && s.board !== "emb")) return "CFO is an EMB seat only.";
   const bot = seats.find((s) => s.board === "bot"), boa = seats.find((s) => s.board === "boa");
   if (bot && boa && (bot.position !== "member" || boa.position !== "member"))
     return "A BoT member can't be Head or Deputy of BoA, and a BoA member can't be Head or Deputy of BoT.";

@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useMemo, useState } from "react";
-import { createChallenge, placeBet, scheduleBout } from "../actions";
+import { addChallengeModifier, createChallenge, placeBet, scheduleBout } from "../actions";
 import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
 import { resolveRules } from "@/lib/engine/modifiers";
@@ -172,6 +172,25 @@ export function ScheduleForm({ dojo, players, currency }: { dojo: string; player
       </div>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+/** A fighter brings a buff or nerf they own to an accepted challenge. */
+export function ModifierForm({ dojo, challenge, owned }: { dojo: string; challenge: string; owned: { key: string; label: string; qty: number }[] }) {
+  const [state, action, pending] = useActionState(addChallengeModifier, {} as { error?: string; ok?: string });
+  if (!owned.length) return <p className="text-xs text-ink-soft">Buy a buff or nerf in the market to use it here.</p>;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2 text-sm">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="challenge" value={challenge} />
+      <select name="item" className="input max-w-[16rem]" required defaultValue="">
+        <option value="" disabled>Use a buff or nerf…</option>
+        {owned.map((o) => <option key={o.key} value={o.key}>{o.label} (you have {o.qty})</option>)}
+      </select>
+      <button className="btn" disabled={pending}>Use</button>
+      {state?.error && <span className="w-full text-xs text-shu">{state.error}</span>}
+      {state?.ok && <span className="w-full text-xs text-ok">{state.ok}</span>}
     </form>
   );
 }

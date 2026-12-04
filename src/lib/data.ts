@@ -19,7 +19,7 @@ import { supabaseConfigured, supabaseServer } from "./supabase/server";
  *  recorder / coach / emb / member are legacy values kept for old rows. */
 export type Role = "owner" | "admin" | "board" | "shiaisha" | "non_shiaisha" | "recorder" | "coach" | "emb" | "member";
 export type Board = "emb" | "boa" | "bot";
-export type BoardPosition = "head" | "deputy" | "member";
+export type BoardPosition = "head" | "deputy" | "member" | "cfo";
 export interface BoardSeat { memberId: string; board: Board; position: BoardPosition }
 
 export const LEVELS: { role: Role; label: string; level: number; hint: string }[] = [
@@ -147,7 +147,18 @@ export interface OrderRow {
   status: string;
   note: string | null;
   createdAt: string;
+  /** Item orders: which approval they wait for (EMB CFO, then Head of EMB). */
+  stage?: "cfo" | "head" | null;
 }
+
+/** A change to what a member owns from the market (+ bought, − used). */
+export interface InventoryMove {
+  id: string; memberId: string; itemId: string | null; name: string; category: string; qty: number;
+  reason: string | null; orderId: string | null; challengeId: string | null; createdAt: string;
+}
+
+/** A buff/nerf a fighter brings to a challenge from their inventory. */
+export interface ChallengeModifier { key: string; by: string; item: string; moveId?: string }
 
 export interface Assessment {
   id: string;
@@ -234,6 +245,8 @@ export interface Challenge {
   respondedAt: string | null;
   /** Set for a team bout on the upcoming list. */
   team?: TeamPlan | null;
+  /** Buffs/nerfs the fighters used from their inventory. */
+  modifiers?: ChallengeModifier[];
 }
 
 export interface BetRow {
@@ -296,6 +309,7 @@ export interface DojoData {
   gradeClaims: GradeClaim[];
   /** Grade history, oldest first. */
   gradeEvents: GradeEvent[];
+  inventory: InventoryMove[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
   pendingAdjustments: { id: string; member: string; delta: number; reason: string; createdAt: string }[];
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean } | null;
@@ -366,7 +380,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [], gradeClaims: [], gradeEvents: [],
+    boards: [], gradeClaims: [], gradeEvents: [], inventory: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -379,7 +393,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -400,6 +414,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     // Missing tables (migration 0012 not run yet) just mean no claims or history.
     sb.from("grade_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(300),
     sb.from("grade_events").select("*").eq("dojo_id", dojo.id).order("created_at"),
+    // Missing table (migration 0013 not run yet) just means empty inventories.
+    sb.from("inventory_moves").select("*").eq("dojo_id", dojo.id).order("created_at"),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -436,7 +452,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     pending: allMatches.filter((m) => m.status !== "confirmed"),
     ledger: (ledger.data ?? []).map((l) => ({ id: l.id, from: l.from_member, to: l.to_member, amount: l.amount, kind: l.kind, memo: l.memo, createdAt: l.created_at })),
     shop: (shop.data ?? []).map((s) => ({ id: s.id, category: s.category, name: s.name, description: s.description, price: s.price, unit: s.unit })),
-    orders: (orders.data ?? []).map((o) => ({ id: o.id, memberId: o.member_id, targetId: o.target_member_id, lines: o.lines, total: o.total, status: o.status, note: o.note, createdAt: o.created_at })),
+    orders: (orders.data ?? []).map((o) => ({ id: o.id, memberId: o.member_id, targetId: o.target_member_id, lines: o.lines, total: o.total, status: o.status, note: o.note, createdAt: o.created_at, stage: o.stage ?? null })),
     assessments: (assessments.data ?? []).map((a) => ({ id: a.id, memberId: a.member_id, coachId: a.coach_id, assessedOn: a.assessed_on, scores: a.scores ?? {}, remark: a.remark, visibleToMember: a.visible_to_member })),
     bodyMetrics: (bodyMetrics.data ?? []).map((b) => ({ id: b.id, memberId: b.member_id, measuredOn: b.measured_on, metrics: b.metrics ?? {} })),
     buyBacks: (buyBacks.data ?? []).map((b) => ({ id: b.id, memberId: b.member_id, level: b.level, challenge: b.challenge, reward: b.reward, status: b.status, createdAt: b.created_at, completedAt: b.completed_at })),
@@ -460,7 +476,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     })),
     challenges: (challenges.data ?? []).map((c) => ({
       id: c.id, challenger: c.challenger_id, opponent: c.opponent_id, stake: c.stake ?? 0, message: c.message, proposedFor: c.proposed_for,
-      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at, team: (c.team as TeamPlan | null) ?? null,
+      status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at, team: (c.team as TeamPlan | null) ?? null, modifiers: (c.modifiers as ChallengeModifier[] | null) ?? [],
     })),
     bets: (bets.data ?? []).map((b) => ({
       id: b.id, challengeId: b.challenge_id, memberId: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds),
@@ -476,6 +492,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       issuedOn: c.issued_on, issuedPlace: c.issued_place, certificatePath: c.certificate_path, status: c.status,
       note: c.note, createdAt: c.created_at, decidedAt: c.decided_at,
     })),
+    inventory: (inventory.data ?? []).map((v) => ({ id: v.id, memberId: v.member_id, itemId: v.shop_item_id, name: v.item_name, category: v.category, qty: v.qty, reason: v.reason, orderId: v.order_id, challengeId: v.challenge_id, createdAt: v.created_at })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {
@@ -535,3 +552,28 @@ export function challengeSides(c: Challenge, name: (id: string) => string): { re
 
 /** Chosen title (if any) to show next to a member's name. */
 export const titleOf = (d: DojoData, memberId: string) => shownTitle(d.rules.titleAwards, d.rules.shownTitles, memberId);
+
+/** What a member owns from the market right now (items with a positive count). */
+export function holdings(d: DojoData, memberId: string): { itemId: string | null; name: string; category: string; qty: number }[] {
+  const m = new Map<string, { itemId: string | null; name: string; category: string; qty: number }>();
+  for (const v of d.inventory) {
+    if (v.memberId !== memberId) continue;
+    const k = v.itemId ?? v.name;
+    const cur = m.get(k) ?? { itemId: v.itemId, name: v.name, category: v.category, qty: 0 };
+    cur.qty += v.qty;
+    m.set(k, cur);
+  }
+  return [...m.values()].filter((x) => x.qty > 0).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+}
+
+/** EMB seat holders by position (for the item-order approval chain). */
+export const embSeats = (d: DojoData, position: BoardPosition) => d.boards.filter((b) => b.board === "emb" && b.position === position).map((b) => b.memberId);
+
+/** Who may approve an item order at its stage (EMB CFO, then Head of EMB). Falls back to owner/admin when the seat is empty. */
+export function orderApprovers(d: DojoData, stage: "cfo" | "head" | null | undefined): string[] {
+  const seats = embSeats(d, stage === "cfo" ? "cfo" : "head");
+  return seats.length ? seats : d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
+}
+
+/** Number with thousands separators (1,234). */
+export const fmtNum = (n: number) => Math.round(n).toLocaleString("en-US");

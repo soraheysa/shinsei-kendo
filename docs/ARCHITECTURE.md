@@ -40,7 +40,7 @@ Browser ──► Next.js on Vercel (server components + server actions)
 | `seasons`, `season_entries` | Season windows and each member's starting rating. |
 | `matches` | Red/white, ippon marks as arrays (`{Ⓜ,K}`), duration, encho, stake, status (pending → confirmed / disputed / void), who recorded and confirmed. |
 | `ledger` | Every SHC movement: opening, match, purchase, grant, buy_in, refund, adjustment, transfer. Balance = sum. |
-| `shop_items`, `orders` | Market catalogue (buff, nerf, item, haya_skip, haya_grant) and orders awaiting approval. |
+| `shop_items`, `orders`, `inventory_moves` | Market catalogue (buff, nerf, item, haya_skip, haya_grant), item orders awaiting EMB CFO/Head approval, and each member's owned items (signed qty moves). |
 
 **Access rules (enforced in Postgres, tested):** members read their dojo's data; a member can submit only bouts they fought, and cannot confirm their own submission; only admins write the ledger or approve orders; recorders and admins confirm or void any bout.
 
@@ -61,7 +61,9 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 
 - **Opening balances** are carried over from the sheet's Current SHC column, plus a 5,000 SHC Central Bank reserve.
 - **Stake settlement (Sò, 2026-12-03, `engine/stake.ts`):** both players stake the same amount. From `shc.flatStakeFrom` (2026-12-03) it is a straight bet: the loser pays the stake, the winner receives it minus `shc.winTax` (8%), which goes to the bank. A draw moves nothing. Bouts before that date keep the old rule `round(stake × 2 × M × (S − E))` so settled history stays as paid. A stake cannot exceed either player's balance.
-- **Market:** members build an order; admin approves; credit moves to the Central Bank. Prices are editable data. All 21 catalogue entries from the Tally form are loaded with prices blank.
+- **Market (2026-12-04):** buffs, nerfs and hayasuburi are bought at once if the balance covers them (ledger `purchase` to the Central Bank) and land in the member's inventory (`inventory_moves`, +qty per buy, −qty per use; the wallet sums them). Club items (category `item`) become an order with `stage` `cfo` → `head`: the EMB CFO approves first, then the Head of EMB, and credit is taken on the Head's approval. With no CFO/Head seated, owner/admin sign that step. Prices are edited in Admin → Market prices.
+- **Hayasuburi** are sold and used in blocks of 10. The wallet lets a member skip their own (haya_skip) or grant to another member (haya_grant); admins and the target are notified.
+- **Buffs/nerfs on challenges:** once a challenge is accepted, either fighter can use an owned buff/nerf (matched to `MODIFIERS` by `shopItem` name). It's taken from inventory and stored on `challenges.modifiers` (`{key, by, item, moveId}`); taking it back, cancelling or voiding returns it. Starting the challenge pre-loads them in the recorder. Recorders can still add any modifier in the recorder without touching anyone's inventory.
 - **Grants/charges:** admin posts hayasuburi rewards, attendance, buy-ins or corrections, each logged with who posted it.
 
 ## 6. Roadmap

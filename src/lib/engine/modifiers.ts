@@ -52,6 +52,11 @@ export const MODIFIERS: ModifierDef[] = [
   { key: "force_shinai", label: "Force opponent's shinai", kind: "nerf", shopItem: "Force use shinai", effect: { note: "Shinai chosen by opponent" } },
   { key: "ban_shinai", label: "Ban opponent's shinai", kind: "nerf", shopItem: "Ban shinai", effect: { note: "Shinai of choice banned" } },
   { key: "ban_kamae", label: "Ban a kamae", kind: "nerf", shopItem: "Ban kamae", effect: { note: "A kamae is banned" } },
+  { key: "no_do", label: "Opponent's dō doesn't count", kind: "nerf", shopItem: "No Dou count", effect: { bannedTargets: ["D"] } },
+  { key: "no_tsuki", label: "Opponent's tsuki doesn't count", kind: "nerf", shopItem: "No Tsuki count", effect: { bannedTargets: ["T"] } },
+  { key: "no_hiki", label: "Opponent's hiki waza doesn't count", kind: "nerf", shopItem: "No Hiki count", effect: { note: "Hiki waza doesn't count (shinpan call)" } },
+  { key: "no_oji", label: "No oji waza for opponent", kind: "nerf", shopItem: "No Oji waza", effect: { note: "No oji waza (shinpan call)" } },
+  { key: "no_chasing", label: "Opponent can't chase", kind: "nerf", shopItem: "No Chasing", effect: { note: "No chasing (shinpan call)" } },
 ];
 
 /** A modifier applied in a bout: who bought it. */
@@ -86,3 +91,6 @@ export const isPlainRules = (r: BoutRules) =>
     const x = r[s];
     return x.ipponValue === 1 && x.ipponToWin === 2 && x.headStart === 0 && !x.halfPoint && x.startHansoku === 0 && x.bannedTargets.length === 0 && x.toriketsu === 0;
   });
+
+/** The modifier a market item turns into, matched by name (case-insensitive). */
+export const modifierForItem = (name: string, defs: ModifierDef[] = MODIFIERS) => defs.find((d) => d.shopItem && d.shopItem.toLowerCase() === name.trim().toLowerCase());
