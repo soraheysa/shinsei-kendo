@@ -20,6 +20,21 @@ export const isBounty = (t: { category: string }) => t.category === "bounty";
 export const questType = (k: string) => QUEST_TYPES.find((t) => t.key === k) ?? QUEST_TYPES[1];
 export const questSubtype = (k: string, s: string | null | undefined) => (s ? questType(k).subtypes.find((x) => x.key === s)?.label ?? null : null);
 
+/** Donation quests pay per unit donated (Sò, 2026-12-04): the reward is per unit and the confirmer sets how many count. */
+export const perUnit = (t: { category: string }) => t.category === "donation";
+export const unitName = (t: { unitLabel?: string | null }) => t.unitLabel || "item";
+/** What a confirmed claim paid: reward x units for a donation quest, the reward otherwise. */
+export const claimPay = (t: { category: string; reward: number }, c: { paidUnits?: number | null; units?: number | null }) =>
+  perUnit(t) ? t.reward * (c.paidUnits ?? c.units ?? 1) : t.reward;
+
+/** Chore quests run in weekly periods (Sò, 2026-12-04): a take covers 7 days, and Level 3+ confirm it once the week is over. */
+export const isChore = (t: { category: string }) => t.category === "chore";
+export const CHORE_WEEK_MS = 7 * 86_400_000;
+export const choreWeekEnd = (takenAt: string) => new Date(new Date(takenAt).getTime() + CHORE_WEEK_MS);
+export const choreWeekOver = (takenAt: string, now = new Date()) => now >= choreWeekEnd(takenAt);
+/** The week's last day for display (Vietnam date). */
+export const choreWeekLabel = (takenAt: string) => new Date(choreWeekEnd(takenAt).getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+
 export const MAX_ACTIVE_QUESTS = 3;
 export const FREE_ABANDONS = 3;
 export const ABANDON_RATE = 0.1;

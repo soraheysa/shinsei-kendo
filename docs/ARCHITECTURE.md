@@ -173,3 +173,8 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - **Bounties (2026-12-04):** quest type `bounty`, subtype `win` or `ippon`, `tasks.target_member`. Nobody picks it; `settleBounties` runs after each committed bout and gives the first fighter who beats the target (or scores an ippon on them) a claim reported as done, taking the bounty off the board. The giver confirms (and pays) it like any quest; a rejected claim puts the bounty back up. The target and the poster can't collect.
 - **Who confirms quest results (Sò, 2026-12-04):** the quest giver (`confirmsQuest` in `lib/questsData.ts`): personal = the poster; board = anyone seated on that board, or owner/admin; club = owner/admin. Never the member who did it.
 - **Quest achievements:** metrics `quests`, `quest_stamina`, `quest_chore`, `quest_donation`, `bounty_hunter`, `wanted` (bounties posted on you), `quest_giver` (approved quests posted), in the default catalog under the Quests group. SQL 0018 (= sql-setup 19).
+
+### Donation units and weekly chores (2026-12-04, SQL 21)
+- Donation quests pay per unit: `tasks.reward` is per unit, `unit_label` names the unit, `max_units` caps it (required on a personal one, whose escrow is reward × max). The member reports `task_claims.units`; the confirmer sets `paid_units` and is paid reward × paid_units (`claimPay`). A personal quest refunds the unused hold.
+- Chore quests run a week from when taken (`choreWeekOver`): reporting and confirming open after 7 days, and any Level 3+ member can confirm (`confirmsQuest`).
+- Decay activity counts quests too (`lastActive`, PR #35).

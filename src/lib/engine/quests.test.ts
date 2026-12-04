@@ -40,3 +40,18 @@ describe("bountyCollector", () => {
     expect(bountyCollector({ target: "t", on: "win", poster: "a" }, m({ outcome: "red" }))).toBeNull();
   });
 });
+
+describe("donation units and chore weeks", () => {
+  it("pays donations per confirmed unit", async () => {
+    const { claimPay } = await import("./quests");
+    expect(claimPay({ category: "donation", reward: 20 }, { units: 5, paidUnits: 3 })).toBe(60);
+    expect(claimPay({ category: "donation", reward: 20 }, { units: 4 })).toBe(80);
+    expect(claimPay({ category: "chore", reward: 20 }, { paidUnits: 3 })).toBe(20);
+  });
+  it("opens a chore for confirmation after 7 days", async () => {
+    const { choreWeekOver, choreWeekLabel } = await import("./quests");
+    expect(choreWeekOver("2026-12-01T03:00:00Z", new Date("2026-12-08T02:59:00Z"))).toBe(false);
+    expect(choreWeekOver("2026-12-01T03:00:00Z", new Date("2026-12-08T03:00:00Z"))).toBe(true);
+    expect(choreWeekLabel("2026-12-01T03:00:00Z")).toBe("2026-12-08");
+  });
+});
