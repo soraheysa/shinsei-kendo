@@ -32,7 +32,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
   const pendingClaim = myClaims.find((c) => c.status === "pending");
   const lastDecided = myClaims.find((c) => c.status === "approved" || c.status === "rejected");
   const myTitles = (d.rules.titleAwards ?? []).filter((a) => a.member === memberId);
-  const missing = [!det?.emergencyName && "emergency contact", !m.kendoSince && "kendo start date"].filter(Boolean);
+  const missing = [!m.kendoSince && "kendo start date"].filter(Boolean); // no emergency-contact reminder (Sò, 2026-12-04)
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
