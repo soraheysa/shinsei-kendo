@@ -15,7 +15,8 @@ import { adjustedExpected, forecast } from "@/lib/engine/forecast";
 import { groupProblem, isPlainRules, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { positionNames, positionalPairs, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
 import type { EloParams, RecorderParams } from "@/lib/engine/types";
-import { createTeamMatch, finishTeamMatch } from "../../actions";
+import { createTeamMatch, finishTeamMatch, openLiveRecord, respondChallenge } from "../../actions";
+import Link from "next/link";
 import { Bout, type BoutResult, type BoutSetup } from "./Bout";
 import { GuildPlate } from "@/components/GuildPlate";
 import { Stepper, WinBar, describeSide, pct, type P } from "./shared";
@@ -46,6 +47,10 @@ interface Flow {
   lastResult: string | null;
   /** Set when the bout comes from an accepted challenge (bets settle on commit). */
   challengeId?: string | null;
+  /** Ranked (moves Elo) or Normal; for a challenge the server uses the challenge's own setting. */
+  ranked?: boolean;
+  /** The recorder opened this entry on the upcoming list itself (so Back takes it off again). */
+  adhoc?: boolean;
 }
 
 const SIZES = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -84,9 +89,12 @@ function ClockPick({ label, value, presets, onPick, zeroLabel }: { label: string
 }
 const resize = (a: string[], n: number) => Array.from({ length: n }, (_, i) => a[i] ?? "");
 
-export interface ChallengeStart { id: string; red: string; white: string; stake: number; team?: TeamPlan | null; modifiers?: AppliedModifier[] }
+export interface ChallengeStart { id: string; red: string; white: string; stake: number; team?: TeamPlan | null; modifiers?: AppliedModifier[]; ranked?: boolean }
+/** A bout waiting on the upcoming list (accepted challenge, queue match or scheduled bout). */
+export interface PlannedBout { id: string; label: string; live: boolean; ranked: boolean; team: boolean; bets: number; when: string | null }
 
-export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge, mods }: {
+export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge, mods, planned = [] }: {
+  planned?: PlannedBout[];
   dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stake: { scale: number; flat: boolean; winTax: number };
   challenge?: ChallengeStart | null;
   /** The club's buff/nerf catalog and groups (Sò, 2026-12-04). */
@@ -112,12 +120,12 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
       saved = {
         ...fresh(cfg), kind: "team", step: "lineup", format: t.format, daihyosen: t.daihyosen,
         redName: t.red.name, whiteName: t.white.name, redSize: t.red.players.length, whiteSize: t.white.players.length,
-        redLineup: [...t.red.players], whiteLineup: [...t.white.players], challengeId: challenge.id,
+        redLineup: [...t.red.players], whiteLineup: [...t.white.players], challengeId: challenge.id, ranked: challenge.ranked,
       };
     } else if (challenge && saved?.challengeId !== challenge.id) {
       saved = {
         ...fresh(cfg), kind: "individual", step: "prebout", redLineup: [challenge.red], whiteLineup: [challenge.white], bet: challenge.stake,
-        challengeId: challenge.id, bout: { red: challenge.red, white: challenge.white, label: "", daihyosen: false, modifiers: challenge.modifiers ?? [], events: [] },
+        challengeId: challenge.id, ranked: challenge.ranked, bout: { red: challenge.red, white: challenge.white, label: "", daihyosen: false, modifiers: challenge.modifiers ?? [], events: [] },
       };
     }
     if (saved) setFlow(saved);
@@ -150,6 +158,32 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
     return (
       <div className="mx-auto max-w-3xl space-y-5">
         <Header steps={steps} at={stepIdx} title="Live shiai recorder" />
+        {planned.length > 0 && (
+          <section className="card space-y-2 p-4">
+            <div className="text-sm font-semibold">Planned matches · pick one to record</div>
+            <p className="text-xs text-ink-soft">From the upcoming list. Members can keep betting until you press Hajime.</p>
+            <ul className="divide-y divide-line">
+              {planned.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  <span className={`rounded-full border px-1.5 text-[11px] font-semibold ${p.ranked ? "border-shu text-shu" : "border-[#1D6FB8] text-[#1D6FB8]"}`}>{p.ranked ? "Ranked" : "Normal"}</span>
+                  {p.team && <span className="rounded-full border border-line px-1.5 text-[11px]">Team</span>}
+                  <span className="flex-1 font-semibold">{p.label}</span>
+                  <span className="text-xs text-ink-soft">{p.live ? "Started, betting closed" : `${p.bets} bet${p.bets === 1 ? "" : "s"}${p.when ? ` · ${p.when}` : ""}`}</span>
+                  <Link className="btn btn-primary py-1 text-sm" href={`/d/${dojo}/shiai/live?challenge=${p.id}`}>Record</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <div className="text-sm font-semibold">{planned.length ? "Or start a new record" : "Start a new record"}</div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([[true, "⚔️ Ranked", "Moves Elo."], [false, "🤝 Normal", "Practice bout: Elo doesn't change."]] as const).map(([r, label, sub]) => (
+            <button key={label} type="button" onClick={() => set({ ranked: r })} aria-pressed={(flow.ranked ?? true) === r}
+              className={`press rounded-xl border p-3 text-left ${(flow.ranked ?? true) === r ? "border-[var(--ai)] ring-2 ring-[var(--ai)]" : "border-line"}`}>
+              <div className="font-semibold">{label}</div><div className="text-xs text-ink-soft">{sub}</div>
+            </button>
+          ))}
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {([["individual", "Individual", "One bout, player vs player."], ["team", "Team", "X vs Y, 3 vs 3, 5 vs 5, or 1 vs all."]] as const).map(([k, label, sub]) => (
             <button key={k} type="button" onClick={() => set({ kind: k })} aria-pressed={flow.kind === k}
@@ -194,6 +228,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
           </div>
         )}
         <button className="btn btn-primary w-full justify-center py-3 text-base" onClick={() => set({ step: "lineup" })}>Next: {flow.kind === "team" ? "teams" : "players"}</button>
+        {canSave && <p className="text-xs text-ink-soft">Once you pick the players, the match goes on the upcoming list so members who aren&apos;t fighting can bet until you press Hajime.</p>}
       </div>
     );
   }
@@ -214,15 +249,30 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
 
     const go = () => {
       setError(null);
+      const ranked = flow.ranked ?? true;
       if (flow.kind === "individual") {
-        set({ step: "prebout", bout: { red: flow.redLineup[0], white: flow.whiteLineup[0], label: "", daihyosen: false, modifiers: [], events: [] }, lastResult: null });
+        const bout = { red: flow.redLineup[0], white: flow.whiteLineup[0], label: "", daihyosen: false, modifiers: [], events: [] };
+        if (!canSave || flow.challengeId) { set({ step: "prebout", bout, lastResult: null }); return; }
+        // A new live record goes on the upcoming list so others can bet until hajime (Sò, 2026-12-04).
+        startTransition(async () => {
+          const r = await openLiveRecord({ dojo, red: bout.red, white: bout.white, ranked, stake: flow.bet });
+          if (r.error) setError(r.error);
+          else set({ step: "prebout", bout, lastResult: null, challengeId: r.id ?? null, adhoc: !!r.id });
+        });
         return;
       }
       if (!canSave) { set({ step: "team", teamMatchId: "practice", teamResults: [] }); return; }
       startTransition(async () => {
+        let challengeId = flow.challengeId ?? null;
+        if (!challengeId) {
+          const r = await openLiveRecord({ dojo, red: flow.redLineup[0], white: flow.whiteLineup[0], team: plan, ranked, stake: 0 });
+          if (r.error) { setError(r.error); return; }
+          challengeId = r.id ?? null;
+          if (challengeId) set({ challengeId, adhoc: true });
+        }
         const res = await createTeamMatch({
           dojo, format: flow.format, redName: flow.redName, whiteName: flow.whiteName, red: flow.redLineup, white: flow.whiteLineup,
-          daihyosen: flow.daihyosen, regulationSec: flow.regulationSec, playedOn: flow.playedOn, challengeId: flow.challengeId ?? null,
+          daihyosen: flow.daihyosen, regulationSec: flow.regulationSec, playedOn: flow.playedOn, challengeId, ranked,
         });
         if (res.error) setError(res.error);
         else set({ step: "team", teamMatchId: res.id!, teamResults: [] });
@@ -231,7 +281,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
 
     return (
       <div className="mx-auto max-w-3xl space-y-5">
-        <Header steps={steps} at={stepIdx} title={flow.kind === "team" ? `Team match · ${flow.redSize} vs ${flow.whiteSize}` : "Individual bout"} />
+        <Header steps={steps} at={stepIdx} title={flow.kind === "team" ? `Team match · ${flow.redSize} vs ${flow.whiteSize}` : "Individual bout"} sub={flow.challengeId ? "From the upcoming list" : (flow.ranked ?? true) ? "Ranked: moves Elo" : "Normal: Elo doesn't change"} />
         {flow.lastResult && <p className="rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ok">{flow.lastResult}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           {(["red", "white"] as const).map((s) => {
@@ -429,8 +479,15 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
         </div>
         {error && <p className="text-sm text-shu">{error}</p>}
         <div className="flex gap-2">
-          <button className="btn" onClick={() => set({ step: flow.kind === "team" ? "team" : "lineup", bout: null })}>Back</button>
-          <button className="btn btn-primary flex-1 justify-center py-3 text-base" onClick={() => set({ step: "bout" })}>Go to the bout</button>
+          <button className="btn" onClick={() => {
+            if (flow.kind === "individual" && flow.adhoc && flow.challengeId && canSave) {
+              // Take the live record off the upcoming list again (any bets are refunded).
+              const fd = new FormData(); fd.set("dojo", dojo); fd.set("id", flow.challengeId); fd.set("action", "void");
+              void respondChallenge(fd).catch(() => {});
+              set({ step: "lineup", bout: null, challengeId: null, adhoc: false });
+            } else set({ step: flow.kind === "team" ? "team" : "lineup", bout: null });
+          }}>Back</button>
+          <button className="btn btn-primary flex-1 justify-center py-3 text-base" onClick={() => set({ step: "bout" })}>Go to the bout{flow.challengeId ? " (betting closes at Hajime)" : ""}</button>
         </div>
       </div>
     );
@@ -444,7 +501,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
         set({ step: "team", bout: null, teamResults: [...flow.teamResults, { red: b.red, white: b.white, label: b.label, winner: r.outcome, ippons: r.ippons, daihyosen: b.daihyosen }] });
       } else {
         const msg = `${canSave ? "Saved" : "Practice bout finished (not saved)"}: ${r.outcome === "draw" ? "draw" : `${name(r.outcome === "red" ? b.red : b.white)} wins`} ${r.ippons.red}–${r.ippons.white}.${flow.challengeId ? " Challenge closed and bets settled." : ""} Pick the next pair.`;
-        set({ step: "lineup", bout: null, lastResult: msg, challengeId: null });
+        set({ step: "lineup", bout: null, lastResult: msg, challengeId: null, adhoc: false });
       }
     };
     return (
@@ -453,6 +510,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
         regulationSec={flow.regulationSec} enchoSec={flow.enchoSec ?? 0} bet={flow.bet} playedOn={flow.playedOn} eloExpected={eloE(b.red, b.white)}
         teamMatchId={flow.kind === "team" && flow.teamMatchId !== "practice" ? flow.teamMatchId : null}
         challengeId={flow.kind === "individual" ? flow.challengeId ?? null : null}
+        closeBetsFor={flow.challengeId ?? null} ranked={flow.ranked ?? true}
         heading={flow.kind === "team" ? `${plan.red.name} vs ${plan.white.name} · ${b.label}` : flow.challengeId ? "Challenge bout · bets settle when you commit" : undefined}
         onDone={done} onDiscard={() => set({ step: flow.kind === "team" ? "team" : "lineup", bout: null })} />
     );

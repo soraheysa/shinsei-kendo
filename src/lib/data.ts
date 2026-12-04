@@ -87,6 +87,10 @@ export interface Member {
   bogu?: boolean;
   /** Can log shiai whatever their level (SQL 20). */
   recorder?: boolean;
+  /** Auto-accepts incoming challenges (SQL 23). */
+  openForChallenge?: boolean;
+  /** Auto-accept incoming Normal (practice) challenges. */
+  openForNormal?: boolean;
   pronouns?: string | null;
   /** Public URL of the profile photo. */
   avatarUrl?: string | null;
@@ -172,6 +176,8 @@ export interface Task { id: string; title: string; description: string | null; r
   target: string | null;
   /** Donation quests pay per unit (Sò, 2026-12-04): reward is per unit, maxUnits caps the payout (always set on a personal one). */
   unitLabel: string | null; maxUnits: number | null }
+/** A member waiting in a matchmaking queue (Sò, 2026-12-04). */
+export interface QueueEntry { id: string; memberId: string; ranked: boolean; format: "individual" | "team"; teamSize: number; stake: number; pairing: "elo" | "random"; createdAt: string }
 /** active = picked, pending = reported done, approved/rejected by Level 3+, abandoned by the member. */
 export interface TaskClaim { id: string; taskId: string; memberId: string; note: string | null; status: "active" | "pending" | "approved" | "rejected" | "abandoned"; decidedAt: string | null; createdAt: string; doneAt: string | null; penalty: number;
   /** Donation quests: units reported by the member, and units the confirmer accepted and paid. */
@@ -276,6 +282,12 @@ export interface Challenge {
   modifiers?: ChallengeModifier[];
   /** Profile that created it (a court admin for practice bouts and team matches). */
   createdBy?: string | null;
+  /** Ranked bouts move Elo; Normal ones don't (Sò, 2026-12-04). */
+  ranked?: boolean;
+  /** Team challenges: who has accepted (member id → true). */
+  accepts?: Record<string, boolean>;
+  /** Team challenges: each player's SHC share. */
+  pool?: Record<string, number> | null;
 }
 
 export interface BetRow {
@@ -343,6 +355,8 @@ export interface DojoData {
   inventory: InventoryMove[];
   tasks: Task[];
   taskClaims: TaskClaim[];
+  /** Members waiting for an automatic match (SQL 23). */
+  queue: QueueEntry[];
   /** Board wallets (SQL 19): ledger accounts that pay a board's quests. */
   boardWallets: BoardWallet[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
@@ -415,7 +429,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [],
+    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [], queue: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -428,7 +442,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -454,6 +468,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     // Missing tables (migration 0014 not run yet) just mean no tasks.
     sb.from("tasks").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
     sb.from("task_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(500),
+    // Matchmaking queue (SQL 23); missing table = empty.
+    sb.from("match_queue").select("*").eq("dojo_id", dojo.id).eq("status", "waiting").order("created_at"),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -470,6 +486,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     regulationSec: (m.regulation_sec as number | null) ?? null,
     teamMatchId: (m.team_match_id as string | null) ?? null,
     teamPosition: (m.team_position as string | null) ?? null,
+    ranked: m.ranked !== false,
   });
   const allMatches = (matches.data ?? []).map(toRecord);
   const events: Record<string, unknown[]> = {};
@@ -478,7 +495,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, profileId: m.profile_id ?? null, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
-    bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
+    bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), openForChallenge: Boolean(m.open_for_challenge), openForNormal: Boolean(m.open_for_normal), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
     avatarUrl: m.avatar_path ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${m.avatar_path}` : null, grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
@@ -517,6 +534,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     challenges: (challenges.data ?? []).map((c) => ({
       id: c.id, challenger: c.challenger_id, opponent: c.opponent_id, stake: c.stake ?? 0, message: c.message, proposedFor: c.proposed_for,
       status: c.status, matchId: c.match_id, createdAt: c.created_at, respondedAt: c.responded_at, team: (c.team as TeamPlan | null) ?? null, modifiers: (c.modifiers as ChallengeModifier[] | null) ?? [], createdBy: c.created_by ?? null,
+      ranked: c.ranked !== false, accepts: (c.accepts as Record<string, boolean> | null) ?? {}, pool: (c.pool as Record<string, number> | null) ?? null,
     })),
     bets: (bets.data ?? []).map((b) => ({
       id: b.id, challengeId: b.challenge_id, memberId: b.member_id, side: b.side, amount: b.amount, odds: Number(b.odds),
@@ -536,6 +554,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     tasks: (tasks.data ?? []).map((t) => ({ id: t.id, title: t.title, description: t.description, reward: t.reward, repeatable: Boolean(t.repeatable), active: t.active !== false, createdAt: t.created_at, category: t.category ?? "chore", subtype: t.subtype ?? null,
       postedAs: t.posted_as ?? "club", posterMember: t.poster_member ?? null, approval: t.approval ?? "approved", escrow: t.escrow ?? 0, fee: t.fee ?? 0, target: t.target_member ?? null, unitLabel: t.unit_label ?? null, maxUnits: t.max_units ?? null })),
     taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0, units: c.units ?? null, paidUnits: c.paid_units ?? null })),
+    queue: (queue.data ?? []).map((q) => ({ id: q.id, memberId: q.member_id, ranked: q.ranked !== false, format: q.format, teamSize: q.team_size ?? 1, stake: q.stake ?? 0, pairing: q.pairing === "random" ? "random" : "elo", createdAt: q.created_at })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {

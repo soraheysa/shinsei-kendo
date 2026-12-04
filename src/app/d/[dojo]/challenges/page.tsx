@@ -12,8 +12,9 @@ import { CHALLENGE_KINDS, challengeKind, type ChallengeKind } from "@/lib/engine
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { WinBar } from "../shiai/live/shared";
-import { removeChallengeModifier, respondChallenge, startChallenge } from "../actions";
-import { BetForm, ChallengeForm, ModifierForm, ScheduleForm } from "./forms";
+import { leaveQueue, removeChallengeModifier, respondChallenge, setOpenForChallenge, startChallenge } from "../actions";
+import { BetForm, ModifierForm, ScheduleForm } from "./forms";
+import { MatchMaker } from "./MatchMaker";
 
 export default async function Challenges({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -35,9 +36,15 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const plate = (id: string) => { const p = plateFor(d, id, t); return p ? <GuildPlate p={p} dojo={dojo} size="sm" /> : null; };
   const players = d.members.filter((m) => isListed(m) && m.id !== me && m.bogu).map((m) => ({ id: m.id, name: m.name, rating: rating(m.id) })).sort((a, b) => a.name.localeCompare(b.name));
   const everyone = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
-  const incoming = d.challenges.filter((c) => c.status === "pending" && c.opponent === me);
-  const sent = d.challenges.filter((c) => c.status === "pending" && c.challenger === me);
-  const othersPending = d.challenges.filter((c) => c.status === "pending" && c.challenger !== me && c.opponent !== me);
+  // Team challenges (Sò, 2026-12-04): every invited player answers; the one who sent it has already accepted.
+  const waitsOnMe = (c: Challenge) => c.status === "pending" && !!me && (c.team ? challengeFighters(c).includes(me) && !c.accepts?.[me] : c.opponent === me);
+  const incoming = d.challenges.filter(waitsOnMe);
+  const sent = d.challenges.filter((c) => c.status === "pending" && !!me && !waitsOnMe(c) && (c.team ? challengeFighters(c).includes(me) : c.challenger === me));
+  const othersPending = d.challenges.filter((c) => c.status === "pending" && !(me && challengeFighters(c).includes(me)));
+  const myQueues = d.queue.filter((q) => q.memberId === me);
+  const queueSize = (q: (typeof d.queue)[number]) => d.queue.filter((x) => x.ranked === q.ranked && x.format === q.format && x.teamSize === q.teamSize && x.stake === q.stake).length;
+  const myMember = d.members.find((m) => m.id === me);
+  const rankTag = (c: Challenge) => <span className={`rounded-full border px-1.5 text-[11px] font-semibold ${c.ranked === false ? "border-[#1D6FB8] text-[#1D6FB8]" : "border-shu text-shu"}`}>{c.ranked === false ? "Normal · no Elo" : "Ranked"}</span>;
   const upcoming = d.challenges.filter((c) => c.status === "accepted" || c.status === "live").reverse();
   const owned = me ? holdings(d, me).filter((h) => h.qty > 0).flatMap((h) => { const m = modifierForItem(h.name, modifierCatalog(d.rules).defs); return m ? [{ key: h.itemId ?? h.name, label: `${h.name} (${m.kind})`, qty: h.qty }] : []; }) : [];
   const modLabel = (key: string) => modifierCatalog(d.rules).defs.find((x) => x.key === key);
@@ -51,7 +58,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const accent = (c: Challenge) => ({ borderLeft: `5px solid ${CHALLENGE_KINDS[kindOf(c)].color}` });
   const Hidden = ({ c, action }: { c: Challenge; action?: string }) => (<><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={c.id} />{action && <input type="hidden" name="action" value={action} />}</>);
   const vs = (c: Challenge) => { const sd = challengeSides(c, name); return <><span className="text-shu">{sd.red}</span> <span className="text-ink-soft">vs</span> {sd.white}</>; };
-  const meta = (c: Challenge) => [c.team ? `${c.team.red.players.length} vs ${c.team.white.players.length}, ${c.team.format === "kachinuki" ? "kachinuki" : "positional"}${c.team.daihyosen ? " + daihyōsen" : ""}` : c.stake ? `Stake ${fmtNum(c.stake)} ${cur}` : "No stake", c.proposedFor ? `preferred date ${c.proposedFor}` : "date to be set"].filter(Boolean).join(" · ");
+  const poolOf = (c: Challenge) => c.pool ? c.team!.red.players.reduce((s, id) => s + (c.pool![id] ?? 0), 0) : 0;
+  const meta = (c: Challenge) => [c.team ? `${c.team.red.players.length} vs ${c.team.white.players.length}, ${c.team.format === "kachinuki" ? "kachinuki" : "positional"}${c.team.daihyosen ? " + daihyōsen" : ""}${poolOf(c) ? `, pool ${fmtNum(poolOf(c))} ${cur} a side` : ""}` : c.stake ? `Stake ${fmtNum(c.stake)} ${cur}` : "No stake", c.proposedFor ? `preferred date ${c.proposedFor}` : "date to be set"].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -61,21 +69,73 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
       </div>
       {!live && <Notice>Preview: challenges and betting switch on once the database is connected.</Notice>}
 
+      {me && d.me?.bogu && (
+        <section className="card space-y-4 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="h-display text-2xl font-semibold">Find a match</h2>
+              <p className="text-sm text-ink-soft">Pick Ranked or Normal, then Individual or Team, then let the queue match you or choose who you fight.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {([["ranked", "Open for Ranked", !!myMember?.openForChallenge], ["normal", "Open for Normal", !!myMember?.openForNormal]] as const).map(([kind, label, on]) => (
+                <form key={kind} action={setOpenForChallenge}>
+                  <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="kind" value={kind} /><input type="hidden" name="on" value={on ? "0" : "1"} />
+                  <button className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${on ? "border-ok bg-[color-mix(in_srgb,var(--ok)_12%,transparent)] text-ok" : "border-line text-ink-soft"}`} disabled={!live} role="switch" aria-checked={on}
+                    title={on ? "On: incoming challenges of this kind are accepted automatically (if you can cover the stake). Tap to turn off." : "Turn on to accept every incoming challenge of this kind automatically."}>
+                    <span className={`inline-block h-4 w-7 rounded-full p-0.5 transition ${on ? "bg-ok" : "bg-line"}`}><span className={`block h-3 w-3 rounded-full bg-white transition ${on ? "translate-x-3" : ""}`} /></span>
+                    {label}
+                  </button>
+                </form>
+              ))}
+            </div>
+          </div>
+          <MatchMaker dojo={dojo} me={me} myName={name(me)} myRating={rating(me)} players={players} currency={cur} balance={bal.get(me) ?? 0} disabled={!live} est={est} stakeCfg={stakeCfg} />
+          {(myQueues.length > 0 || sent.length > 0) && (
+            <ul className="space-y-2 border-t border-line pt-3 text-sm">
+              {myQueues.map((q) => (
+                <li key={q.id} className="flex flex-wrap items-center gap-3">
+                  <span className="rounded-full bg-washi px-2 py-0.5 text-xs font-semibold">⏳ In queue</span>
+                  <span className="flex-1">{q.ranked ? "Ranked" : "Normal"} {q.format === "team" ? `${q.teamSize} vs ${q.teamSize}` : "1 vs 1"}{q.stake ? ` · ${q.stake} ${cur}${q.format === "team" ? " each" : ""}` : ""} · {q.pairing === "random" ? "random pairing" : "closest Elo"} · {queueSize(q)} waiting{q.format === "team" ? ` of ${q.teamSize * 2} needed` : ""}</span>
+                  <form action={leaveQueue}><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={q.id} /><button className="btn py-1 text-xs">Leave</button></form>
+                </li>
+              ))}
+              {sent.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center gap-3">
+                  <Kind c={c} /> {rankTag(c)}
+                  <span className="flex-1">{c.team ? <>Waiting for {challengeFighters(c).filter((id) => !c.accepts?.[id]).map(name).join(", ")}</> : <>Waiting for <b>{name(c.opponent)}</b></>} · {meta(c)}</span>
+                  {(c.challenger === me || (c.team && d.me?.profileId === c.createdBy)) && <form action={respondChallenge}><Hidden c={c} action="cancel" /><button className="btn py-1 text-xs">Cancel</button></form>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {incoming.length > 0 && (
         <section className="card p-4">
           <h2 className="h-display text-xl font-semibold">Waiting for your answer ({incoming.length})</h2>
           <ul className="mt-3 divide-y divide-line">
             {incoming.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3 pl-3" style={accent(c)}>
-                <div className="w-[150px] shrink-0">{plate(c.challenger)}</div>
-                <div className="min-w-[240px] flex-1 space-y-1">
-                  <div className="font-semibold">{name(c.challenger)} challenged you <Kind c={c} /></div>
-                  <div className="text-sm text-ink-soft">{meta(c)}{c.message && <> · “{c.message}”</>}</div>
-                  <WinBar f={estimate(me!, c.challenger)} redName="You" whiteName={name(c.challenger)} compact />
-                  <div className="text-xs text-ink-soft">{stakeOutcome(c.stake, stakeCfg, cur)}</div>
-                </div>
+                {c.team ? (
+                  <div className="min-w-[240px] flex-1 space-y-1">
+                    <div className="font-semibold">{vs(c)} <Kind c={c} /> {rankTag(c)}</div>
+                    <div className="text-sm text-ink-soft">{meta(c)} · your share {c.pool?.[me!] ?? 0} {cur}{c.message && <> · “{c.message}”</>}</div>
+                    <div className="text-xs text-ink-soft">Accepted so far: {challengeFighters(c).filter((id) => c.accepts?.[id]).map(name).join(", ") || "nobody"}</div>
+                  </div>
+                ) : (<>
+                  <div className="w-[150px] shrink-0">{plate(c.challenger)}</div>
+                  <div className="min-w-[240px] flex-1 space-y-1">
+                    <div className="font-semibold">{name(c.challenger)} challenged you <Kind c={c} /> {rankTag(c)}</div>
+                    <div className="text-sm text-ink-soft">{meta(c)}{c.message && <> · “{c.message}”</>}</div>
+                    <WinBar f={estimate(me!, c.challenger)} redName="You" whiteName={name(c.challenger)} compact />
+                    <div className="text-xs text-ink-soft">{stakeOutcome(c.stake, stakeCfg, cur)}</div>
+                  </div>
+                </>)}
                 <form action={respondChallenge}><Hidden c={c} action="decline" /><button className="btn">Decline</button></form>
-                <form action={respondChallenge}><Hidden c={c} action="accept" /><button className="btn btn-primary" disabled={c.stake > (bal.get(me!) ?? 0)} title={c.stake > (bal.get(me!) ?? 0) ? `You need ${c.stake} ${cur}` : undefined}>Accept</button></form>
+                {(() => { const need = c.team ? c.pool?.[me!] ?? 0 : c.stake; const short = need > (bal.get(me!) ?? 0); return (
+                  <form action={respondChallenge}><Hidden c={c} action="accept" /><button className="btn btn-primary" disabled={short} title={short ? `You need ${need} ${cur}` : undefined}>Accept</button></form>
+                ); })()}
               </li>
             ))}
           </ul>
@@ -101,7 +161,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
               <article key={c.id} className="card space-y-3 p-4" style={accent(c)}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <Kind c={c} />
+                    <Kind c={c} /> {rankTag(c)}
                     <div className="h-display text-xl font-semibold">{vs(c)}</div>
                     <div className="text-xs text-ink-soft">{c.team ? meta(c) : <>{Math.round(rating(c.challenger))} vs {Math.round(rating(c.opponent))} · {meta(c)}</>}</div>
                   </div>
@@ -177,24 +237,6 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
         <Notice>You&apos;re a non-shiaisha member: you can bet on any upcoming bout below. Challenging is for bogu members.</Notice>
       )}
 
-      {me && d.me?.bogu && (
-        <section className="card p-4">
-          <h2 className="h-display mb-3 text-xl font-semibold">Challenge someone</h2>
-          <ChallengeForm dojo={dojo} players={players} currency={cur} balance={bal.get(me) ?? 0} disabled={!live} myName={name(me)} myRating={rating(me)} est={est} stakeCfg={stakeCfg} />
-          {sent.length > 0 && (
-            <ul className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
-              {sent.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-3">
-                  <Kind c={c} />
-                  <span className="flex-1">Waiting for <b>{name(c.opponent)}</b> · {meta(c)}</span>
-                  <form action={respondChallenge}><Hidden c={c} action="cancel" /><button className="btn py-1 text-xs">Cancel</button></form>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
       <section className="card p-4 text-sm">
         <h2 className="h-display text-xl font-semibold">How betting works</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-soft">
@@ -202,7 +244,9 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
           <li>You bet against the house. The odds come from the win chance of the side you back (odds = 1 ÷ chance, capped at ×{bp.maxOdds}) and are fixed when you bet. Example: a 25% underdog pays ×4.</li>
           <li>If your side wins you get your stake back plus the winnings, minus {Math.round(bp.winTax * 100)}% tax on the winnings. Example: 20 {cur} at ×4 wins 60, tax {Math.round(60 * bp.winTax)}, you get {20 + 60 - Math.round(60 * bp.winTax)} back.</li>
           <li>You can also bet on a draw, priced from the draw chance. If the bout is drawn, draw bets win and bets on either side are refunded; otherwise draw bets lose.</li>
-          <li>Cancelled and voided bouts refund every bet. Betting closes when the court admin starts the bout.</li>
+          <li>Cancelled and voided bouts refund every bet. Betting stays open until hajime, when the recorder starts the clock.</li>
+          <li>Ranked matches move Elo and need at least 10 {cur} (per player in a team). Normal matches don&apos;t move Elo and the stake is optional.</li>
+          <li>Team matches: each player puts in a share and both pools must match. The losing team pays its shares; each winner gets their share minus {Math.round((d.rules.shc.winTax ?? 0) * 100)}% tax.</li>
           <li>The two fighters&apos; own stake is separate: the loser pays it, the winner gets it minus {Math.round((d.rules.shc.winTax ?? 0) * 100)}% tax.</li>
         </ul>
       </section>

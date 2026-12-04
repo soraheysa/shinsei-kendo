@@ -30,6 +30,8 @@ export interface MatchRecord {
   bet: number;
   /** Buffs/nerfs used in the bout (Shinsei Challengers marketplace). */
   modifiers?: import("./modifiers").AppliedModifier[];
+  /** false = a Normal bout: recorded, but Elo doesn't move (Sò, 2026-12-04). */
+  ranked?: boolean;
   /** Official result when it can't be read from the marks alone (e.g. ½-ippon tiebreak, ippon ×2). */
   outcome?: Outcome | null;
   /** Bout length in seconds; used to weigh modifiers in the expectation. */

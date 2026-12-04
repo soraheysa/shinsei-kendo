@@ -117,8 +117,12 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
     const eRed = isPlainRules(boutRules)
       ? undefined
       : adjustedExpected(expectedScore(red.rating, white.rating, rules.elo.scale), boutRules, m.regulationSec ?? rules.elo.regulationSec);
-    const uRed = eloUpdate(red.rating, white.rating, red.matches, sRed, M, rules.elo, eRed);
-    const uWhite = eloUpdate(white.rating, red.rating, white.matches, sWhite, M, rules.elo, eRed == null ? undefined : 1 - eRed);
+    const eloRed = eloUpdate(red.rating, white.rating, red.matches, sRed, M, rules.elo, eRed);
+    const eloWhite = eloUpdate(white.rating, red.rating, white.matches, sWhite, M, rules.elo, eRed == null ? undefined : 1 - eRed);
+    // A Normal bout (Sò, 2026-12-04) is recorded but Elo doesn't move.
+    const unranked = m.ranked === false;
+    const uRed = unranked ? { ...eloRed, after: red.rating } : eloRed;
+    const uWhite = unranked ? { ...eloWhite, after: white.rating } : eloWhite;
 
     // The fighters' SHC stake (flat bet with win tax, or the older Elo-scaled rule).
     const stake = shiaiStake(rules.shc, m.bet, m.playedOn, sRed, uRed.expected, M);

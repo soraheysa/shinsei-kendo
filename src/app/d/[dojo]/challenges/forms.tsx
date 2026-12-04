@@ -1,55 +1,9 @@
 "use client";
-import { useActionState, useMemo, useState } from "react";
-import { addChallengeModifier, createChallenge, placeBet, scheduleBout } from "../actions";
-import { expectedScore } from "@/lib/engine/elo";
-import { forecast } from "@/lib/engine/forecast";
-import { resolveRules } from "@/lib/engine/modifiers";
+import { useActionState, useState } from "react";
+import { addChallengeModifier, placeBet, scheduleBout } from "../actions";
 import { betReturn } from "@/lib/engine/betting";
-import { WinBar } from "../shiai/live/shared";
-import { stakeOutcome, type StakeCfg } from "@/lib/engine/stake";
 
 export interface EstimateCfg { scale: number; regulationSec: number }
-
-export function ChallengeForm({ dojo, players, currency, balance, disabled, myName, myRating, est, stakeCfg }: {
-  dojo: string; players: { id: string; name: string; rating: number }[]; currency: string; balance: number; disabled?: boolean;
-  myName: string; myRating: number; est: EstimateCfg; stakeCfg: StakeCfg;
-}) {
-  const [state, action, pending] = useActionState(createChallenge, {} as { error?: string; ok?: boolean });
-  const [opp, setOpp] = useState("");
-  const [stake, setStake] = useState(0);
-  const o = players.find((p) => p.id === opp);
-  const f = useMemo(() => o ? forecast({ eloExpected: expectedScore(myRating, o.rating, est.scale), rules: resolveRules([]), secondsLeft: est.regulationSec }) : null, [o, myRating, est]);
-  return (
-    <form action={action} className="grid gap-3 sm:grid-cols-4">
-      <input type="hidden" name="dojo" value={dojo} />
-      <label className="text-sm sm:col-span-2">Opponent
-        <select name="opponent" className="input mt-1" required value={opp} onChange={(e) => setOpp(e.target.value)} disabled={disabled}>
-          <option value="" disabled>Choose who to challenge</option>
-          {players.map((p) => <option key={p.id} value={p.id}>{p.name} · {Math.round(p.rating)}</option>)}
-        </select>
-      </label>
-      <label className="text-sm">Stake ({currency})
-        <input name="stake" type="number" min={0} max={balance} step={1} value={stake} onChange={(e) => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} className="input mt-1" disabled={disabled} />
-        <span className="text-xs text-ink-soft">You have {balance}</span>
-      </label>
-      <label className="text-sm">Preferred date <span className="text-ink-soft">(optional)</span>
-        <input name="proposed_for" type="date" className="input mt-1" disabled={disabled} />
-      </label>
-      {f && o && (
-        <div className="space-y-1 rounded-xl bg-washi p-3 sm:col-span-4">
-          <div className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Win estimate</div>
-          <WinBar f={f} redName={`${myName} (you)`} whiteName={o.name} compact />
-          <p className="text-xs text-ink-soft">{stakeOutcome(stake, stakeCfg, currency)}</p>
-        </div>
-      )}
-      <input name="message" className="input sm:col-span-3" maxLength={280} placeholder="Message (optional), e.g. Rematch from last week" disabled={disabled} />
-      <button className="btn btn-primary justify-center" disabled={pending || disabled} aria-busy={pending}>{pending ? "Sending…" : "Send challenge"}</button>
-      <p className="text-xs text-ink-soft sm:col-span-4">The date is only a wish: the bout happens when a court admin has shinpan and starts it.</p>
-      {state.error && <p className="text-sm text-shu sm:col-span-4">{state.error}</p>}
-      {state.ok && <p className="text-sm text-ok sm:col-span-4">Challenge sent. They have been notified.</p>}
-    </form>
-  );
-}
 
 type BetSide = "red" | "white" | "draw";
 
@@ -170,6 +124,7 @@ export function ScheduleForm({ dojo, players, currency }: { dojo: string; player
         <input name="proposed_for" type="date" className="input" aria-label="Date (optional)" />
         <button className="btn btn-primary justify-center" disabled={pending} aria-busy={pending}>{pending ? "Adding…" : "Add to upcoming"}</button>
       </div>
+      <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="ranked" /> Ranked (moves Elo). Leave off for a Normal practice bout.</label>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>
