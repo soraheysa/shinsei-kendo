@@ -68,7 +68,7 @@ export function JoinForm({ dojo, email, reg, referral, disabled }: { dojo: strin
         </div>
         <details className="rounded-xl border border-line p-4">
           <summary className="cursor-pointer text-sm font-semibold">I already hold 2 kyu or above</summary>
-          <p className="mt-2 text-xs text-ink-soft">Add your certificate so the Board of Training can verify it after you&apos;re confirmed. Lower kyu are given by the board after a club exam.</p>
+          <p className="mt-2 text-xs text-ink-soft">Pick your grade. The certificate, date and place are optional now, but until the Board of Training verifies a certificate your grade counts as none (no grade on your plate). You can send it from your profile later. Lower kyu are given by the board after a club exam.</p>
           <div className="mt-3"><ClaimFields optional /></div>
         </details>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required className="mt-1" /> I agree to the Shinsei Challengers rules and to the club storing my details to run the program.</label>

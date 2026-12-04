@@ -82,6 +82,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                     {r.rmitEmail ? <span className="rounded-full border border-line px-2 text-xs text-ok">✓ RMIT email</span> : <span className="rounded-full border border-line px-2 text-xs text-ink-soft">personal email</span>}
                     {referrer && <span className="rounded-full border border-line px-2 text-xs text-ai">referred by {referrer.name}</span>}
                     {d.gradeClaims.filter((c) => c.registrationId === r.id && c.status === "pending").map((c) => <span key={c.id} className="rounded-full border border-line px-2 text-xs">claims {gradeLabel(c.grade)}, BoT verifies after you confirm</span>)}
+                    {r.declaredGrade && <span className="rounded-full border border-line px-2 text-xs text-ink-soft">says {gradeLabel(r.declaredGrade)}, no certificate yet (counts as ungraded until verified)</span>}
                   </div>
                   <div className="mt-2 text-sm">{r.email} · registered {r.createdAt.slice(0, 10)}</div>
                   {r.feeDue > 0 && (

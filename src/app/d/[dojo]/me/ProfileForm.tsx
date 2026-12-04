@@ -42,7 +42,7 @@ export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: Pro
           <div className="text-sm">Grade (kyu / dan)
             <div className="mt-1 rounded-xl border border-line bg-washi px-3 py-2">
               <b>{gradeLabel(v.grade || null)}</b>
-              {v.grade && <span className={`ml-2 text-xs ${v.gradeVerified ? "text-ok" : "text-ink-soft"}`}>{v.gradeVerified ? "✓ verified by the board" : "self-declared, not verified yet"}</span>}
+              {v.grade && <span className={`ml-2 text-xs ${v.gradeVerified ? "text-ok" : "text-ink-soft"}`}>{v.gradeVerified ? "✓ verified by the board" : "self-declared: counts as no grade until verified"}</span>}
             </div>
             <span className="mt-1 block text-xs text-ink-soft">{admin ? "Grades are set on the Admin desk (Grades), by the Board of Training and above." : "Grades are given by the Board of Training. Already 2 kyu or above? Send your certificate below."}</span>
           </div>

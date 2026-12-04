@@ -228,6 +228,8 @@ export interface Registration {
   /** pending_payment → payment_submitted → approved | rejected | withdrawn */
   status: string;
   createdAt: string;
+  /** A 2 kyu+ grade stated at sign-up without a certificate (unverified until BoT checks one). */
+  declaredGrade: string | null;
 }
 
 /** Private profile fields (own row, or everyone's for board and coaches). */
@@ -494,7 +496,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       id: r.id, profileId: r.profile_id, memberType: r.member_type, email: r.email, rmitEmail: r.rmit_email,
       displayName: r.display_name, fullName: r.full_name, referralCodeUsed: r.referral_code_used, referredBy: r.referred_by,
       feeDue: r.fee_due ?? 0, paymentReference: r.payment_reference, paymentSubmittedAt: r.payment_submitted_at, adminNote: r.admin_note,
-      status: r.status, createdAt: r.created_at,
+      status: r.status, createdAt: r.created_at, declaredGrade: r.declared_grade ?? null,
     })),
     details: (details.data ?? []).map((x) => ({
       memberId: x.member_id, fullName: x.full_name, phone: x.phone, dateOfBirth: x.date_of_birth, studentId: x.student_id,
@@ -644,10 +646,19 @@ export const fmtNum = (n: number) => Math.round(n).toLocaleString("en-US");
 export const rentedPeriods = (d: DojoData, memberId: string) =>
   d.inventory.filter((v) => v.memberId === memberId && v.category === "bogu_rent" && v.qty > 0 && v.reason?.startsWith("bogu_rent:")).map((v) => v.reason!.slice("bogu_rent:".length));
 
-/** Plate material for a member (by grade), for the small badge next to their name. */
+/**
+ * The grade that counts (Sò, 2026-12-04): a grade the Board of Training hasn't verified is treated as no grade.
+ * (Demo data has no verification flag, so its grades count.)
+ */
+export const countedGrade = (m: { grade?: string | null; dan?: number | null; gradeVerified?: boolean }): { grade: string | null; dan: number } =>
+  m.gradeVerified === false ? { grade: null, dan: 0 } : { grade: m.grade ?? (m.dan ? `${m.dan}dan` : null), dan: m.dan ?? 0 };
+
+/** Plate material for a member (by verified grade), for the small badge next to their name. */
 export const materialOf = (d: DojoData, memberId: string): Material | null => {
   const m = d.members.find((x) => x.id === memberId);
-  return m && !m.isBank ? materialFor(m.grade, m.dan) : null;
+  if (!m || m.isBank) return null;
+  const g = countedGrade(m);
+  return materialFor(g.grade, g.dan);
 };
 /** Board border for a member's plate. */
 export const frameOf = (d: DojoData, memberId: string) => frameFor(d.boards.filter((b) => b.memberId === memberId));
