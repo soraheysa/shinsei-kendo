@@ -78,3 +78,15 @@ describe("title criteria", () => {
     expect(describeTitle({ key: "x", name: "x", metric: "wins", chance: { op: "under", pct: 35 } })).toBe("Most wins with under 35% win chance");
   });
 });
+
+describe("title thresholds", () => {
+  const mk = (id: string, gain: number): SeasonLine => ({ id, name: id, bouts: 3, wins: 0, ippons: 0, upsets: 0, ratingStart: 1300, ratingEnd: 1300 + gain, gain, tier: SHINSEI_RULES.tiers[0], bonus: 0, history: [] });
+  const lines = [mk("a", 120), mk("b", 80), mk("c", -60), mk("d", 150)];
+  it("gives the title to everyone reaching the amount", () => {
+    const w = titleWinners([{ key: "g", name: "Climber", metric: "gain", min: 100 }, { key: "l", name: "Slide", metric: "loss", min: 50 }, { key: "top", name: "Top", metric: "gain" }], lines);
+    expect(w.g.sort()).toEqual(["a", "d"]);
+    expect(w.l).toEqual(["c"]);
+    expect(w.top).toEqual(["d"]);
+    expect(describeTitle({ key: "g", name: "x", metric: "gain", min: 100 })).toBe("Elo gained over the season: 100 or more");
+  });
+});

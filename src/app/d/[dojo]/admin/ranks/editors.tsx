@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { awardAchievement, awardTitle, resetAchievements, resetTitles, saveAchievements, saveTiers, saveTitles } from "../../actions";
-import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, type TitleDef } from "@/lib/engine/season";
+import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, titleMinLabel, type TitleDef } from "@/lib/engine/season";
 import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
 
@@ -142,7 +142,7 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
                 <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
                 <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
                 <td className="space-y-1">
-                  <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value, chance: null, target: null })}>
+                  <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value, chance: null, target: null, min: null })}>
                     {GROUPS.map((g) => (
                       <optgroup key={g} label={g}>
                         {TITLE_METRICS.filter((m) => m.group === g && (!m.hidden || m.key === r.metric)).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
@@ -155,6 +155,14 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
                         <option value="">In total</option><option value="under">With win chance under</option><option value="over">With win chance over</option>
                       </select>
                       {r.chance && <><input className="input num w-14 py-0.5 text-xs" inputMode="numeric" value={r.chance.pct} onChange={(e) => set(i, { chance: { op: r.chance!.op, pct: Number(e.target.value.replace(/\D/g, "")) || 0 } })} />%</>}
+                    </div>
+                  )}
+                  {!titleMetricOf(r.metric)?.manual && (
+                    <div className="flex flex-wrap items-center gap-1 text-xs">
+                      <select className="input w-auto py-0.5 text-xs" value={r.min != null ? "min" : "top"} onChange={(e) => set(i, { min: e.target.value === "min" ? (r.min ?? 50) : null })}>
+                        <option value="top">Top member only</option><option value="min">Everyone reaching an amount</option>
+                      </select>
+                      {r.min != null && <><span className="text-ink-soft">{titleMinLabel(r.metric)} ≥</span><input className="input num w-16 py-0.5 text-xs" inputMode="numeric" value={r.min} onChange={(e) => set(i, { min: Number(e.target.value.replace(/\D/g, "")) || 0 })} /></>}
                     </div>
                   )}
                   {titleMetricOf(r.metric)?.target && (
@@ -177,7 +185,7 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save titles"}</button>
         {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default titles?")) e.preventDefault(); }}>Reset to defaults</button>}
       </div>
-      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it; at least one bout needed). Win chance is each member&apos;s pre-bout Elo chance; a drawn-out bout ran to the end of the timer or into encho. “Picked by the board” titles are chosen on the season reset page, or, if set to “Any time”, given below whenever the board decides (for example a taikai medal). Titles already given stay on profiles.</p>
+      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it), or, if you set an amount, to everyone who reaches it (for example Elo gained ≥ 100). At least one bout that season is needed. Win chance is each member&apos;s pre-bout Elo chance; a drawn-out bout ran to the end of the timer or into encho. “Picked by the board” titles are chosen on the season reset page, or, if set to “Any time”, given below whenever the board decides (for example a taikai medal). Titles already given stay on profiles.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>

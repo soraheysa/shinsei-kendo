@@ -1131,7 +1131,7 @@ export async function saveTitles(_: unknown, f: FormData): Promise<{ error?: str
     const m = titleMetricOf(String(t.metric));
     const chance = m?.chance && t.chance && (t.chance.op === "under" || t.chance.op === "over") ? { op: t.chance.op, pct: Math.round(Number(t.chance.pct)) } : null;
     const target = m?.target && t.target ? String(t.target) : null;
-    return { key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false, anytime: t.metric === "manual" && !!t.anytime, ...(chance ? { chance } : {}), ...(target ? { target } : {}) };
+    return { key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false, anytime: t.metric === "manual" && !!t.anytime, ...(chance ? { chance } : {}), ...(target ? { target } : {}), ...(m && !m.manual && t.min != null ? { min: Number(t.min) } : {}) };
   });
   const problem = validateTitles(clean);
   if (problem) return { error: problem };

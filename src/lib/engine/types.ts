@@ -157,7 +157,7 @@ export interface RuleSet {
   /** Semester calendar set by the board (engine/semester.ts). */
   semesters?: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** Season titles catalog (engine/season.ts). */
-  titles?: { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean; chance?: { op: "under" | "over"; pct: number } | null; target?: string | null }[];
+  titles?: { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean; chance?: { op: "under" | "over"; pct: number } | null; target?: string | null; min?: number | null }[];
   /** Title each member chose to show next to their name: member id → index into titleAwards. */
   shownTitles?: Record<string, string>;
   /** Titles given at each season reset. */
