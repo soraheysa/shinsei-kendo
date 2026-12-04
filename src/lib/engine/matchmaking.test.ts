@@ -33,3 +33,21 @@ describe("random pairing", () => {
     expect(randomTeams(me, w, 3)).toBeNull();
   });
 });
+
+import { myShare, unevenShares, unevenTeams } from "./matchmaking";
+describe("uneven teams", () => {
+  it("1 vs 3: the solo fighter matches the whole pool", () => {
+    expect(unevenShares(10, 1, 3)).toEqual([30]);
+    expect(unevenShares(10, 2, 3)).toEqual([15, 15]);
+    expect(unevenShares(11, 2, 3)).toEqual([17, 16]);
+    expect(myShare(10, 3, 1)).toBe(10);
+    expect(myShare(10, 1, 3)).toBe(30);
+  });
+  it("never puts a member on both sides or against themselves", () => {
+    const me = { id: "a", rating: 1500 };
+    const t = unevenTeams(me, [], [{ id: "a", rating: 1500 }, { id: "b", rating: 1400 }, { id: "c", rating: 1600 }, { id: "b", rating: 1400 }], 1, 2, "elo")!;
+    expect(t.red.map((x) => x.id)).toEqual(["a"]);
+    expect(t.white.map((x) => x.id).sort()).toEqual(["b", "c"]);
+    expect(unevenTeams(me, [], [{ id: "b", rating: 1 }], 1, 2, "elo")).toBeNull();
+  });
+});

@@ -13,7 +13,7 @@ import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { WinBar } from "../shiai/live/shared";
 import { leaveQueue, removeChallengeModifier, respondChallenge, setOpenForChallenge, startChallenge } from "../actions";
-import { BetForm, ModifierForm, ScheduleForm } from "./forms";
+import { BetForm, ModifierForm } from "./forms";
 import { MatchMaker } from "./MatchMaker";
 
 export default async function Challenges({ params }: { params: Promise<{ dojo: string }> }) {
@@ -42,7 +42,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const sent = d.challenges.filter((c) => c.status === "pending" && !!me && !waitsOnMe(c) && (c.team ? challengeFighters(c).includes(me) : c.challenger === me));
   const othersPending = d.challenges.filter((c) => c.status === "pending" && !(me && challengeFighters(c).includes(me)));
   const myQueues = d.queue.filter((q) => q.memberId === me);
-  const queueSize = (q: (typeof d.queue)[number]) => d.queue.filter((x) => x.ranked === q.ranked && x.format === q.format && x.teamSize === q.teamSize && x.stake === q.stake).length;
+  const queueSize = (q: (typeof d.queue)[number]) => new Set(d.queue.filter((x) => x.ranked === q.ranked && x.format === q.format && x.stake === q.stake && ((x.teamSize === q.teamSize && x.vsSize === q.vsSize) || (x.teamSize === q.vsSize && x.vsSize === q.teamSize))).map((x) => x.memberId)).size;
   const myMember = d.members.find((m) => m.id === me);
   const rankTag = (c: Challenge) => <span className={`rounded-full border px-1.5 text-[11px] font-semibold ${c.ranked === false ? "border-[#1D6FB8] text-[#1D6FB8]" : "border-shu text-shu"}`}>{c.ranked === false ? "Normal · no Elo" : "Ranked"}</span>;
   const upcoming = d.challenges.filter((c) => c.status === "accepted" || c.status === "live").reverse();
@@ -65,7 +65,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Challenges &amp; betting</h1>
-        <p className="text-ink-soft">Every member can bet on upcoming bouts, including members who aren&apos;t fighting. Bouts get here when a challenge is accepted, or when a court admin adds a practice bout. Betting closes when the bout starts.</p>
+        <p className="text-ink-soft">Every member can bet on upcoming bouts, including members who aren&apos;t fighting. Bouts get here when a challenge is accepted, the queue makes a match, or a recorder opens a new record. Betting closes when the bout starts.</p>
       </div>
       {!live && <Notice>Preview: challenges and betting switch on once the database is connected.</Notice>}
 
@@ -95,7 +95,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
               {myQueues.map((q) => (
                 <li key={q.id} className="flex flex-wrap items-center gap-3">
                   <span className="rounded-full bg-washi px-2 py-0.5 text-xs font-semibold">⏳ In queue</span>
-                  <span className="flex-1">{q.ranked ? "Ranked" : "Normal"} {q.format === "team" ? `${q.teamSize} vs ${q.teamSize}` : "1 vs 1"}{q.stake ? ` · ${q.stake} ${cur}${q.format === "team" ? " each" : ""}` : ""} · {q.pairing === "random" ? "random pairing" : "closest Elo"} · {queueSize(q)} waiting{q.format === "team" ? ` of ${q.teamSize * 2} needed` : ""}</span>
+                  <span className="flex-1">{q.ranked ? "Ranked" : "Normal"} {q.format === "team" ? `${q.teamSize} vs ${q.vsSize}` : "1 vs 1"}{q.stake ? ` · ${q.stake} ${cur}${q.format === "team" ? " each" : ""}` : ""} · {q.pairing === "random" ? "random pairing" : "closest Elo"} · {queueSize(q)} waiting{q.format === "team" ? ` of ${q.teamSize + q.vsSize} needed` : ""}</span>
                   <form action={leaveQueue}><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={q.id} /><button className="btn py-1 text-xs">Leave</button></form>
                 </li>
               ))}
@@ -145,7 +145,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
       <section className="space-y-3">
         <h2 className="h-display text-2xl font-semibold">Upcoming bouts · bet here</h2>
         <div className="flex flex-wrap gap-2">{(Object.keys(CHALLENGE_KINDS) as ChallengeKind[]).map((k) => <Kind key={k} k={k} />)}</div>
-        {upcoming.length === 0 && <p className="card p-4 text-sm text-ink-soft">No upcoming bouts right now. They appear here when a challenge is accepted or a court admin adds a practice bout.</p>}
+        {upcoming.length === 0 && <p className="card p-4 text-sm text-ink-soft">No upcoming bouts right now. They appear here when a challenge is accepted, the queue makes a match, or a recorder opens a new record.</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {upcoming.map((c) => {
             const f = challengeForecast(d, c, rating);
@@ -225,13 +225,6 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
         </div>
       </section>
 
-      {official && (
-        <section className="card p-4">
-          <h2 className="h-display text-xl font-semibold">Add a practice bout</h2>
-          <p className="mb-3 text-sm text-ink-soft">For pairings you set at practice that nobody challenged for. It joins the upcoming list above so members can bet on it, then you start it in the recorder like a challenge.</p>
-          <ScheduleForm dojo={dojo} players={everyone} currency={cur} />
-        </section>
-      )}
 
       {me && !d.me?.bogu && live && (
         <Notice>You&apos;re a non-shiaisha member: you can bet on any upcoming bout below. Challenging is for bogu members.</Notice>
