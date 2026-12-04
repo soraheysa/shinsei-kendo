@@ -9,9 +9,9 @@ const Msg = ({ s }: { s: S }) => (<>{s?.error && <p className="w-full text-sm te
 export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string; unitLabel?: string | null; maxUnits?: number | null }
 
 /** A tappable icon tile backed by a radio input (Sò, 2026-12-04: icons instead of dropdowns). */
-function Tile({ name, value, checked, onChange, icon, label, small }: { name: string; value: string; checked: boolean; onChange: () => void; icon: string; label: string; small?: boolean }) {
+function Tile({ name, value, checked, onChange, icon, label, small, color }: { name: string; value: string; checked: boolean; onChange: () => void; icon: string; label: string; small?: boolean; color?: string }) {
   return (
-    <label className={`press flex cursor-pointer items-center gap-2 rounded-xl border-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${small ? "px-3 py-1.5 text-sm" : "flex-col justify-center px-2 py-3 text-center text-sm"} ${checked ? "border-brand bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-semibold" : "border-line hover:border-ink-soft"}`}>
+    <label style={color && checked ? { borderColor: color, background: `color-mix(in srgb, ${color} 14%, transparent)` } : undefined} className={`press flex cursor-pointer items-center gap-2 rounded-xl border-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand ${small ? "px-3 py-1.5 text-sm" : "flex-col justify-center px-2 py-3 text-center text-sm"} ${checked ? "border-brand bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-semibold" : "border-line hover:border-ink-soft"}`}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
       <span aria-hidden className={small ? "text-lg leading-none" : "text-3xl leading-none"}>{icon}</span>
       <span>{label}</span>
@@ -48,7 +48,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
         <legend>Type</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {QUEST_TYPES.filter((t) => !quest || (t.key === "bounty") === (quest.category === "bounty")).map((t) => (
-            <Tile key={t.key} name="category" value={t.key} checked={cat === t.key} onChange={() => { setCat(t.key); setSub(t.subtypes[0]?.key ?? ""); }} icon={t.icon} label={t.label} />
+            <Tile key={t.key} name="category" value={t.key} checked={cat === t.key} onChange={() => { setCat(t.key); setSub(t.subtypes[0]?.key ?? ""); }} icon={t.icon} label={t.label} color={t.color} />
           ))}
         </div>
       </fieldset>
