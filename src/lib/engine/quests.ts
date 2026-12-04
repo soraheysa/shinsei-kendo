@@ -4,7 +4,7 @@
  * times per semester; from the 4th, 10% of the quest's reward is charged.
  */
 /** Each quest type has its own colour (Sò, 2026-12-04). */
-export const QUEST_TYPES: { key: string; label: string; icon: string; color: string; subtypes: { key: string; label: string; icon?: string }[] }[] = [
+export const QUEST_TYPES: { key: string; label: string; icon: string; color: string; band?: string; subtypes: { key: string; label: string; icon?: string }[] }[] = [
   { key: "stamina", label: "Stamina training", icon: "💪", color: "#C2410C", subtypes: [
     { key: "hayasuburi", label: "Hayasuburi", icon: "🗡️" }, { key: "running", label: "Laps running", icon: "🏃" }, { key: "frog", label: "Frog leap", icon: "🐸" }, { key: "other", label: "Other training", icon: "🏋️" },
   ] },
@@ -13,7 +13,7 @@ export const QUEST_TYPES: { key: string; label: string; icon: string; color: str
     { key: "equipment", label: "Kendogi & equipment", icon: "🥋" }, { key: "creative", label: "Creative work", icon: "🎨" }, { key: "food", label: "Food & drink", icon: "🍱" }, { key: "other", label: "Others", icon: "📦" },
   ] },
   // A bounty on a player (Sò, 2026-12-04): settles itself from recorded bouts, nobody picks or confirms it.
-  { key: "bounty", label: "Bounty", icon: "🎯", color: "#3F3F46", subtypes: [
+  { key: "bounty", label: "Bounty", icon: "🎯", color: "#D7141F", band: "linear-gradient(120deg, #5C0610 0%, #B30F1C 40%, #E8202A 70%, #FF5A1F 100%)", subtypes: [
     { key: "win", label: "Win against", icon: "⚔️" }, { key: "ippon", label: "Ippon on", icon: "💥" },
   ] },
 ];

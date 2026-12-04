@@ -185,4 +185,4 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 
 ### Challenge type colours (2026-12-04)
 - `challengeKind()` (engine/challengeKind.ts): stake challenge (red), friendly challenge (blue), practice bout added by a court admin (green, `created_by` is not the challenger), team match (purple). Shown as a chip and a coloured left edge on the Challenges page.
-- Quest types also have colours (`QUEST_TYPES[].color`): stamina orange, chore teal, donation magenta, bounty charcoal; used for the plate band, filter buttons and editor tiles.
+- Quest types also have colours (`QUEST_TYPES[].color`): stamina orange, chore teal, donation magenta, bounty a fierce red gradient (`band`); used for the plate band, filter buttons and editor tiles.

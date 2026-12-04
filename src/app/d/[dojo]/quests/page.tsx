@@ -15,7 +15,7 @@ function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: strin
   const sub = questSubtype(t.category, t.subtype);
   return (
     <article className={`card relative flex flex-col overflow-hidden ${tone === "off" ? "opacity-60" : ""} ${tone === "active" ? "ring-2 ring-brand" : ""}`} style={{ boxShadow: `inset 4px 0 0 ${ty.color}` }}>
-      <div className="flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white" style={{ background: ty.color }}>
+      <div className="flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white" style={{ background: ty.band ?? ty.color }}>
         <span>{ty.icon} {ty.label}{sub ? ` · ${sub}` : ""}</span>
         {tone === "pending" && <span className="rounded-full bg-white/25 px-2 text-xs">Waiting for the board</span>}
         {tone === "active" && <span className="rounded-full bg-white/25 px-2 text-xs">On it</span>}
@@ -192,7 +192,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
         <h2 className="h-display text-2xl font-semibold">On the board</h2>
         <nav className="flex flex-wrap gap-2 text-sm">
           <Link className={`btn py-1 ${!type ? "btn-primary" : ""}`} href={`/d/${dojo}/quests`}>All</Link>
-          {QUEST_TYPES.map((t) => <Link key={t.key} className="btn py-1" style={type === t.key ? { background: t.color, borderColor: t.color, color: "#fff" } : { borderColor: t.color, color: t.color }} href={`/d/${dojo}/quests?type=${t.key}`}>{t.icon} {t.label}</Link>)}
+          {QUEST_TYPES.map((t) => <Link key={t.key} className="btn py-1" style={type === t.key ? { background: t.band ?? t.color, borderColor: t.color, color: "#fff" } : { borderColor: t.color, color: t.color }} href={`/d/${dojo}/quests?type=${t.key}`}>{t.icon} {t.label}</Link>)}
         </nav>
         {onBoard.length === 0 && <p className="card p-4 text-sm text-ink-soft">No quests here right now.{board ? " Post one below." : ""}</p>}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
