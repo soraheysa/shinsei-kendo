@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { awardAchievement, awardTitle, resetAchievements, resetTitles, saveAchievements, saveTiers, saveTitles } from "../../actions";
-import { TITLE_METRICS, type TitleDef } from "@/lib/engine/season";
+import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, type TitleDef } from "@/lib/engine/season";
 import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
 
@@ -120,6 +120,8 @@ export function AwardForm({ dojo, achievements, members }: { dojo: string; achie
   );
 }
 
+const GROUPS = ["Elo", "W/D/L", "Ippon", "Bouts", "Board"] as const;
+
 export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: TitleDef[]; custom: boolean }) {
   const [rows, setRows] = useState<TitleDef[]>(initial.map((t) => ({ ...t, enabled: t.enabled !== false })));
   const [saved, action, saving] = useActionState(saveTitles, {} as Res);
@@ -139,10 +141,27 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
               <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
                 <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
                 <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
-                <td>
-                  <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value })}>
-                    {TITLE_METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                <td className="space-y-1">
+                  <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value, chance: null, target: null })}>
+                    {GROUPS.map((g) => (
+                      <optgroup key={g} label={g}>
+                        {TITLE_METRICS.filter((m) => m.group === g && (!m.hidden || m.key === r.metric)).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                      </optgroup>
+                    ))}
                   </select>
+                  {titleMetricOf(r.metric)?.chance && (
+                    <div className="flex items-center gap-1 text-xs">
+                      <select className="input w-auto py-0.5 text-xs" value={r.chance?.op ?? ""} onChange={(e) => set(i, { chance: e.target.value ? { op: e.target.value as "under" | "over", pct: r.chance?.pct ?? 35 } : null })}>
+                        <option value="">In total</option><option value="under">With win chance under</option><option value="over">With win chance over</option>
+                      </select>
+                      {r.chance && <><input className="input num w-14 py-0.5 text-xs" inputMode="numeric" value={r.chance.pct} onChange={(e) => set(i, { chance: { op: r.chance!.op, pct: Number(e.target.value.replace(/\D/g, "")) || 0 } })} />%</>}
+                    </div>
+                  )}
+                  {titleMetricOf(r.metric)?.target && (
+                    <select className="input w-auto py-0.5 text-xs" value={r.target ?? ""} onChange={(e) => set(i, { target: e.target.value || null })}>
+                      <option value="">All ippon</option>{TITLE_TARGETS.map(([k, l]) => <option key={k} value={k}>{l} only</option>)}
+                    </select>
+                  )}
                 </td>
                 <td>{r.metric === "manual"
                   ? <select className="input py-1 text-sm" value={r.anytime ? "any" : "season"} onChange={(e) => set(i, { anytime: e.target.value === "any" })}><option value="season">At season end</option><option value="any">Any time</option></select>
@@ -158,7 +177,7 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save titles"}</button>
         {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default titles?")) e.preventDefault(); }}>Reset to defaults</button>}
       </div>
-      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it; at least one bout needed). “Picked by the board” titles are chosen on the season reset page, or, if set to “Any time”, given below whenever the board decides (for example a taikai medal). Titles already given stay on profiles.</p>
+      <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it; at least one bout needed). Win chance is each member&apos;s pre-bout Elo chance; a drawn-out bout ran to the end of the timer or into encho. “Picked by the board” titles are chosen on the season reset page, or, if set to “Any time”, given below whenever the board decides (for example a taikai medal). Titles already given stay on profiles.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>

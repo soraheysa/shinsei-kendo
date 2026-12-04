@@ -142,6 +142,8 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - **Achievements** (`engine/achievements.ts`): derived, never stored. 15 achievements with bronze/silver/gold from bout history, technique totals, peak tier, challenges sent and bets won. Shown on profiles and at `/d/[dojo]/achievements` (catalog and points leaderboard). No SHC rewards yet.
 - **Editing** (2026-12-03): owner/admin edit tiers (name, role, starting Elo, badge colour) and the achievement catalog (name, group, metric, bronze/silver/gold thresholds, on/off) at `/d/[dojo]/admin/ranks`. Stored in `dojos.rules.tiers`, `rules.achievements`; hand-given medals for "awarded by the board" achievements in `rules.achievementAwards`.
 
+- **Season title criteria (2026-12-04):** titles pick a metric by group (Elo: end-of-season, peak, gain, loss; W/D/L: wins/draws/losses, optionally only bouts with pre-bout win chance under/over N%; Ippon: total or one strike; Bouts: most bouts, most drawn-out bouts = ran to the timer or encho, `BoutLine.fullTime`; Board: manual). Params live on the title (`chance`, `target`) in `rules.titles`; `titleValue` scores them. Legacy `upsets` still works.
+
 ## 7f. Season reset (2026-12-03)
 
 - One season = one RMIT Vietnam semester (`rules.semesters`). Elo is not reset.

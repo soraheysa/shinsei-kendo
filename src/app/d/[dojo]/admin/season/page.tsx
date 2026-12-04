@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { can, fmtNum, isListed, loadDojo, seatPositions, standings } from "@/lib/data";
 import { semesterPay } from "@/lib/engine/payouts";
 import { clubToday, incomeMemo, sortSemesters } from "@/lib/engine/semester";
-import { seasonTitles, seasonLine, titleMetricOf, titleWinners, type TitleDef } from "@/lib/engine/season";
+import { describeTitle, seasonTitles, seasonLine, titleWinners, type TitleDef } from "@/lib/engine/season";
 import { catalogOf } from "@/lib/achievementsData";
 import { Notice, TierBadge } from "@/components/ui";
 import { ResetForm } from "./ResetForm";
@@ -66,7 +66,7 @@ export default async function SeasonReset({ params, searchParams }: { params: Pr
         <h2 className="h-display text-xl font-semibold">Titles</h2>
         <ul className="mt-2 space-y-1 text-sm">
           {titles.map((t) => (
-            <li key={t.key}><b>{t.name}</b> <span className="text-ink-soft">({titleMetricOf(t.metric)?.label.toLowerCase()})</span>: {isClosed
+            <li key={t.key}><b>{t.name}</b> <span className="text-ink-soft">({describeTitle(t).toLowerCase()})</span>: {isClosed
               ? (given.filter((g) => g.title === t.key).map((g) => name(g.member)).join(", ") || <span className="text-ink-soft">nobody</span>)
               : t.metric === "manual" ? <span className="text-ink-soft">picked below</span>
               : (winners[t.key]?.map(name).join(", ") || <span className="text-ink-soft">nobody yet</span>)}</li>

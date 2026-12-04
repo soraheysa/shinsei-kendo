@@ -19,7 +19,7 @@ import { slugify } from "@/lib/engine/legacyImport";
 import { OPEN_STATUSES, feeFor, isMemberType, isRmitEmail, makeReferralCode, nextMembershipNo, normaliseCode, referralCredits, statusAfterApply } from "@/lib/engine/registration";
 import { replay } from "@/lib/engine/replay";
 import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester } from "@/lib/engine/semester";
-import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
+import { activeTitles, awardId, seasonLine, titleMetricOf, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
@@ -1127,7 +1127,12 @@ export async function saveTitles(_: unknown, f: FormData): Promise<{ error?: str
   let list: TitleDef[];
   try { list = JSON.parse(str(f, "titles")); } catch { return { error: "Couldn't read the titles." }; }
   if (!Array.isArray(list) || list.length > 50) return { error: "Too many titles (50 max)." };
-  const clean: TitleDef[] = list.map((t) => ({ key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false, anytime: t.metric === "manual" && !!t.anytime }));
+  const clean: TitleDef[] = list.map((t) => {
+    const m = titleMetricOf(String(t.metric));
+    const chance = m?.chance && t.chance && (t.chance.op === "under" || t.chance.op === "over") ? { op: t.chance.op, pct: Math.round(Number(t.chance.pct)) } : null;
+    const target = m?.target && t.target ? String(t.target) : null;
+    return { key: String(t.key || crypto.randomUUID().slice(0, 8)).slice(0, 40), name: String(t.name ?? "").trim().slice(0, 40), metric: String(t.metric), enabled: t.enabled !== false, anytime: t.metric === "manual" && !!t.anytime, ...(chance ? { chance } : {}), ...(target ? { target } : {}) };
+  });
   const problem = validateTitles(clean);
   if (problem) return { error: problem };
   const { error } = await patchRules(d, (raw) => ({ ...raw, titles: clean }));

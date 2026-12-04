@@ -35,6 +35,8 @@ export interface BoutLine {
   tierBefore: string;
   /** Ippon by target in this bout (for per-season technique counts). */
   strikes?: Partial<Record<"men" | "kote" | "do" | "tsuki" | "hansoku", number>>;
+  /** The bout ran to the end of the timer (or into encho). Unknown duration counts as not. */
+  fullTime?: boolean;
 }
 
 export interface Standing {
@@ -131,6 +133,7 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
         ratingBefore: s.rating, ratingAfter: u.after,
         expected: u.expected, k: u.k, multiplier: u.multiplier,
         shcDelta: shc, tierBefore: s.tier.name, strikes: {},
+        fullTime: Boolean(m.encho) || (m.durationSec != null && m.durationSec >= (m.regulationSec ?? rules.elo.regulationSec) - 1),
       });
       const line = s.history[s.history.length - 1];
       s.matches += 1;
