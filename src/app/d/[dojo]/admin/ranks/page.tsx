@@ -71,7 +71,7 @@ export default async function RanksEditor({ params }: { params: Promise<{ dojo: 
       {iconSection}
       <section className="card p-4">
         <h2 className="h-display mb-2 text-xl font-semibold">Achievements</h2>
-        <AchievementEditor key={JSON.stringify(catalog)} dojo={dojo} initial={catalog} custom={Boolean(raw?.length)} />
+        <AchievementEditor key={JSON.stringify(catalog)} dojo={dojo} initial={catalog} custom={Boolean(raw?.length)} decreeDefault={d.rules.decreeMessage ?? null} />
       </section>
       <section className="card p-4">
         <h2 className="h-display text-xl font-semibold">Give a hand-awarded achievement</h2>

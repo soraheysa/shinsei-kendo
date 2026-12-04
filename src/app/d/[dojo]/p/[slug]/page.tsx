@@ -1,3 +1,4 @@
+import { fmtElo } from "@/lib/format";
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { notFound } from "next/navigation";
@@ -102,7 +103,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Stat label="Kendo Elo" value={Math.round(s.rating)} hint={`Peak ${Math.round(s.peakRating)}`} />
+        <Stat label="Kendo Elo" value={fmtElo(s.rating)} hint={`Peak ${fmtElo(s.peakRating)}`} />
         <Stat label="Record" value={`${s.wins}-${s.draws}-${s.losses}`} hint={s.matches ? `${Math.round((s.wins / s.matches) * 100)}% wins` : undefined} />
         <Stat label="Ippon for / against" value={`${s.ipponsFor} / ${s.ipponsAgainst}`} />
         <Stat label="K-factor now" value={(d.rules.elo.kNumerator / (s.matches + d.rules.elo.kOffset) + d.rules.elo.kFloor).toFixed(1)} hint="Lower = more stable" />
@@ -183,7 +184,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
                 <td className="num text-right">{h.ipponsFor}–{h.ipponsAgainst}</td>
                 <td className="num text-right">{Math.round(h.expected * 100)}%</td>
                 <td className="num text-right text-ink-soft">{h.k.toFixed(1)} × {h.multiplier.toFixed(2)}</td>
-                <td className="text-right"><Delta v={h.ratingAfter - h.ratingBefore} /> <span className="num text-ink-soft">→ {Math.round(h.ratingAfter)}</span></td>
+                <td className="text-right"><Delta v={h.ratingAfter - h.ratingBefore} /> <span className="num text-ink-soft">→ {fmtElo(h.ratingAfter)}</span></td>
               </tr>
             ))}
           </tbody>

@@ -3,7 +3,9 @@ import { useActionState, useState } from "react";
 import { awardAchievement, awardTitle, saveAchievements, saveTiers, saveTitles, setTitleIcon } from "../../actions";
 import { TitleIcon } from "@/components/TitleIcon";
 import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, titleMinLabel, type TitleDef } from "@/lib/engine/season";
-import { METRICS, metricOf, rewardsOf, type AchievementDef } from "@/lib/engine/achievements";
+import { DECREE_PLACEHOLDERS, DEFAULT_DECREE_MESSAGE, METRICS, decreeMessage, metricOf, rewardsOf, type AchievementDef } from "@/lib/engine/achievements";
+import { needText } from "@/components/Achievements";
+import { Fragment } from "react";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
 
 type Res = { error?: string; ok?: string };
@@ -53,7 +55,9 @@ export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[]
   );
 }
 
-export function AchievementEditor({ dojo, initial }: { dojo: string; initial: AchievementDef[]; custom?: boolean }) {
+export function AchievementEditor({ dojo, initial, decreeDefault }: { dojo: string; initial: AchievementDef[]; custom?: boolean; decreeDefault?: string | null }) {
+  const [decree, setDecree] = useState(decreeDefault || DEFAULT_DECREE_MESSAGE);
+  const [open, setOpen] = useState<string | null>(null);
   const [rows, setRows] = useState<AchievementDef[]>(initial.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const [saved, action, saving] = useActionState(saveAchievements, {} as Res);
   // No "reset to defaults" button (Sò, 2026-12-04: too easy to misclick).
@@ -65,14 +69,23 @@ export function AchievementEditor({ dojo, initial }: { dojo: string; initial: Ac
     <form action={action} className="space-y-3">
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="catalog" value={JSON.stringify(rows)} />
+      {/* Congratulation decree message (Sò, 2026-12-04): the club default here, per achievement and per medal under "Message". */}
+      <label className="block text-sm font-medium">Decree message (default for every achievement)
+        <textarea name="decree_message" className="input mt-1 min-h-[4.5rem] text-sm font-normal" maxLength={400} value={decree} onChange={(e) => setDecree(e.target.value)} />
+      </label>
+      <p className="text-xs text-ink-soft">Shown on the congratulation decree when a member unlocks a medal. Use {DECREE_PLACEHOLDERS.map((p) => `{${p}}`).join(" ")} to fill in the member, achievement, medal, what they did, group and reward. Give an achievement its own message, or one per medal, with its “Message” button.{decree !== DEFAULT_DECREE_MESSAGE && <> <button type="button" className="underline" onClick={() => setDecree(DEFAULT_DECREE_MESSAGE)}>Use the original wording</button></>}</p>
       <div className="overflow-x-auto">
         <table className="tbl min-w-[1180px]">
-          <thead><tr><th>On</th><th title="Resets each season">Season</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th title="SHC paid the first time a member reaches bronze / silver / gold">Unlock reward (SHC)</th><th /></tr></thead>
+          <thead><tr><th>On</th><th title="Resets each season">Season</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th title="SHC paid the first time a member reaches bronze / silver / gold">Unlock reward (SHC)</th><th /><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const m = metricOf(r.metric);
+              const custom = !!(r.message?.trim() || r.medalMessages?.some((x) => x?.trim()));
+              const setMedalMsg = (l: number, v: string) => set(i, { medalMessages: [0, 1, 2].map((k) => (k === l ? v : r.medalMessages?.[k] ?? "")) as [string, string, string] });
+              const sample = (l: 1 | 2 | 3) => decreeMessage(r, l, { member: "Minh Anh", name: r.name || "this achievement", medal: ["Bronze", "Silver", "Gold"][l - 1], feat: m ? needText(m, r.levels[l - 1], []) : "", group: r.group, reward: String(rewardsOf(r)[l - 1]), currency: "SHC" }, decree);
               return (
-                <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
+                <Fragment key={r.key}>
+                <tr className={r.enabled === false ? "opacity-50" : ""}>
                   <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
                   <td><input type="checkbox" checked={!!r.seasonal} onChange={(e) => set(i, { seasonal: e.target.checked })} aria-label="Resets each season" /></td>
                   <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
@@ -89,8 +102,27 @@ export function AchievementEditor({ dojo, initial }: { dojo: string; initial: Ac
                   <td><div className="flex gap-1">{[0, 1, 2].map((l) => (
                     <input key={l} className="input w-16 py-1 text-sm" type="number" min={0} step={1} aria-label={["Bronze", "Silver", "Gold"][l] + " unlock reward"} value={rewardsOf(r)[l]}
                       onChange={(e) => set(i, { rewards: rewardsOf(r).map((x, k) => (k === l ? Math.max(0, Math.round(Number(e.target.value) || 0)) : x)) as [number, number, number] })} />))}</div></td>
+                  <td><button type="button" className={`btn py-1 text-xs ${custom ? "border-ai text-ai" : ""}`} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? null : r.key)}>Message{custom ? " ✎" : ""}</button></td>
                   <td><button type="button" className="btn py-1 text-xs" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Delete</button></td>
                 </tr>
+                {open === r.key && (
+                  <tr>
+                    <td colSpan={11} className="bg-[color-mix(in_srgb,var(--ai)_5%,transparent)]">
+                      <div className="grid gap-2 py-2 md:grid-cols-2">
+                        <label className="text-xs text-ink-soft md:col-span-2">Message for all medals of {r.name || "this achievement"} (empty = the default above)
+                          <textarea className="input mt-1 min-h-[3.5rem] text-sm" maxLength={400} value={r.message ?? ""} placeholder={decree} onChange={(e) => set(i, { message: e.target.value })} />
+                        </label>
+                        {(["Bronze", "Silver", "Gold"] as const).map((label, l) => (
+                          <label key={label} className="text-xs text-ink-soft">{label} only (optional)
+                            <textarea className="input mt-1 min-h-[3rem] text-sm" maxLength={400} value={r.medalMessages?.[l] ?? ""} placeholder="Same as above" onChange={(e) => setMedalMsg(l, e.target.value)} />
+                            <span className="mt-1 block italic">Preview: {sample((l + 1) as 1 | 2 | 3)}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>

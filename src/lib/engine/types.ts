@@ -156,6 +156,8 @@ export interface RuleSet {
   achievements?: { key: string; name: string; group: string; metric: string; levels: [number, number, number]; enabled?: boolean; seasonal?: boolean }[];
   /** Medals given by hand for "manual" achievements: achievement key → member id → 1..3. */
   achievementAwards?: Record<string, Record<string, number>>;
+  /** Club default for the achievement decree message (Sò, 2026-12-04); see DEFAULT_DECREE_MESSAGE. */
+  decreeMessage?: string;
   /** Semester calendar set by the board (engine/semester.ts). */
   semesters?: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** Season titles catalog (engine/season.ts). */

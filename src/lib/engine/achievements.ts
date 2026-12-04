@@ -71,6 +71,21 @@ export interface AchievementDef {
   seasonal?: boolean;
   /** SHC paid the first time a member reaches bronze, silver and gold (Sò, 2026-12-04). Missing = DEFAULT_UNLOCK_REWARDS. */
   rewards?: [number, number, number];
+  /** Congratulation message on this achievement's decree (Sò, 2026-12-04). Empty = the club's default message. */
+  message?: string;
+  /** Per-medal overrides (bronze, silver, gold); an empty one falls back to `message`. */
+  medalMessages?: [string, string, string];
+}
+
+/** The decree's default message. Placeholders: {member} {name} {medal} {feat} {group} {reward} {currency}. */
+export const DEFAULT_DECREE_MESSAGE = "By order of the RMIT Shinsei Kendo Club, {member} is hereby honoured for {feat}. Congratulations, and keep swinging!";
+export const DECREE_PLACEHOLDERS = ["member", "name", "medal", "feat", "group", "reward", "currency"] as const;
+export type DecreeVars = Record<(typeof DECREE_PLACEHOLDERS)[number], string>;
+
+/** The message for a medal: its own override, else the achievement's, else the club default, with placeholders filled in. */
+export function decreeMessage(def: Pick<AchievementDef, "message" | "medalMessages">, medal: 1 | 2 | 3, vars: DecreeVars, clubDefault?: string | null): string {
+  const t = def.medalMessages?.[medal - 1]?.trim() || def.message?.trim() || clubDefault?.trim() || DEFAULT_DECREE_MESSAGE;
+  return t.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k as keyof DecreeVars] : m));
 }
 
 /** Default first-time unlock reward in SHC for bronze, silver, gold. */

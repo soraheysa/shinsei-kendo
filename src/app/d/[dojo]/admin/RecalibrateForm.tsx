@@ -1,4 +1,5 @@
 "use client";
+import { fmtElo } from "@/lib/format";
 import { useActionState, useState } from "react";
 import { recalibrate } from "../actions";
 
@@ -22,7 +23,7 @@ export function RecalibrateForm({ dojo, rows, currency, disabled, showElo = true
             {rows.map((r) => (
               <tr key={r.id} className={shown.includes(r) ? "" : "hidden"}>
                 <td>{r.name} <span className="text-xs text-ink-soft">{r.tier}</span></td>
-                <td className="num text-right">{Math.round(r.rating)}</td>
+                <td className="num text-right">{fmtElo(r.rating)}</td>
                 {showElo && <td><input name={`elo_${r.id}`} type="number" step="1" min={0} max={4000} className="input w-28 py-1" placeholder={String(Math.round(r.rating))} aria-label={`New Elo for ${r.name}`} /></td>}
                 <td className="num text-right">{r.balance}</td>
                 {showShc && <td><input name={`shc_${r.id}`} type="number" step="1" min={0} className="input w-28 py-1" placeholder={String(r.balance)} aria-label={`New ${currency} for ${r.name}`} /></td>}

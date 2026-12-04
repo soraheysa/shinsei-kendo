@@ -1,3 +1,4 @@
+import { fmtElo } from "@/lib/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, holdings, isRecorder, loadDojo, standings, type Challenge, isListed, challengeFighters, challengeSides } from "@/lib/data";
@@ -163,7 +164,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
                   <div>
                     <Kind c={c} /> {rankTag(c)}
                     <div className="h-display text-xl font-semibold">{vs(c)}</div>
-                    <div className="text-xs text-ink-soft">{c.team ? meta(c) : <>{Math.round(rating(c.challenger))} vs {Math.round(rating(c.opponent))} · {meta(c)}</>}</div>
+                    <div className="text-xs text-ink-soft">{c.team ? meta(c) : <>{fmtElo(rating(c.challenger))} vs {fmtElo(rating(c.opponent))} · {meta(c)}</>}</div>
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${c.status === "live" ? "bg-shu text-white" : "border border-line text-ink-soft"}`}>{c.status === "live" ? "On court" : "Betting open"}</span>
                 </div>
@@ -176,7 +177,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
                 {c.team && (
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {(["red", "white"] as const).map((sde) => (
-                      <ol key={sde} className="list-decimal pl-4">{c.team![sde].players.map((id) => <li key={id}>{name(id)} <span className="text-ink-soft">{Math.round(rating(id))}</span></li>)}</ol>
+                      <ol key={sde} className="list-decimal pl-4">{c.team![sde].players.map((id) => <li key={id}>{name(id)} <span className="text-ink-soft">{fmtElo(rating(id))}</span></li>)}</ol>
                     ))}
                   </div>
                 )}

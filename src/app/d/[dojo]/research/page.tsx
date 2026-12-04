@@ -66,7 +66,7 @@ export default async function Research({ params, searchParams }: { params: Promi
         <table className="tbl">
           <thead><tr><th>Player</th><th className="text-right">Rating</th><th>Tier</th><th className="text-right">Bouts</th></tr></thead>
           <tbody>{[...table.values()].sort((a, b) => b.rating - a.rating).map((s) => (
-            <tr key={s.id}><td>{s.name}</td><td className="num text-right">{s.rating.toFixed(1)}</td><td>{s.tier.name}</td><td className="num text-right">{s.matches}</td></tr>
+            <tr key={s.id}><td>{s.name}</td><td className="num text-right">{s.rating.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td><td>{s.tier.name}</td><td className="num text-right">{s.matches}</td></tr>
           ))}</tbody>
         </table>
       </section>

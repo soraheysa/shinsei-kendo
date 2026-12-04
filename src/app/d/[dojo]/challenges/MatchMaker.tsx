@@ -1,4 +1,5 @@
 "use client";
+import { fmtElo } from "@/lib/format";
 import { useActionState, useMemo, useRef, useState } from "react";
 import { createChallenge, createTeamChallenge, joinQueue } from "../actions";
 import { expectedScore } from "@/lib/engine/elo";
@@ -166,7 +167,7 @@ function CustomIndividual({ dojo, players, currency, balance, disabled, myName, 
       <label className="text-sm sm:col-span-2">Opponent
         <select name="opponent" className="input mt-1" required value={opp} onChange={(e) => setOpp(e.target.value)} disabled={disabled}>
           <option value="" disabled>Choose who to challenge</option>
-          {players.map((p) => <option key={p.id} value={p.id}>{p.name} · {Math.round(p.rating)}</option>)}
+          {players.map((p) => <option key={p.id} value={p.id}>{p.name} · {fmtElo(p.rating)}</option>)}
         </select>
       </label>
       <label className="text-sm">Stake ({currency})
@@ -218,7 +219,7 @@ function CustomTeam({ dojo, me, myName, players, currency, balance, disabled, ra
           {sd === "red" && i === 0 ? <div className="input flex-1 text-sm">{nm(me)}</div> : (
             <select className="input flex-1 text-sm" value={id} required disabled={disabled} onChange={(e) => set((l) => l.map((x, j) => (j === i ? e.target.value : x)))}>
               <option value="" disabled>{i + 1}. Choose {sd === "red" ? "teammate" : "opponent"}</option>
-              {players.map((p) => <option key={p.id} value={p.id} disabled={used.has(p.id) && p.id !== id}>{p.name} · {Math.round(p.rating)}</option>)}
+              {players.map((p) => <option key={p.id} value={p.id} disabled={used.has(p.id) && p.id !== id}>{p.name} · {fmtElo(p.rating)}</option>)}
             </select>
           )}
           <input type="number" min={ranked ? MIN : 0} step={1} className="input w-24 text-sm" aria-label="Share" disabled={disabled || !id}
