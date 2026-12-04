@@ -12,7 +12,8 @@ const ICONS = {
   ladder: <path d="M4 20h4v-7H4zM10 20h4V4h-4zM16 20h4v-11h-4z" />,
   swords: <path d="M4 4l9 9M4 4v3M4 4h3M20 4l-9 9M20 4v3M20 4h-3M8 15l-3 3 1 1 3-3M16 15l3 3-1 1-3-3M7 13l4 4M17 13l-4 4" />,
   scroll: <path d="M7 4h11a2 2 0 0 1 2 2v1h-4M7 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7M7 4a2 2 0 0 1 2 2v0M9 10h6M9 14h6" />,
-  wallet: <path d="M4 7a2 2 0 0 1 2-2h11v4M4 7v11a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2zM16 14.5h.01" />,
+  // Koban (Sò, 2026-12-04): the oval gold coin of SHC, with its hammered strokes.
+  wallet: <><ellipse cx="12" cy="12" rx="7" ry="10" /><path d="M8 8h8M7 11h10M7 14h10M8 17h8" strokeWidth="1.2" /></>,
   user: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />,
   join: <path d="M12 5v14M5 12h14" />,
 };
@@ -37,7 +38,10 @@ export function BottomTabs({ tabs }: { tabs: Tab[] }) {
             <li key={t.href}>
               <Link href={t.href} aria-current={on ? "page" : undefined}
                 className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium active:bg-white/10 ${on ? "text-band-ink" : "text-band-ink-soft"}`}>
-                <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={on ? "text-brand-amber" : ""}>{ICONS[t.icon]}</svg>
+                <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={on ? "text-brand-amber" : ""}>
+                  {t.icon === "wallet" && on && <ellipse cx="12" cy="12" rx="7" ry="10" fill="#e8bc52" stroke="none" />}
+                  {ICONS[t.icon]}
+                </svg>
                 <span className="max-w-full truncate">{t.label}</span>
                 {t.badge ? <span className="absolute right-[calc(50%-22px)] top-1.5"><Badge n={t.badge} /></span> : null}
                 {on && <span aria-hidden className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-gradient-to-r from-brand-amber to-brand" />}

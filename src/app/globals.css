@@ -289,3 +289,12 @@ body { -webkit-tap-highlight-color: transparent; }
   .guild-rail .guild-card[aria-pressed="false"] { transform: scale(.93); opacity: .8; }
   .guild-rail .guild-card { transition: transform .3s ease, opacity .3s ease, filter .25s ease; }
 }
+
+/* Koban (Sò, 2026-12-04): a slow glint across the wallet coin. */
+.koban-sheen { position: absolute; inset: 2.7% 6%; border-radius: 50%; pointer-events: none; overflow: hidden;
+  background: linear-gradient(115deg, transparent 38%, rgb(255 250 225 / .55) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+@media (prefers-reduced-motion: no-preference) {
+  .koban-sheen { animation: mat-sheen 5.5s ease-in-out infinite; }
+  .koban:hover { transform: rotate(-3deg) scale(1.02); }
+  .koban { transition: transform .4s ease; }
+}

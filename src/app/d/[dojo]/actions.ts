@@ -1677,7 +1677,8 @@ export async function joinQueue(_: unknown, f: FormData): Promise<{ error?: stri
   const vsSize = format === "team" ? size("vs_size") : 1;
   if (format === "team" && teamSize + vsSize < 3) return { error: "A team match needs at least 3 fighters (for example 1 vs 2)." };
   const stake = Math.floor(Number(str(f, "stake") || (ranked ? RANKED_MIN_STAKE : 0)));
-  const pairing = str(f, "pairing") === "random" ? "random" : "elo";
+  // Normal individual queues always pair at random (Sò, 2026-12-04).
+  const pairing = (!ranked && format === "individual") || str(f, "pairing") === "random" ? "random" : "elo";
   if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
   if (ranked && stake < RANKED_MIN_STAKE) return { error: `Ranked needs at least ${RANKED_MIN_STAKE} ${d.dojo.currency}.` };
   // SHC is held per queue entry: everything you're already waiting with counts against your balance.
