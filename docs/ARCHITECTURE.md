@@ -206,3 +206,9 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - `match_queue`: Auto matchmaking. `joinQueue` inserts then `tryMatch` pairs within the same ranked/format/team size/stake, by closest Elo (`closestOpponent`, `teamGroup` + `balanceTeams`) or random (`randomOpponent`, `randomTeams`), creating an accepted challenge. A member can sit in several queues.
 - Recorder: lists accepted/live challenges to pick; a new record calls `openLiveRecord` (accepted challenge, so members can bet); betting closes at the first Hajime via `closeBetting` (status → live). `startChallenge` no longer changes status.
 - Uneven team queues (SQL 24, `match_queue.vs_size`): `team_size` is my side, `vs_size` the other. Uneven pairs match mirror entries (`unevenTeams`), fight kachinuki, and the smaller side's shares sum to the bigger side's pool (`unevenShares`, `myShare`). SHC is held per waiting entry; every queue allows repeat entries. The admin "Add a practice bout" form is gone (Normal/Ranked and the recorder cover it).
+
+## Inbox decisions and profile grade verification (2026-12-04)
+- Notifications that ask someone to decide carry `?ref=<kind>:<id>` in their link (`engine/refs.ts`): grade, order, reg, quest_post, quest_claim, elo (ids joined by "."). Older quest proposals are read from `#approve-<id>`.
+- `lib/pendingData.ts` `decisionFor` says whether the viewer can decide it now; the inbox shows Approve / Deny (`DecideButtons`), which call `inboxDecide`. It runs the same decide function as the admin desk and marks the notification read (also when someone else already handled it).
+- Every decide function also marks the decider's own notifications about that item read (`markRefRead`).
+- Player profile: BoT, admins and the owner see a Grade card with pending claims (certificate link, Verify / Deny) and a quick grade form (saving verifies a self-declared grade).

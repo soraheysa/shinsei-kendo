@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { markNotificationsRead } from "../actions";
+import { decisionFor, refOf } from "@/lib/pendingData";
+import { DecideButtons } from "../DecideButtons";
 
 export default async function Inbox({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -18,7 +20,7 @@ export default async function Inbox({ params }: { params: Promise<{ dojo: string
       </div>
       {d.notifications.length === 0 && <p className="text-ink-soft">Nothing yet.</p>}
       <ul className="space-y-2">
-        {d.notifications.map((n) => (
+        {d.notifications.map((n) => { const dec = decisionFor(d, refOf(n.link)); return (
           <li key={n.id} className={`card p-4 ${n.readAt ? "opacity-70" : "border-shu"}`}>
             <div className="flex items-baseline justify-between gap-3">
               <b>{n.title}</b>
@@ -26,8 +28,10 @@ export default async function Inbox({ params }: { params: Promise<{ dojo: string
             </div>
             {n.body && <p className="mt-1 text-sm">{n.body}</p>}
             {n.link && <Link className="mt-1 inline-block text-sm underline" href={n.link}>Open</Link>}
+            {dec.state === "open" && <DecideButtons kind="inbox" fields={{ dojo, note: String(n.id) }} approve={dec.approve} deny={dec.deny} blocked={dec.blocked} />}
+            {dec.state === "handled" && <p className="mt-1 text-xs text-ink-soft">Already handled.</p>}
           </li>
-        ))}
+        ); })}
       </ul>
     </div>
   );

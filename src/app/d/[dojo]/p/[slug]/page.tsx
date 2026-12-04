@@ -8,6 +8,8 @@ import { can, isCoach, levelLabel } from "@/lib/data";
 import { gradeLabel } from "@/lib/engine/access";
 import { supabaseService } from "@/lib/supabase/server";
 import { Coaching } from "./Coaching";
+import { QuickGrade } from "./QuickGrade";
+import { DecideButtons } from "../../DecideButtons";
 import { Radar } from "@/components/Radar";
 import { AchievementGrid } from "@/components/Achievements";
 import { achievementsFor } from "@/lib/achievementsData";
@@ -30,6 +32,14 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   if (privateView && det?.certificatePath) {
     const { data } = await supabaseService().storage.from("certificates").createSignedUrl(det.certificatePath, 600);
     certUrl = data?.signedUrl ?? null;
+  }
+  // BoT and above verify grade claims and change the grade right here (Sò, 2026-12-04).
+  const grader = d.mode === "live" && can(d.me, "grade");
+  const claims = grader ? d.gradeClaims.filter((c) => c.memberId === member.id && c.status === "pending") : [];
+  const claimUrls = new Map<string, string>();
+  for (const c of claims) if (c.certificatePath) {
+    const { data } = await supabaseService().storage.from("certificates").createSignedUrl(c.certificatePath, 600);
+    if (data?.signedUrl) claimUrls.set(c.id, data.signedUrl);
   }
   const ach = achievementsFor(d, s);
   const medals = ach.filter((a) => a.medal).length;
@@ -75,6 +85,22 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
           )}
         </div>
       </div>
+      {grader && (
+        <section id="grade" className={`card space-y-3 p-4 ${claims.length ? "border-shu" : ""}`}>
+          <h2 className="h-display text-xl font-semibold">Grade {claims.length > 0 && <span className="text-base font-normal text-shu">· {claims.length} to verify</span>}</h2>
+          {claims.map((c) => (
+            <div key={c.id} className="rounded-lg border border-line p-3">
+              <div className="text-sm"><b>{gradeLabel(c.grade)}</b> claimed · issued {c.issuedOn ?? "?"}, {c.issuedPlace ?? "?"}
+                {claimUrls.get(c.id) && <> · <a className="underline" href={claimUrls.get(c.id)} target="_blank" rel="noreferrer">view certificate</a></>}</div>
+              <DecideButtons kind="grade" fields={{ dojo, id: c.id }} approve="Verify" deny="Deny" />
+            </div>
+          ))}
+          {!claims.length && member.grade && !member.gradeVerified && <p className="text-sm text-ink-soft">{gradeLabel(member.grade)} is self-declared and not verified yet. Saving it below verifies it.</p>}
+          <QuickGrade dojo={dojo} member={member.id} grade={member.grade ?? null} verified={!!member.gradeVerified} />
+          <p className="text-xs text-ink-soft">Only the Board of Training, admins and the owner see this.</p>
+        </section>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat label="Kendo Elo" value={Math.round(s.rating)} hint={`Peak ${Math.round(s.peakRating)}`} />
         <Stat label="Record" value={`${s.wins}-${s.draws}-${s.losses}`} hint={s.matches ? `${Math.round((s.wins / s.matches) * 100)}% wins` : undefined} />

@@ -27,6 +27,7 @@ import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, myShare, poolProblem, 
 import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, perUnit, postingFee, questType, unitName, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { withShc } from "@/lib/shcData";
+import { questApprovers, refLink, refOf } from "@/lib/pendingData";
 import { SHC_DEFAULT_KEYS } from "@/lib/engine/shcStats";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
@@ -337,9 +338,9 @@ export async function placeOrder(_: unknown, f: FormData): Promise<{ error?: str
   }
   if (gear.length) {
     const sum = gear.reduce((s, l) => s + l.qty * l.price, 0);
-    const { error } = await svc.from("orders").insert({ dojo_id: d.dojo.id, member_id: me, lines: strip(gear), total: sum, note, status: "pending", stage: "cfo" });
+    const { data: pend, error } = await svc.from("orders").insert({ dojo_id: d.dojo.id, member_id: me, lines: strip(gear), total: sum, note, status: "pending", stage: "cfo" }).select("id").single();
     if (error) return { error: error.message };
-    await notifyMembers(d.dojo.id, embSeats(d, "cfo"), "Item order to approve (CFO)", `${d.members.find((m) => m.id === me)?.name}: ${gear.map((l) => `${l.qty}× ${l.name}`).join(", ")} (${fmtNum(sum)} ${d.dojo.currency})`, `/d/${dojo}/admin#orders`);
+    await notifyMembers(d.dojo.id, embSeats(d, "cfo"), "Item order to approve (CFO)", `${d.members.find((m) => m.id === me)?.name}: ${gear.map((l) => `${l.qty}× ${l.name}`).join(", ")} (${fmtNum(sum)} ${d.dojo.currency})`, refLink(`/d/${dojo}/admin#orders`, "order", pend.id));
     done.push(`Item order sent: the EMB CFO approves it first, then the Head of EMB. ${d.dojo.currency} is taken only when it's approved.`);
   }
   revalidatePath(`/d/${dojo}`, "layout");
@@ -374,7 +375,7 @@ export async function decideOrder(f: FormData) {
     await notify(d.dojo.id, prof?.profile_id, "Item order not approved", what, `/d/${dojo}/shop`);
   } else if (stage === "cfo") {
     await svc.from("orders").update({ stage: "head" }).eq("id", id);
-    await notifyMembers(d.dojo.id, embSeats(d, "head"), "Item order to approve (Head of EMB)", `${buyer?.name}: ${what} (${fmtNum(order.total)} ${d.dojo.currency}). CFO approved.`, `/d/${dojo}/admin#orders`);
+    await notifyMembers(d.dojo.id, embSeats(d, "head"), "Item order to approve (Head of EMB)", `${buyer?.name}: ${what} (${fmtNum(order.total)} ${d.dojo.currency}). CFO approved.`, refLink(`/d/${dojo}/admin#orders`, "order", order.id));
   } else {
     const have = balances(d).get(order.memberId) ?? 0;
     if (order.total > have) throw new Error(`${buyer?.name} no longer has enough ${d.dojo.currency}.`);
@@ -386,6 +387,7 @@ export async function decideOrder(f: FormData) {
     await svc.from("orders").update({ status: "approved", stage: null, decided_by: d.me.profileId, decided_at: now }).eq("id", id);
     await notify(d.dojo.id, prof?.profile_id, "Item order approved", `${what}. Collect it from the EMB.`, `/d/${dojo}/wallet`);
   }
+  await markRefRead(d, id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
@@ -719,7 +721,7 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
     if (ce) return { error: `Your registration was sent, but the grade claim wasn't saved (${ce.message}). Add it from your profile once you're confirmed.` };
   }
   if (status === "payment_submitted")
-    await notifyEmb(d.dojo.id, "New registration to confirm", `${displayName} (${reg.memberTypes.find((t) => t.key === memberType)?.label}).`, `/d/${dojo}/admin#applications`);
+    await notifyEmb(d.dojo.id, "New registration to confirm", `${displayName} (${reg.memberTypes.find((t) => t.key === memberType)?.label}).`, refLink(`/d/${dojo}/admin#applications`, "reg", created.id));
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: true };
 }
@@ -737,7 +739,7 @@ export async function submitPayment(_: unknown, f: FormData): Promise<{ error?: 
     .update({ payment_reference: ref, payment_submitted_at: new Date().toISOString(), status: "payment_submitted" })
     .eq("id", mine.id).eq("profile_id", d.me.profileId).eq("status", "pending_payment");
   if (error) return { error: error.message };
-  await notifyEmb(d.dojo.id, "Membership fee to confirm", `${mine.displayName} paid, ref ${ref}.`, `/d/${dojo}/admin#applications`);
+  await notifyEmb(d.dojo.id, "Membership fee to confirm", `${mine.displayName} paid, ref ${ref}.`, refLink(`/d/${dojo}/admin#applications`, "reg", mine.id));
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: true };
 }
@@ -802,8 +804,8 @@ export async function decideRegistration(f: FormData) {
     }
     await svc.from("registrations").update({ status: "approved", member_id: member.id, decided_by: d.me.profileId, decided_at: now, admin_note: note }).eq("id", id);
     // A grade claimed at sign-up now belongs to the member and waits for BoT and above.
-    const { data: linked } = await svc.from("grade_claims").update({ member_id: member.id }).eq("registration_id", r.id).eq("status", "pending").select("grade");
-    if (linked?.length) await notifyGraders(d.dojo.id, "Grade to verify", `${display} claims ${gradeLabel(linked[0].grade)} (certificate attached).`, `/d/${dojo}/admin#grades`);
+    const { data: linked } = await svc.from("grade_claims").update({ member_id: member.id }).eq("registration_id", r.id).eq("status", "pending").select("id, grade");
+    if (linked?.length) await notifyGraders(d.dojo.id, "Grade to verify", `${display} claims ${gradeLabel(linked[0].grade)} (certificate attached).`, refLink(`/d/${dojo}/p/${slug}`, "grade", linked[0].id));
     // A grade declared without a certificate is kept as self-declared: it counts as no grade until BoT verifies it.
     else if (r.declaredGrade) await svc.from("members").update({ grade: r.declaredGrade, dan: danOf(r.declaredGrade), grade_verified: false }).eq("id", member.id);
     await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.${r.declaredGrade && !linked?.length ? ` Send your ${gradeLabel(r.declaredGrade)} certificate from your profile: until it's verified you count as ungraded.` : ""}`, `/d/${dojo}/me`);
@@ -820,6 +822,7 @@ export async function decideRegistration(f: FormData) {
     await svc.from("grade_claims").update({ status: "withdrawn" }).eq("registration_id", r.id).eq("status", "pending");
     await notify(d.dojo.id, r.profileId, "Your application was not approved", note ?? "Talk to a board member for details.", link);
   }
+  await markRefRead(d, id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
@@ -905,12 +908,12 @@ export async function requestGradeVerification(_: unknown, f: FormData): Promise
   if (problem) return { error: problem };
   const up = await uploadCertificate(file as File, `${d.dojo.id}/${memberId}`);
   if ("error" in up) return { error: `Upload failed: ${up.error}` };
-  const { error } = await supabaseService().from("grade_claims").insert({
+  const { data: claim, error } = await supabaseService().from("grade_claims").insert({
     dojo_id: d.dojo.id, profile_id: d.me.profileId, member_id: memberId, grade, issued_on: issuedOn, issued_place: issuedPlace.slice(0, 120), certificate_path: up.path,
-  });
+  }).select("id").single();
   if (error) return { error: error.message };
   const me = d.members.find((m) => m.id === memberId);
-  await notifyGraders(d.dojo.id, "Grade to verify", `${me?.name ?? "A member"} claims ${gradeLabel(grade)} (certificate attached).`, `/d/${dojo}/admin#grades`);
+  await notifyGraders(d.dojo.id, "Grade to verify", `${me?.name ?? "A member"} claims ${gradeLabel(grade)} (certificate attached).`, refLink(me ? `/d/${dojo}/p/${me.slug}` : `/d/${dojo}/admin#grades`, "grade", claim.id));
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: true };
 }
@@ -940,6 +943,12 @@ async function setGrade(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, me
 export async function approveGradeClaim(f: FormData) { await withDecision(decideGradeClaim, "approve")(f); }
 export async function rejectGradeClaim(f: FormData) { await withDecision(decideGradeClaim, "reject")(f); }
 
+/** Verify or deny a grade claim from a player's profile (Sò, 2026-12-04), with a message instead of an error page. */
+export async function gradeDecide(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  try { await decideGradeClaim(f); } catch (e) { return { error: e instanceof Error ? e.message : "Couldn't do that." }; }
+  return { ok: str(f, "decision") === "approve" ? "Grade verified." : "Claim denied." };
+}
+
 export async function decideGradeClaim(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id"), decision = str(f, "decision");
   const d = await loadDojo(dojo);
@@ -960,6 +969,7 @@ export async function decideGradeClaim(f: FormData) {
   const profile = (await svc.from("members").select("profile_id").eq("id", m.id).maybeSingle()).data?.profile_id;
   await notify(d.dojo.id, profile, decision === "approve" ? `Grade confirmed: ${gradeLabel(c.grade)}` : "Your grade claim wasn't confirmed",
     note ?? (decision === "approve" ? "The Board of Training checked your certificate." : "Talk to the Board of Training for details."), `/d/${dojo}/me`);
+  await markRefRead(d, c.id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
@@ -980,6 +990,44 @@ export async function assignGrade(_: unknown, f: FormData): Promise<{ error?: st
   await notify(d.dojo.id, profile, grade ? `New grade: ${gradeLabel(grade)}` : "Your grade was cleared", note ?? "Set by the Board of Training.", `/d/${dojo}/me`);
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: `${m.name}: ${gradeLabel(grade)}` };
+}
+
+/** Marks the signed-in member's notifications about this item read (their link carries ?ref=kind:id). */
+async function markRefRead(d: Dojo, id: string) {
+  if (!d.me?.profileId || !/^[0-9a-f-]+$/i.test(id)) return;
+  await supabaseService().from("notifications").update({ read_at: new Date().toISOString() })
+    .eq("dojo_id", d.dojo.id).eq("profile_id", d.me.profileId).is("read_at", null).like("link", `%ref=%${id}%`);
+}
+
+/**
+ * Approve or deny straight from an inbox notification (Sò, 2026-12-04), then mark that notification read.
+ * Runs the same decision as the admin desk, quests board or profile, with the same permission checks.
+ */
+export async function inboxDecide(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo"), noteId = str(f, "note"), approve = str(f, "decision") === "approve";
+  const d = await loadDojo(dojo);
+  if (!d?.me?.profileId) return { error: "Sign in first." };
+  const n = d.notifications.find((x) => String(x.id) === noteId);
+  const ref = refOf(n?.link);
+  if (!n || !ref) return { error: "This notification has no action." };
+  const g = new FormData();
+  g.set("dojo", dojo); g.set("id", ref.id); g.set("decision", approve ? "approve" : "reject");
+  let error: string | undefined;
+  try {
+    if (ref.kind === "grade") await decideGradeClaim(g);
+    else if (ref.kind === "order") await decideOrder(g);
+    else if (ref.kind === "reg") { if (approve) { g.set("level", "non_shiaisha"); g.set("welcome", String(d.rules.shc.semesterIncome)); } await decideRegistration(g); }
+    else if (ref.kind === "quest_post") await decideQuestPost(g, approve);
+    else if (ref.kind === "quest_claim") await decideTask(g, approve);
+    else if (ref.kind === "elo") for (const id of ref.id.split(".").filter((x) => d.pendingAdjustments.some((a) => a.id === x))) { g.set("id", id); await decideAdjustment(g); }
+  } catch (e) {
+    error = e instanceof Error ? e.message : "Couldn't do that.";
+  }
+  // Read once acted on, and also when someone else already handled it.
+  if (!error || /already|not pending|isn't waiting|not open/i.test(error))
+    await supabaseService().from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id).eq("profile_id", d.me.profileId);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return error ? { error } : { ok: approve ? "Approved." : "Denied." };
 }
 
 export async function markNotificationsRead(f: FormData) {
@@ -1385,6 +1433,7 @@ export async function decideAdjustment(f: FormData) {
     ...(decision === "approve" ? { played_on: new Date().toISOString().slice(0, 10), seq: Date.now() % 2_000_000_000 } : {}),
   }).eq("id", id).eq("status", "pending");
   if (error) throw new Error(error.message);
+  await markRefRead(d, id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 
@@ -1536,9 +1585,10 @@ export async function recalibrate(_: unknown, f: FormData): Promise<{ error?: st
   }
   if (!ratingRows.length && !ledgerRows.length) return { error: "Nothing changed. Type a new value next to a player first." };
   const sb = await supabaseServer();
-  if (ratingRows.length) { const { error } = await sb.from("rating_adjustments").insert(ratingRows); if (error) return { error: error.message }; }
+  let eloIds: string[] = [];
+  if (ratingRows.length) { const { data: rows, error } = await sb.from("rating_adjustments").insert(ratingRows).select("id"); if (error) return { error: error.message }; eloIds = (rows ?? []).map((x) => x.id); }
   if (ledgerRows.length) { const { error } = await sb.from("ledger").insert(ledgerRows); if (error) return { error: error.message }; }
-  if (eloPropose && ratingRows.length) await notifyAdmins(d.dojo.id, "Elo changes waiting for approval", `${ratingRows.length} change(s) proposed: ${reason}`, `/d/${dojo}/admin#recalibrate`);
+  if (eloPropose && ratingRows.length) await notifyAdmins(d.dojo.id, "Elo changes waiting for approval", `${ratingRows.length} change(s) proposed: ${reason}`, eloIds.length ? refLink(`/d/${dojo}/admin#recalibrate`, "elo", eloIds.join(".")) : `/d/${dojo}/admin#recalibrate`);
   revalidatePath(`/d/${dojo}`, "layout");
   if (eloPropose && ratingRows.length) return { ok: `Sent ${ratingRows.length} Elo change(s) to Admin for approval${ledgerRows.length ? ` and saved ${ledgerRows.length} ${d.dojo.currency} change(s)` : ""}.` };
   return { ok: `Saved ${ratingRows.length} Elo and ${ledgerRows.length} ${d.dojo.currency} change${ratingRows.length + ledgerRows.length === 1 ? "" : "s"}.` };
@@ -2043,10 +2093,6 @@ const admins = (d: Dojo) => d.members.filter((m) => !m.isBank && (m.role === "ow
  * Who approves a quest a board member proposed (Sò, 2026-12-04): for a board quest, that board's Head;
  * for a club quest, any board Head; owner and admins always can. Never the poster.
  */
-const questApprovers = (d: Dojo, postedAs: string, poster: string | null) => {
-  const heads = d.boards.filter((b) => b.position === "head" && (postedAs === "club" || b.board === postedAs)).map((b) => b.memberId);
-  return [...new Set([...heads, ...admins(d)])].filter((id) => id !== poster);
-};
 /** The board wallet that pays a board quest (null for club and personal quests). */
 const questWallet = (d: Dojo, postedAs: string) => (["emb", "boa", "bot"].includes(postedAs) ? boardWallet(d, postedAs) : null);
 
@@ -2126,7 +2172,7 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
       if (!admin) note = as === "club" ? " It goes on the board once a board Head, the owner or an admin approves." : ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} (or the owner or an admin) approves.`;
       const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
       if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
-      if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, `/d/${dojo}/quests#approve-${task.id}`);
+      if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, refLink(`/d/${dojo}/quests#approve-${task.id}`, "quest_post", task.id));
     }
     revalidatePath(`/d/${dojo}`, "layout");
     return `Posted “${q.title}”.${note}`;
@@ -2148,6 +2194,7 @@ async function decideQuestPost(f: FormData, ok: boolean) {
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", t.posterMember).maybeSingle();
     await notify(d.dojo.id, prof?.profile_id, ok ? "Quest approved" : "Quest not approved", t.title, `/d/${dojo}/quests`);
   }
+  await markRefRead(d, t.id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 export async function approveQuestPost(f: FormData) { await decideQuestPost(f, true); }
@@ -2288,7 +2335,7 @@ export async function finishQuest(_: unknown, f: FormData): Promise<{ error?: st
     const { error } = await supabaseService().from("task_claims").update(upd).eq("id", c.id);
     if (error) throw new Error(sqlErr(error.message));
     const board = d.members.filter((m) => !m.isBank && isLevel3({ role: m.role }) && m.id !== me.memberId).map((m) => m.id);
-    await notifyMembers(d.dojo.id, board, "Quest to confirm", `${d.members.find((m) => m.id === me.memberId)?.name}: ${t.title}`, `/d/${dojo}/quests`);
+    await notifyMembers(d.dojo.id, board, "Quest to confirm", `${d.members.find((m) => m.id === me.memberId)?.name}: ${t.title}`, refLink(`/d/${dojo}/quests`, "quest_claim", c.id));
     revalidatePath(`/d/${dojo}`, "layout");
     return "Reported. A board member confirms it and the reward lands in your wallet.";
   });
@@ -2330,9 +2377,9 @@ async function settleBounties(dojo: string, matchId: string) {
       const { data: took } = await svc.from("tasks").update({ active: false }).eq("id", t.id).eq("active", true).select("id");
       if (!took?.length) continue;
       const now = new Date().toISOString();
-      await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: winner, status: "pending", note: `${t.subtype === "ippon" ? "Scored an ippon on" : "Beat"} ${name(t.target!)} in a recorded bout (${m.played_on})`, done_at: now });
+      const { data: bc } = await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: winner, status: "pending", note: `${t.subtype === "ippon" ? "Scored an ippon on" : "Beat"} ${name(t.target!)} in a recorded bout (${m.played_on})`, done_at: now }).select("id").single();
       const giver = t.postedAs === "self" ? (t.posterMember ? [t.posterMember] : []) : t.postedAs === "club" ? admins(d) : [...new Set([...d.boards.filter((x) => x.board === t.postedAs).map((x) => x.memberId), ...admins(d)])];
-      await notifyMembers(d.dojo.id, giver.filter((id) => id !== winner), "Bounty to confirm", `${name(winner)}: ${t.title} (+${fmtNum(t.reward)})`, `/d/${dojo}/quests`);
+      await notifyMembers(d.dojo.id, giver.filter((id) => id !== winner), "Bounty to confirm", `${name(winner)}: ${t.title} (+${fmtNum(t.reward)})`, bc ? refLink(`/d/${dojo}/quests`, "quest_claim", bc.id) : `/d/${dojo}/quests`);
     }
   } catch (e) {
     console.error("settleBounties", e);
@@ -2388,6 +2435,7 @@ async function decideTask(f: FormData, approve: boolean) {
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", c.memberId).maybeSingle();
     await notify(d.dojo.id, prof?.profile_id, "Quest not confirmed", t.title, `/d/${dojo}/quests`);
   }
+  await markRefRead(d, c.id);
   revalidatePath(`/d/${dojo}`, "layout");
 }
 export async function approveTaskClaim(f: FormData) { await decideTask(f, true); }
