@@ -4,6 +4,7 @@ import { Notice } from "@/components/ui";
 import { plateFor } from "@/lib/plateData";
 import { LiveRecorder } from "./LiveRecorder";
 import { usesFlatStake } from "@/lib/engine/stake";
+import { modifierCatalog, withEffects } from "@/lib/engine/modifiers";
 
 export default async function LivePage({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ challenge?: string }> }) {
   const { dojo } = await params;
@@ -28,9 +29,10 @@ export default async function LivePage({ params, searchParams }: { params: Promi
         cfg={d.rules.recorder}
         elo={d.rules.elo}
         stake={{ scale: d.rules.shc.stakeScale, flat: usesFlatStake(d.rules.shc, new Date().toISOString().slice(0, 10)), winTax: d.rules.shc.winTax ?? 0 }}
+        mods={modifierCatalog(d.rules)}
         challenge={(() => {
           const c = challengeId ? d.challenges.find((x) => x.id === challengeId && x.status === "live") : undefined;
-          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake, team: c.team ?? null, modifiers: (c.modifiers ?? []).map((x) => ({ key: x.key, by: x.by === c.challenger ? ("red" as const) : ("white" as const) })) } : null;
+          return c ? { id: c.id, red: c.challenger, white: c.opponent, stake: c.stake, team: c.team ?? null, modifiers: withEffects((c.modifiers ?? []).map((x) => ({ key: x.key, by: x.by === c.challenger ? ("red" as const) : ("white" as const) })), modifierCatalog(d.rules).defs) } : null;
         })()}
       />
     </div>

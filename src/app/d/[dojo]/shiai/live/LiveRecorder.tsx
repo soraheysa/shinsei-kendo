@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { fmtClock } from "@/lib/engine/live";
 import { expectedScore, kFactor } from "@/lib/engine/elo";
 import { adjustedExpected, forecast } from "@/lib/engine/forecast";
-import { MODIFIERS, isPlainRules, type AppliedModifier } from "@/lib/engine/modifiers";
+import { groupProblem, isPlainRules, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { positionNames, positionalPairs, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
 import type { EloParams, RecorderParams } from "@/lib/engine/types";
 import { createTeamMatch, finishTeamMatch } from "../../actions";
@@ -36,6 +36,8 @@ interface Flow {
   redLineup: string[];
   whiteLineup: string[];
   regulationSec: number;
+  /** Encho time limit in seconds; 0 = no limit (Sò, 2026-12-04). */
+  enchoSec?: number;
   bet: number;
   playedOn: string;
   teamMatchId: string | null;
@@ -53,13 +55,42 @@ const fresh = (cfg: RecorderParams): Flow => ({
   regulationSec: cfg.boutLengths[0] ?? 90, bet: 0, playedOn: new Date().toISOString().slice(0, 10),
   teamMatchId: null, teamResults: [], bout: null, lastResult: null,
 });
+/** Timer presets (Sò, 2026-12-04): 2 to 5 minutes plus the club's own lengths, and a custom mm:ss. */
+const TIMER_PRESETS = [120, 180, 240, 300];
+const ENCHO_PRESETS = [0, 60, 120, 180];
+/** "3:30" or "210" → seconds (null if it doesn't read). */
+const parseClock = (v: string): number | null => {
+  const m = v.trim().match(/^(\d{1,2}):([0-5]\d)$/) ?? v.trim().match(/^(\d{1,4})$/);
+  if (!m) return null;
+  const sec = m.length === 3 && v.includes(":") ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]);
+  return sec >= 10 && sec <= 1800 ? sec : null;
+};
+function ClockPick({ label, value, presets, onPick, zeroLabel }: { label: string; value: number; presets: number[]; onPick: (s: number) => void; zeroLabel?: string }) {
+  const custom = !presets.includes(value);
+  const [text, setText] = useState(custom ? fmtClock(value * 1000) : "");
+  const [bad, setBad] = useState(false);
+  return (
+    <div className="text-sm">{label}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {presets.map((s) => (
+          <button type="button" key={s} onClick={() => onPick(s)} aria-pressed={value === s} className={`btn py-1 ${value === s ? "btn-primary" : ""}`}>{s === 0 && zeroLabel ? zeroLabel : fmtClock(s * 1000)}</button>
+        ))}
+        <input aria-label={`${label}: custom (mm:ss)`} placeholder="Custom m:ss" value={text} inputMode="numeric"
+          className={`input w-28 py-1 text-sm ${custom ? "border-brand font-semibold" : ""} ${bad ? "border-shu" : ""}`}
+          onChange={(e) => { setText(e.target.value); const s = parseClock(e.target.value); setBad(!!e.target.value && s == null); if (s != null) onPick(s); }} />
+      </div>
+    </div>
+  );
+}
 const resize = (a: string[], n: number) => Array.from({ length: n }, (_, i) => a[i] ?? "");
 
 export interface ChallengeStart { id: string; red: string; white: string; stake: number; team?: TeamPlan | null; modifiers?: AppliedModifier[] }
 
-export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge }: {
+export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake, challenge, mods }: {
   dojo: string; canSave: boolean; currency: string; players: P[]; cfg: RecorderParams; elo: EloParams; stake: { scale: number; flat: boolean; winTax: number };
   challenge?: ChallengeStart | null;
+  /** The club's buff/nerf catalog and groups (Sò, 2026-12-04). */
+  mods: { defs: ModifierDef[]; groups: ModifierGroup[] };
 }) {
   const key = `live:v2:${dojo}`;
   const [flow, setFlow] = useState<Flow>(() => fresh(cfg));
@@ -230,13 +261,8 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
           </div>
         )}
         <div className="card grid gap-4 p-4 sm:grid-cols-3">
-          <div className="text-sm">Time limit per bout
-            <div className="mt-2 flex flex-wrap gap-2">
-              {cfg.boutLengths.map((s) => (
-                <button type="button" key={s} onClick={() => set({ regulationSec: s })} aria-pressed={flow.regulationSec === s} className={`btn py-1 ${flow.regulationSec === s ? "btn-primary" : ""}`}>{fmtClock(s * 1000)}</button>
-              ))}
-            </div>
-          </div>
+          <ClockPick label="Time limit per bout" value={flow.regulationSec} presets={[...new Set([...cfg.boutLengths, ...TIMER_PRESETS])].sort((a, b) => a - b)} onPick={(s) => set({ regulationSec: s })} />
+          <ClockPick label="Encho limit" value={flow.enchoSec ?? 0} presets={ENCHO_PRESETS} zeroLabel="No limit" onPick={(s) => set({ enchoSec: s })} />
           <label className="text-sm">Stake per bout ({currency})<input className="input mt-1" type="number" min={0} step={1} value={flow.bet} onChange={(e) => set({ bet: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /></label>
           <label className="text-sm">Date<input className="input mt-1" type="date" value={flow.playedOn} onChange={(e) => set({ playedOn: e.target.value })} /></label>
         </div>
@@ -325,15 +351,19 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
     const eAdj = isPlainRules(rules) ? E : adjustedExpected(E, rules, flow.regulationSec);
     const toggle = (key: string, by: "red" | "white") => {
       const has = b.modifiers.some((m) => m.key === key && m.by === by);
-      let mods = b.modifiers.filter((m) => !(m.key === key && m.by === by));
+      let next = b.modifiers.filter((m) => !(m.key === key && m.by === by));
       if (!has) {
-        // 1 and 2 starting hansoku are alternatives; so are the two head starts.
-        const pairs = [["hansoku1", "hansoku2"], ["half_head", "one_head"]];
-        const rival = pairs.find((p) => p.includes(key))?.find((k) => k !== key);
-        if (rival) mods = mods.filter((m) => !(m.key === rival && m.by === by));
-        mods = [...mods, { key, by }];
+        // Groups (Sò, 2026-12-04): in an OR group (limit 1) the new pick replaces the other one on that fighter;
+        // a group with a higher limit refuses once it's full.
+        const def = mods.defs.find((x) => x.key === key);
+        const g = def?.group ? mods.groups.find((x) => x.key === def.group) : undefined;
+        if (g?.max === 1) next = next.filter((m) => !(m.by === by && mods.defs.find((x) => x.key === m.key)?.group === g.key && mods.defs.find((x) => x.key === m.key)?.kind === def!.kind));
+        const problem = groupProblem([...next, { key, by }], mods.defs, mods.groups);
+        if (problem) { setError(problem); return; }
+        next = [...next, { key, by }];
       }
-      set({ bout: { ...b, modifiers: mods } });
+      setError(null);
+      set({ bout: { ...b, modifiers: withEffects(next, mods.defs) } });
     };
     const stakeLine = (side: "red" | "white") => {
       const p = side === "red" ? red : white;
@@ -347,7 +377,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
     return (
       <div className="mx-auto max-w-4xl space-y-5">
         <Header steps={steps} at={stepIdx} title={`${b.label ? b.label + " · " : ""}${name(b.red)} vs ${name(b.white)}`}
-          sub={`${fmtClock(flow.regulationSec * 1000)} bout${b.daihyosen ? " · daihyōsen: first point wins" : ""}${flow.bet ? ` · stake ${flow.bet} ${currency}` : ""}`} />
+          sub={`${fmtClock(flow.regulationSec * 1000)} bout${flow.enchoSec ? `, encho up to ${fmtClock(flow.enchoSec * 1000)}` : ""}${b.daihyosen ? " · daihyōsen: first point wins" : ""}${flow.bet ? ` · stake ${flow.bet} ${currency}` : ""}`} />
         <div className="card space-y-3 p-4">
           <div className="flex items-baseline justify-between">
             <div className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Pre-bout estimate</div>
@@ -373,7 +403,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
                   <div key={kind}>
                     <div className="mb-1 text-xs font-semibold">{kind === "buff" ? "Buffs for themself" : `Nerfs on ${opp}`}</div>
                     <div className="flex flex-wrap gap-1.5">
-                      {MODIFIERS.filter((m) => m.kind === kind).map((m) => {
+                      {mods.defs.filter((m) => m.kind === kind && m.enabled !== false).map((m) => {
                         const on = b.modifiers.some((x) => x.key === m.key && x.by === side);
                         return (
                           <button key={m.key} type="button" aria-pressed={on} onClick={() => toggle(m.key, side)}
@@ -397,6 +427,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
             );
           })}
         </div>
+        {error && <p className="text-sm text-shu">{error}</p>}
         <div className="flex gap-2">
           <button className="btn" onClick={() => set({ step: flow.kind === "team" ? "team" : "lineup", bout: null })}>Back</button>
           <button className="btn btn-primary flex-1 justify-center py-3 text-base" onClick={() => set({ step: "bout" })}>Go to the bout</button>
@@ -419,7 +450,7 @@ export function LiveRecorder({ dojo, canSave, currency, players, cfg, elo, stake
     return (
       <Bout dojo={dojo} canSave={canSave} currency={currency} cfg={cfg} players={players}
         bout={b} setEvents={(fn) => setFlow((f) => (f.bout ? { ...f, bout: { ...f.bout, events: fn(f.bout.events) } } : f))}
-        regulationSec={flow.regulationSec} bet={flow.bet} playedOn={flow.playedOn} eloExpected={eloE(b.red, b.white)}
+        regulationSec={flow.regulationSec} enchoSec={flow.enchoSec ?? 0} bet={flow.bet} playedOn={flow.playedOn} eloExpected={eloE(b.red, b.white)}
         teamMatchId={flow.kind === "team" && flow.teamMatchId !== "practice" ? flow.teamMatchId : null}
         challengeId={flow.kind === "individual" ? flow.challengeId ?? null : null}
         heading={flow.kind === "team" ? `${plan.red.name} vs ${plan.white.name} · ${b.label}` : flow.challengeId ? "Challenge bout · bets settle when you commit" : undefined}

@@ -189,3 +189,11 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 
 ### Title icons (2026-12-04)
 - `rules.titleIcons` (title key → emoji, or public URL of an image uploaded to the avatars bucket under `<dojo>/title-icons/`). Set by Level 3+ via `setTitleIcon` on Tiers & achievements → Title icons (L3 see only that section). `titleOf()` now returns `{ name, icon }`; `<TitleIcon>` renders it (★ by default) in name tags, plates, profile and achievements.
+
+### Buff/nerf groups and rules (2026-12-04)
+- Catalog in `rules.modifiers` (ModifierDef: label, kind, shop item, group, enabled, effect) and `rules.modifierGroups` (name, `max` per fighter; 1 = OR). Empty = built-in list with default groups: Ippon bans (max 2), Head start (OR), Starting hansoku (OR). Edited by owner/admin at /admin/modifiers.
+- Effect rules the recorder scores: points per ippon, ippon needed to win, head start, ½-ippon tiebreak, starting hansoku, toriketsu, targets that don't score (M/K/D/T); plus a shinpan note for anything it can't score.
+- `groupProblem()` enforces limits in addChallengeModifier, the live recorder toggle (OR groups swap) and commitMatch. Saved bouts carry a copy of each modifier's kind/effect (`withEffects`), so catalog edits don't change past bouts; older bouts use the built-in list.
+
+### Shiai timer presets (2026-12-04)
+- Recorder: bout length presets 2–5 min plus the club's `boutLengths`, custom m:ss; encho limit (no limit / 1–3 min / custom). When the encho limit runs out the clock stops and the bout stays a draw unless decided.

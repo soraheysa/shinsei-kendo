@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { balances, fmtNum, holdings, isListed, lastActive, loadDojo } from "@/lib/data";
-import { modifierForItem } from "@/lib/engine/modifiers";
+import { modifierCatalog, modifierForItem } from "@/lib/engine/modifiers";
 import { HayaUse } from "./Inventory";
 import { TransferForm } from "../shc-forms";
 import { DEFAULT_TRANSFER_FEE } from "@/lib/engine/payouts";
@@ -69,7 +69,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
           <ul className="mt-2 divide-y divide-line">
             {inv.map((h) => {
               const haya = h.category.startsWith("haya");
-              const mod = modifierForItem(h.name);
+              const mod = modifierForItem(h.name, modifierCatalog(d.rules).defs);
               return (
                 <li key={h.itemId ?? h.name} className="py-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">

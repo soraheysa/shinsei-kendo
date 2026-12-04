@@ -59,6 +59,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             <a className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</a>
             <a className="btn" href={`/d/${dojo}/quests`}>Quests</a>
             {isAdmin && <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>}
+            {isAdmin && <a className="btn" href={`/d/${dojo}/admin/modifiers`}>Buffs &amp; nerfs</a>}
             {isAdmin ? <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a> : <a className="btn" href={`/d/${dojo}/admin/ranks#title-icons`}>Title icons</a>}
           </div>
         )}

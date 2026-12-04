@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { balances, fmtNum, holdings, isRecorder, loadDojo, standings, type Challenge, isListed, challengeFighters, challengeSides } from "@/lib/data";
 import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
-import { MODIFIERS, modifierForItem, resolveRules } from "@/lib/engine/modifiers";
+import { modifierCatalog, modifierForItem, resolveRules } from "@/lib/engine/modifiers";
 import { betChances, poolTotals, quoteOdds } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { stakeOutcome, usesFlatStake } from "@/lib/engine/stake";
@@ -39,8 +39,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const sent = d.challenges.filter((c) => c.status === "pending" && c.challenger === me);
   const othersPending = d.challenges.filter((c) => c.status === "pending" && c.challenger !== me && c.opponent !== me);
   const upcoming = d.challenges.filter((c) => c.status === "accepted" || c.status === "live").reverse();
-  const owned = me ? holdings(d, me).filter((h) => h.qty > 0).flatMap((h) => { const m = modifierForItem(h.name); return m ? [{ key: h.itemId ?? h.name, label: `${h.name} (${m.kind})`, qty: h.qty }] : []; }) : [];
-  const modLabel = (key: string) => MODIFIERS.find((x) => x.key === key);
+  const owned = me ? holdings(d, me).filter((h) => h.qty > 0).flatMap((h) => { const m = modifierForItem(h.name, modifierCatalog(d.rules).defs); return m ? [{ key: h.itemId ?? h.name, label: `${h.name} (${m.kind})`, qty: h.qty }] : []; }) : [];
+  const modLabel = (key: string) => modifierCatalog(d.rules).defs.find((x) => x.key === key);
   const recent = d.challenges.filter((c) => ["done", "declined", "cancelled", "void"].includes(c.status)).slice(0, 12);
 
   // Each type of challenge has its own colour (Sò, 2026-12-04).

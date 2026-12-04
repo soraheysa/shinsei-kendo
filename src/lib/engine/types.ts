@@ -29,7 +29,7 @@ export interface MatchRecord {
   /** SHC each side stakes on the bout. 0 = friendly. */
   bet: number;
   /** Buffs/nerfs used in the bout (Shinsei Challengers marketplace). */
-  modifiers?: { key: string; by: Side }[];
+  modifiers?: import("./modifiers").AppliedModifier[];
   /** Official result when it can't be read from the marks alone (e.g. ½-ippon tiebreak, ippon ×2). */
   outcome?: Outcome | null;
   /** Bout length in seconds; used to weigh modifiers in the expectation. */
@@ -160,6 +160,10 @@ export interface RuleSet {
   titles?: { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean; chance?: { op: "under" | "over"; pct: number } | null; target?: string | null; min?: number | null }[];
   /** Title each member chose to show next to their name: member id → index into titleAwards. */
   shownTitles?: Record<string, string>;
+  /** Buff/nerf catalog edited by owner/admin (Sò, 2026-12-04); empty = built-in list (engine/modifiers.ts). */
+  modifiers?: import("./modifiers").ModifierDef[];
+  /** Named buff/nerf groups with a per-fighter limit (1 = OR). */
+  modifierGroups?: import("./modifiers").ModifierGroup[];
   /** Custom icon per title key (Sò, 2026-12-04): an emoji, or an uploaded image's public URL. Set by Level 3+. */
   titleIcons?: Record<string, string>;
   /** Titles given at each season reset. */
