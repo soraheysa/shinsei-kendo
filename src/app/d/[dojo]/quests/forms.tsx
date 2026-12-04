@@ -45,7 +45,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
             <option value="" disabled>Pick a player…</option>
             {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <span className="block text-xs text-ink-soft">Pays out by itself: the first fighter whose recorded bout meets it collects. Nobody picks or confirms a bounty.</span>
+          <span className="block text-xs text-ink-soft">Nobody picks a bounty: the first fighter whose recorded bout meets it gets the claim, and you (the giver) confirm it.</span>
         </label>
       )}
       <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder="e.g. 300 hayasuburi after practice" required maxLength={120} /></label>

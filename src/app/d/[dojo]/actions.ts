@@ -24,7 +24,7 @@ import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements"
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
 import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, holdsSlot, postingFee, questType, type PostedAs } from "@/lib/engine/quests";
-import { abandonsThisSemester } from "@/lib/questsData";
+import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -1867,7 +1867,7 @@ const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.me
 /** Can this member take this quest? Returns a reason when not. */
 function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null; category: string }, memberId: string, who: string): string | null {
   if (!t.active || t.approval !== "approved") return "That quest is off the board.";
-  if (t.category === "bounty") return "A bounty isn't picked: it pays out by itself when a recorded bout meets it.";
+  if (t.category === "bounty") return "A bounty isn't picked: a recorded bout that meets it claims it for you, and the bounty giver confirms.";
   if (t.postedAs === "self" && t.posterMember === memberId) return "You can't take your own quest.";
   if (t.postedAs === "self" && d.taskClaims.some((c) => c.taskId === t.id && holdsSlot(c.status))) return "Someone is already on this quest.";
   if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === memberId && holdsSlot(c.status))) return `${who} already on this quest.`;
@@ -1948,29 +1948,30 @@ export async function abandonQuest(f: FormData) {
 }
 
 /**
- * Pay out every open bounty this bout meets (Sò, 2026-12-04). The first fighter to meet a bounty collects it,
- * it comes off the board, and the payout is logged as a confirmed quest. Never fails the bout that triggered it.
+ * Claim every open bounty this bout meets (Sò, 2026-12-04). The first fighter to meet a bounty gets a claim
+ * reported as done, and the bounty comes off the board; the bounty giver confirms it (and pays) like any quest.
+ * If the giver rejects the claim, the bounty goes back up. Never fails the bout that triggered it.
  */
 async function settleBounties(dojo: string, matchId: string) {
   try {
     const d = await loadDojo(dojo);
     if (!d) return;
     const svc = supabaseService();
-    const { data: m } = await svc.from("matches").select("red_id, white_id, red_marks, white_marks, outcome").eq("id", matchId).maybeSingle();
+    const { data: m } = await svc.from("matches").select("red_id, white_id, red_marks, white_marks, outcome, played_on").eq("id", matchId).maybeSingle();
     if (!m) return;
     const redIppons = countIppons(m.red_marks ?? []), whiteIppons = countIppons(m.white_marks ?? []);
     const bout = { red: m.red_id, white: m.white_id, redIppons, whiteIppons, outcome: (m.outcome as Outcome | null) ?? decideOutcome(redIppons, whiteIppons) };
+    const name = (id: string) => d.members.find((x) => x.id === id)?.name ?? "?";
     for (const t of d.tasks.filter((x) => x.category === "bounty" && x.active && x.approval === "approved" && x.target)) {
       const winner = bountyCollector({ target: t.target!, on: t.subtype ?? "win", poster: t.posterMember }, bout);
       if (!winner) continue;
-      const w = questWallet(d, t.postedAs);
-      if (w && (balances(d).get(w.id) ?? 0) < t.reward) continue; // an empty board wallet: the bounty stays up until it's funded
-      // Take it off the board first so a second bout can't pay it twice.
-      const { data: took } = await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id).eq("active", true).select("id");
+      // Take it off the board first so a second bout can't claim it twice.
+      const { data: took } = await svc.from("tasks").update({ active: false }).eq("id", t.id).eq("active", true).select("id");
       if (!took?.length) continue;
       const now = new Date().toISOString();
-      await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: winner, status: "approved", note: "Bounty collected in a recorded bout", done_at: now, decided_at: now });
-      await payTask(d, t, winner, d.me?.profileId ?? null, dojo);
+      await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: winner, status: "pending", note: `${t.subtype === "ippon" ? "Scored an ippon on" : "Beat"} ${name(t.target!)} in a recorded bout (${m.played_on})`, done_at: now });
+      const giver = t.postedAs === "self" ? (t.posterMember ? [t.posterMember] : []) : t.postedAs === "club" ? admins(d) : [...new Set([...d.boards.filter((x) => x.board === t.postedAs).map((x) => x.memberId), ...admins(d)])];
+      await notifyMembers(d.dojo.id, giver.filter((id) => id !== winner), "Bounty to confirm", `${name(winner)}: ${t.title} (+${fmtNum(t.reward)})`, `/d/${dojo}/quests`);
     }
   } catch (e) {
     console.error("settleBounties", e);
@@ -1995,7 +1996,7 @@ async function decideTask(f: FormData, approve: boolean) {
   if (c.memberId === me.memberId) throw new Error("Someone else confirms your own quests.");
   const t = d.tasks.find((x) => x.id === c.taskId);
   if (!t) throw new Error("Quest not found.");
-  if (!canManageQuest(d, t, me)) throw new Error("Board members (Level 3) and above, or the member who posted it, confirm quests.");
+  if (!confirmsQuest(d, t, me)) throw new Error(t.postedAs === "self" ? "The member who posted this quest confirms it." : t.postedAs === "club" ? "The owner or an admin confirms club quests." : `Members of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"}, the owner or an admin confirm this quest.`);
   const w = approve ? questWallet(d, t.postedAs) : null;
   if (w && (balances(d).get(w.id) ?? 0) < t.reward) throw new Error(`The ${w.name} has only ${fmtNum(balances(d).get(w.id) ?? 0)} ${d.dojo.currency}; fund it before confirming this ${fmtNum(t.reward)} quest.`);
   const svc = supabaseService();
@@ -2004,9 +2005,11 @@ async function decideTask(f: FormData, approve: boolean) {
   if (approve) {
     await payTask(d, t, c.memberId, me.profileId, dojo);
     // A personal quest pays out once: the held reward is used, so it comes off the board.
-    if (t.postedAs === "self") await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id);
+    if (t.postedAs === "self" || t.category === "bounty") await svc.from("tasks").update({ active: false, escrow: 0 }).eq("id", t.id);
   }
   else {
+    // A rejected bounty claim puts the bounty back on the board.
+    if (t.category === "bounty") await svc.from("tasks").update({ active: true }).eq("id", t.id);
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", c.memberId).maybeSingle();
     await notify(d.dojo.id, prof?.profile_id, "Quest not confirmed", t.title, `/d/${dojo}/quests`);
   }

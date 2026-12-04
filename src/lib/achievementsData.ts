@@ -11,6 +11,10 @@ export function achievementsFor(d: DojoData, st: Standing): EarnedAchievement[] 
   return computeAchievements(st, d.rules.tiers, {
     challengesSent: d.challenges.filter((c) => c.challenger === st.id).map((c) => c.createdAt.slice(0, 10)).sort(),
     betsWon: d.bets.filter((b) => b.memberId === st.id && b.status === "won").map((b) => ({ on: b.createdAt.slice(0, 10), odds: Number(b.odds) })).sort((a, b) => a.on.localeCompare(b.on)),
+    questsDone: d.taskClaims.filter((c) => c.memberId === st.id && c.status === "approved")
+      .map((c) => ({ on: (c.decidedAt ?? c.createdAt).slice(0, 10), category: d.tasks.find((t) => t.id === c.taskId)?.category ?? "" })).sort((a, b) => a.on.localeCompare(b.on)),
+    bountiesOn: d.tasks.filter((t) => t.category === "bounty" && t.target === st.id && t.approval === "approved").map((t) => t.createdAt.slice(0, 10)).sort(),
+    questsPosted: d.tasks.filter((t) => t.posterMember === st.id && t.approval === "approved").map((t) => t.createdAt.slice(0, 10)).sort(),
     awards,
   }, catalogOf(d), seasonStartOf(d));
 }

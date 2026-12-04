@@ -33,4 +33,17 @@ describe("achievements", () => {
     expect(a.longshot.medal).toBe("silver");
     expect(a.wins).toMatchObject({ value: 4, medal: null, next: 5 });
   });
+  it("counts quests by type, bounties and quests posted", () => {
+    const q = Object.fromEntries(computeAchievements(st, SHINSEI_RULES.tiers, {
+      challengesSent: [], betsWon: [],
+      questsDone: [{ on: "2027-01-01", category: "stamina" }, { on: "2027-01-02", category: "stamina" }, { on: "2027-01-03", category: "stamina" }, { on: "2027-01-04", category: "bounty" }],
+      bountiesOn: ["2027-01-05"], questsPosted: ["2027-01-06"],
+    }).map((x) => [x.def.key, x]));
+    expect(q.quests).toMatchObject({ value: 4, medal: "bronze" });
+    expect(q.quest_stamina).toMatchObject({ value: 3, medal: "bronze" });
+    expect(q.quest_chore.value).toBe(0);
+    expect(q.bounty_hunter.medal).toBe("bronze");
+    expect(q.wanted.medal).toBe("bronze");
+    expect(q.quest_giver.dates[0]).toBe("2027-01-06");
+  });
 });
