@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { signUpWithPassword } from "./actions";
 
-type Mode = "password" | "link" | "forgot";
+// Email-link sign-in is off (Sò, 2026-12-04): email + password (or Google), with a password-reset email.
+type Mode = "password" | "forgot";
 
 export function LoginForm({ next, initialError, joining, google }: { next: string; initialError?: string; joining?: boolean; google?: boolean }) {
   const router = useRouter();
@@ -14,7 +15,7 @@ export function LoginForm({ next, initialError, joining, google }: { next: strin
   const [sent, setSent] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
-  // Email links land on /auth/confirm (token_hash, works on any device); Google returns to /auth/callback.
+  // Reset links land on /auth/confirm (token_hash, works on any device); Google returns to /auth/callback.
   const emailRedirect = (to = next) => `${window.location.origin}/auth/confirm?next=${encodeURIComponent(to)}`;
   const oauthRedirect = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
@@ -30,14 +31,9 @@ export function LoginForm({ next, initialError, joining, google }: { next: strin
       if (r.error) { setErr(r.error); return; }
     } else {
       const { error } = await supabaseBrowser().auth.signInWithPassword({ email: email.trim(), password });
-      if (error) { setErr(error.message === "Invalid login credentials" ? "Wrong email or password. If you've only signed in with email links so far, you don't have a password yet: use “Forgot password?” or an email link." : error.message); return; }
+      if (error) { setErr(error.message === "Invalid login credentials" ? "Wrong email or password. If you've only signed in with email links so far, you don't have a password yet: use “Forgot password?” to set one." : error.message); return; }
     }
     router.replace(next); router.refresh();
-  }); };
-
-  const magic = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
-    const { error } = await supabaseBrowser().auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: emailRedirect() } });
-    if (error) setErr(error.message); else setSent(joining ? "the link to create your account" : "a sign-in link");
   }); };
 
   const forgot = (e: React.FormEvent) => { e.preventDefault(); run(async () => {
@@ -53,7 +49,7 @@ export function LoginForm({ next, initialError, joining, google }: { next: strin
   if (sent) return (
     <div className="mt-6 space-y-2">
       <p>Check <b>{email}</b> for {sent}. It can take a minute; check spam too.</p>
-      <button className="text-sm underline" onClick={() => { setSent(null); setMode("password"); }}>Back</button>
+      <button className="text-sm underline" onClick={() => { setSent(null); }}>Back</button>
     </div>
   );
 
@@ -75,13 +71,6 @@ export function LoginForm({ next, initialError, joining, google }: { next: strin
         </form>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-line p-1 text-sm" role="tablist">
-            {(["password", "link"] as const).map((m) => (
-              <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setErr(null); }}
-                className={`rounded-lg px-3 py-1.5 ${mode === m ? "bg-ink text-paper" : "text-ink-soft"}`}>{m === "password" ? "Email & password" : "Email link"}</button>
-            ))}
-          </div>
-          {mode === "password" ? (
             <form onSubmit={withPassword} className="space-y-3">
               {emailInput}
               <input className="input" type="password" required minLength={joining ? 8 : undefined} autoComplete={joining ? "new-password" : "current-password"}
@@ -89,12 +78,6 @@ export function LoginForm({ next, initialError, joining, google }: { next: strin
               <button className="btn btn-primary w-full justify-center" disabled={busy} aria-busy={busy}>{busy ? "Please wait…" : joining ? "Create my account" : "Sign in"}</button>
               {!joining && <button type="button" className="text-sm underline" onClick={() => { setMode("forgot"); setErr(null); }}>Forgot password?</button>}
             </form>
-          ) : (
-            <form onSubmit={magic} className="space-y-3">
-              {emailInput}
-              <button className="btn btn-primary w-full justify-center" disabled={busy} aria-busy={busy}>{busy ? "Sending…" : joining ? "Email me a link to create my account" : "Email me a sign-in link"}</button>
-            </form>
-          )}
         </>
       )}
       {err && <p className="text-sm text-shu">{err}</p>}

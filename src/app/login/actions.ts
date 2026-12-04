@@ -13,7 +13,7 @@ export async function signUpWithPassword(email: string, password: string): Promi
   const { error } = await supabaseService().auth.admin.createUser({ email: e, password, email_confirm: true });
   if (error) {
     if (/already|registered|exists/i.test(error.message))
-      return { error: "That email already has an account. Sign in instead; if you've only used email links before, use “Forgot password?” or sign in with a link and set a password on your profile." };
+      return { error: "That email already has an account. Sign in instead, or use “Forgot password?” to set a new password." };
     return { error: error.message };
   }
   const { error: signInError } = await (await supabaseServer()).auth.signInWithPassword({ email: e, password });
