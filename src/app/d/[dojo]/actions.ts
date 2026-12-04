@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
-import { MODIFIERS, modifierForItem, type AppliedModifier } from "@/lib/engine/modifiers";
+import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
 import { challengeForecast } from "@/lib/challengeEstimate";
 import { DAIHYOSEN, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
@@ -80,8 +80,11 @@ export async function commitLiveMatch(input: {
   if (!input.red || !input.white || input.red === input.white) return { error: "Pick two different players." };
   const known = new Set(d.members.map((m) => m.id));
   if (!known.has(input.red) || !known.has(input.white)) return { error: "Both players must be members of this dojo." };
-  const modifiers = cleanModifiers(input.modifiers);
+  const cat = modifierCatalog(d.rules);
+  const modifiers = cleanModifiers(input.modifiers, cat.defs);
   if (modifiers === null) return { error: "Unknown buff or nerf." };
+  const gp = groupProblem(modifiers, cat.defs, cat.groups);
+  if (gp) return { error: gp };
   const bet = Math.max(0, Math.floor(Number(input.bet) || 0));
   const bal = balances(d);
   if (bet > 0 && (bet > (bal.get(input.red) ?? 0) || bet > (bal.get(input.white) ?? 0)))
@@ -134,18 +137,21 @@ export async function commitLiveMatch(input: {
   return { outcome, ippons };
 }
 
-/** Keep only known modifiers, one of each per side. null = something unknown. */
-function cleanModifiers(list: AppliedModifier[] | undefined): AppliedModifier[] | null {
+/**
+ * Keep only known modifiers, one of each per side, with the catalog's effect copied in (so later catalog
+ * edits don't change this bout). null = something unknown.
+ */
+function cleanModifiers(list: AppliedModifier[] | undefined, defs: ModifierDef[]): AppliedModifier[] | null {
   if (!list) return [];
   if (!Array.isArray(list) || list.length > 20) return null;
   const seen = new Set<string>();
   const out: AppliedModifier[] = [];
   for (const m of list) {
-    if (!m || !MODIFIERS.some((x) => x.key === m.key) || (m.by !== "red" && m.by !== "white")) return null;
+    if (!m || !defs.some((x) => x.key === m.key) || (m.by !== "red" && m.by !== "white")) return null;
     const k = `${m.by}:${m.key}`;
     if (!seen.has(k)) { seen.add(k); out.push({ key: m.key, by: m.by }); }
   }
-  return out;
+  return withEffects(out, defs);
 }
 
 /** Open a team match (X vs Y). Its bouts are committed one by one with its id. */
@@ -397,8 +403,13 @@ export async function addChallengeModifier(_: unknown, f: FormData): Promise<{ e
   if (!c || c.team || ![c.challenger, c.opponent].includes(me)) return { error: "Only the two fighters can do this." };
   if (c.status !== "accepted") return { error: "Buffs and nerfs can be added once the challenge is accepted and before it starts." };
   const own = holdings(d, me).find((h) => (h.itemId ?? h.name) === str(f, "item"));
-  const def = own ? modifierForItem(own.name) : undefined;
+  const cat = modifierCatalog(d.rules);
+  const def = own ? modifierForItem(own.name, cat.defs) : undefined;
   if (!own || !def) return { error: "Pick a buff or nerf you own." };
+  // Group limits (Sò, 2026-12-04), e.g. at most 2 ippon bans on the same fighter.
+  const side = (id: string) => (id === c.challenger ? "red" : "white") as "red" | "white";
+  const gp = groupProblem([...(c.modifiers ?? []).map((x) => ({ key: x.key, by: side(x.by) })), { key: def.key, by: side(me) }], cat.defs, cat.groups);
+  if (gp) return { error: gp };
   const svc = supabaseService();
   const { data: mv, error } = await svc.from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: me, shop_item_id: own.itemId, item_name: own.name, category: own.category, qty: -1, reason: "Used in a challenge", challenge_id: c.id, created_by: d.me.profileId }).select("id").single();
   if (error) return { error: error.message };
@@ -410,6 +421,22 @@ export async function addChallengeModifier(_: unknown, f: FormData): Promise<{ e
   await notify(d.dojo.id, prof?.profile_id, `${d.members.find((m) => m.id === me)?.name} used ${def.kind === "nerf" ? "a nerf on you" : "a buff"}: ${def.label}`, "It applies when the bout starts.", `/d/${dojo}/challenges`);
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: `${own.name} added. It applies when the bout starts.` };
+}
+
+/** Owner/admin: save the buff/nerf catalog and groups (Sò, 2026-12-04). Past bouts keep the effects they were played with. */
+export async function saveModifierCatalog(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isAdmin(d.me)) return { error: "Only the owner and admins edit buffs and nerfs." };
+  let defs: ModifierDef[], groups: ModifierGroup[];
+  try { ({ defs, groups } = JSON.parse(str(f, "catalog"))); } catch { return { error: "Couldn't read the changes. Refresh and try again." }; }
+  if (!Array.isArray(defs) || !Array.isArray(groups) || defs.length > 60 || groups.length > 20) return { error: "Too many entries." };
+  const problem = validateModifierCatalog(defs, groups);
+  if (problem) return { error: problem };
+  const { error } = await patchRules(d, (raw) => ({ ...raw, modifiers: defs, modifierGroups: groups }));
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Buffs and nerfs saved. New bouts use them; past bouts keep the rules they were played with." };
 }
 
 /** Take a buff/nerf back off a challenge before it starts (returned to the inventory). */

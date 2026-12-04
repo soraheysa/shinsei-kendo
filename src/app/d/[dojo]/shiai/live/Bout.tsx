@@ -29,11 +29,11 @@ type Modal =
   | null;
 
 export function Bout({
-  dojo, canSave, currency, cfg, players, bout, setEvents, regulationSec, bet, playedOn, eloExpected, teamMatchId, challengeId, heading, onDone, onDiscard,
+  dojo, canSave, currency, cfg, players, bout, setEvents, regulationSec, enchoSec = 0, bet, playedOn, eloExpected, teamMatchId, challengeId, heading, onDone, onDiscard,
 }: {
   dojo: string; canSave: boolean; currency: string; cfg: RecorderParams; players: P[];
   bout: BoutSetup; setEvents: (fn: (ev: LiveEvent[]) => LiveEvent[]) => void;
-  regulationSec: number; bet: number; playedOn: string; eloExpected: number;
+  regulationSec: number; enchoSec?: number; bet: number; playedOn: string; eloExpected: number;
   teamMatchId: string | null; challengeId?: string | null; heading?: string;
   onDone: (r: BoutResult) => void; onDiscard: () => void;
 }) {
@@ -53,12 +53,14 @@ export function Bout({
 
   const regMs = regulationSec * 1000;
   const timeUp = !st.encho && st.elapsedMs >= regMs;
+  // Encho limit (Sò, 2026-12-04): the clock stops when it runs out and the bout stays a draw unless decided.
+  const enchoUp = st.encho && enchoSec > 0 && st.elapsedMs - regMs >= enchoSec * 1000;
   const push = (e: LiveEvent) => { setEvents((ev) => [...ev, e]); setNow(Date.now()); };
   // Auto-stop the clock at time-up.
   useEffect(() => {
-    if (st.status === "running" && timeUp) push({ id: uid(), kind: "pause", wall: Date.now() });
+    if (st.status === "running" && (timeUp || enchoUp)) push({ id: uid(), kind: "pause", wall: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeUp, st.status]);
+  }, [timeUp, enchoUp, st.status]);
 
   const at = () => reduceLive(events, Date.now(), rules).elapsedMs;
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
@@ -170,14 +172,14 @@ export function Bout({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
-              {bout.daihyosen ? "Daihyōsen · " : ""}{st.encho ? "Encho" : st.status === "idle" ? "Ready" : timeUp ? "Time" : st.status === "running" ? "Running" : st.status === "ended" ? "Ended" : "Paused"}
+              {bout.daihyosen ? "Daihyōsen · " : ""}{enchoUp ? "Encho time up" : st.encho ? "Encho" : st.status === "idle" ? "Ready" : timeUp ? "Time" : st.status === "running" ? "Running" : st.status === "ended" ? "Ended" : "Paused"}
             </div>
-            <div className={`num text-6xl font-bold ${timeUp && !st.encho ? "text-shu" : ""}`}>{st.encho ? "+" : ""}{fmtClock(clockMs)}</div>
+            <div className={`num text-6xl font-bold ${(timeUp && !st.encho) || enchoUp ? "text-shu" : ""}`}>{st.encho ? "+" : ""}{fmtClock(clockMs)}{st.encho && enchoSec > 0 ? <span className="ml-2 text-base font-normal text-ink-soft">of {fmtClock(enchoSec * 1000)}</span> : null}</div>
           </div>
           <div className="flex flex-wrap gap-2">
             {st.status === "idle" && <button className="btn btn-primary px-8 py-4 text-lg" onClick={() => push({ id: uid(), kind: "start", wall: Date.now() })}>Hajime</button>}
             {st.status === "running" && <button className="btn px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "pause", wall: Date.now() })}>Yame (pause)</button>}
-            {st.status === "paused" && !over && (!timeUp || st.encho) && <button className="btn btn-primary px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "resume", wall: Date.now() })}>Hajime (resume)</button>}
+            {st.status === "paused" && !over && !enchoUp && (!timeUp || st.encho) && <button className="btn btn-primary px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "resume", wall: Date.now() })}>Hajime (resume)</button>}
             {needsEncho && <button className="btn px-6 py-3 text-base" onClick={() => push({ id: uid(), kind: "encho", wall: Date.now() })}>Go to encho</button>}
             <button className="btn btn-primary" disabled={st.status === "idle"} onClick={() => { if (st.status !== "ended") push({ id: uid(), kind: "end", wall: Date.now() }); setModal({ kind: "commit" }); }}>Finish & commit</button>
           </div>
