@@ -103,7 +103,10 @@ function Msg({ s }: { s: Res }) {
 
 function AutoForm({ dojo, currency, balance, disabled, ranked, format }: { dojo: string; currency: string; balance: number; disabled?: boolean; ranked: boolean; format: "individual" | "team" }) {
   const [state, action, pending] = useActionState(joinQueue, {} as Res);
-  const [pairing, setPairing] = useState<"elo" | "random">("elo");
+  // Normal individual is always random (Sò, 2026-12-04); everywhere else you choose.
+  const randomOnly = !ranked && format === "individual";
+  const [pick, setPairing] = useState<"elo" | "random">("elo");
+  const pairing = randomOnly ? "random" : pick;
   // Controlled, so the fields keep what you entered after the form submits (React resets uncontrolled ones).
   const [stake, setStake] = useState(ranked ? MIN : 0);
   const [mine, setMine] = useState(3);
@@ -133,13 +136,13 @@ function AutoForm({ dojo, currency, balance, disabled, ranked, format }: { dojo:
           <input name="stake" type="number" min={ranked ? MIN : 0} max={balance} step={1} value={stake} onChange={(e) => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} className="input mt-1" disabled={disabled} />
           <span className="text-xs text-ink-soft">You have {fmt(balance)}{ranked ? ` · minimum ${MIN}` : ""}{format === "team" && mine !== theirs ? ` · ${mine < theirs ? `your side matches their pool: you put in ${fmt(share)}` : `you put in ${fmt(share)}; the smaller side matches your pool`}` : ""}</span>
         </label>
-        <div className="text-sm">Pair me with
+        {randomOnly ? <div className="text-sm">Pair me with<p className="mt-2 text-ink-soft">Anyone at random</p></div> : <div className="text-sm">Pair me with
           <div className="mt-1 flex gap-2">
             {([["elo", "Closest Elo"], ["random", "Anyone (random)"]] as const).map(([v, l]) => (
               <button key={v} type="button" aria-pressed={pairing === v} onClick={() => setPairing(v)} className={`btn py-1 text-sm ${pairing === v ? "btn-primary" : ""}`}>{l}</button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
       <button className="btn btn-primary" disabled={pending || disabled} aria-busy={pending}>{pending ? "Joining…" : "Find a match"}</button>
       <p className="text-xs text-ink-soft">You join a queue with others at the same stake{format === "team" ? " and side sizes. Uneven sides fight kachinuki (winner stays on), and the smaller side puts in as much in total as the bigger one." : ""}. When enough people are waiting you&apos;re matched straight away and the bout goes on the upcoming list; nobody needs to accept. You can join several queues, or the same one more than once; each entry holds its own stake.</p>

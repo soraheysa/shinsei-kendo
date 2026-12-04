@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Koban, KobanIcon } from "@/components/Koban";
 import { balances, fmtNum, holdings, isListed, lastActive, loadDojo } from "@/lib/data";
 import { modifierCatalog, modifierForItem } from "@/lib/engine/modifiers";
 import { HayaUse } from "./Inventory";
@@ -50,11 +51,20 @@ export default async function Wallet({ params, searchParams }: { params: Promise
           </form>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        <Stat label="Balance" value={`${fmtNum(bal)} ${d.dojo.currency}`} />
-        <Stat label="Earned" value={fmtNum(inflow)} />
-        <Stat label="Spent / lost" value={fmtNum(outflow)} />
-      </div>
+      {/* The balance as a koban (Sò, 2026-12-04). */}
+      <section className="card flex flex-wrap items-center gap-5 p-4 sm:p-6">
+        <Koban amount={fmtNum(bal)} currency={d.dojo.currency} className="h-56 w-[150px] shrink-0 sm:h-64 sm:w-[170px]" />
+        <div className="min-w-[180px] flex-1 space-y-3">
+          <div>
+            <div className="text-xs uppercase tracking-wider text-ink-soft">Balance</div>
+            <div className="num h-display text-4xl font-semibold"><KobanIcon /> {fmtNum(bal)} <span className="text-lg text-ink-soft">{d.dojo.currency}</span></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Earned" value={<><KobanIcon /> {fmtNum(inflow)}</>} />
+            <Stat label="Spent / lost" value={<><KobanIcon /> {fmtNum(outflow)}</>} />
+          </div>
+        </div>
+      </section>
       {isMe && d.mode === "live" && (
         <section className="card p-4">
           <div className="h-display text-xl font-semibold">Send {d.dojo.currency}</div>
@@ -135,7 +145,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
                   <td>{KIND[l.kind] ?? l.kind}</td>
                   <td>{who(incoming ? l.from : l.to)}</td>
                   <td className="text-ink-soft">{l.memo}</td>
-                  <td className={`num text-right font-semibold ${incoming ? "text-ok" : "text-shu"}`}>{incoming ? "+" : "−"}{fmtNum(l.amount)}</td>
+                  <td className={`num text-right font-semibold ${incoming ? "text-ok" : "text-shu"}`}>{incoming ? "+" : "−"}{fmtNum(l.amount)} <KobanIcon /></td>
                 </tr>
               );
             })}
