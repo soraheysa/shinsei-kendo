@@ -244,7 +244,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
       <section id="semesters" className="card p-4">
         <h2 className="h-display text-xl font-semibold">Semesters</h2>
         <p className="text-sm text-ink-soft">
-          Board members, admins and the owner set the dates. The current semester sets when semester income is due, how long without a bout wipes a balance, and the buy-back window.
+          Board members, admins and the owner set the dates. The current semester sets when semester income is due, how long without activity wipes a balance, and the buy-back window.
           {curSem ? <> Now: <b>{curSem.name}</b> ({curSem.startsOn} to {curSem.endsOn}, {semesterDays(curSem)} days).</> : <> <b>No semester covers today</b>, so the default numbers apply ({d.rules.shc.decay?.wipeAfterDays ?? "∞"}-day wipe, {d.rules.shc.buyBack.windowDays}-day buy-back window).</>}
           {nextSem && <> Next: <b>{nextSem.name}</b> from {nextSem.startsOn}.</>}
         </p>
@@ -290,7 +290,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             <h2 className="h-display text-xl font-semibold">Inactivity decay</h2>
             {d.rules.shc.decay ? (
               <>
-                <p className="text-sm text-ink-soft">{d.rules.shc.decay.percentPerDay}%/day after {d.rules.shc.decay.graceDays} days without a bout; wiped after {d.rules.shc.decay.wipeAfterDays ?? "∞"} days. Decayed credit returns to the Central Bank.</p>
+                <p className="text-sm text-ink-soft">{d.rules.shc.decay.percentPerDay}%/day after {d.rules.shc.decay.graceDays} days without a bout or quest; wiped after {d.rules.shc.decay.wipeAfterDays ?? "∞"} days. Decayed credit returns to the Central Bank.</p>
                 <ul className="mt-2 text-sm">
                   {decayRows.length === 0 && <li className="text-ink-soft">Nobody owes decay right now.</li>}
                   {decayRows.map((r) => <li key={r.m.id}>{r.m.name}: <b className="num">−{r.owed.amount}</b> <span className="text-ink-soft">(last bout {r.last ?? "never"})</span></li>)}
