@@ -6,6 +6,7 @@ import { NavGroup, NavLink, type NavItem } from "@/components/NavLink";
 import { BottomTabs, MobileMenu } from "@/components/MobileNav";
 import { signOut } from "./actions";
 import { AchievementDecree } from "@/components/AchievementDecree";
+import { decisionFor, refOf } from "@/lib/pendingData";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -14,7 +15,8 @@ export default async function DojoLayout({ children, params }: { children: React
   const me = d.me;
   const official = isOfficial(me);
   const toConfirm = isEmb(me) ? d.registrations.filter((r) => r.status === "payment_submitted").length : 0;
-  const unread = d.notifications.filter((n) => !n.readAt).length;
+  // Unread in the Inbox tab: not archived, and not about something already handled.
+  const unread = d.notifications.filter((n) => !n.readAt && !n.archivedAt && decisionFor(d, refOf(n.link)).state !== "handled").length;
   const pendingChallenges = me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0;
   const base = `/d/${dojo}`;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
