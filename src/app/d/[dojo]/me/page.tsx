@@ -25,7 +25,6 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
       : <Notice><Link className="underline" href={`/login?next=/d/${dojo}/me`}>Sign in</Link> to edit your profile.</Notice>;
   }
   const m = d.members.find((x) => x.id === memberId)!;
-  const det = d.details.find((x) => x.memberId === memberId);
   const v = profileValues(d, memberId);
   const plate = plateFor(d, memberId);
   const myClaims = d.gradeClaims.filter((c) => c.memberId === memberId);
