@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useMemo, useRef, useState } from "react";
 import { createChallenge, createTeamChallenge, joinQueue } from "../actions";
 import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
@@ -31,8 +31,21 @@ export function MatchMaker(props: {
   const [mode, setMode] = useState<"auto" | "custom">("auto");
   const tint = ranked ? "#B52025" : "#1D6FB8";
   // Sword-guild quest boards (Sò, 2026-12-04): lacquer panel in the tsuba outline, gold frame, hanko seal.
+  // Phones (Sò, 2026-12-04): the two cards are a swipe carousel that snaps; the card in the middle is the choice.
+  const rail = useRef<HTMLDivElement>(null);
+  const tick = useRef(0);
+  const onSwipe = () => {
+    cancelAnimationFrame(tick.current);
+    tick.current = requestAnimationFrame(() => {
+      const el = rail.current;
+      if (!el || el.scrollWidth <= el.clientWidth + 1) return; // laptop grid: no carousel
+      const i = Math.round(el.scrollLeft / (el.scrollWidth - el.clientWidth));
+      setRanked(i === 0);
+    });
+  };
+  const goTo = (r: boolean) => { setRanked(r); const el = rail.current; if (el) el.scrollTo({ left: r ? 0 : el.scrollWidth, behavior: "smooth" }); };
   const card = (r: boolean, o: { seal: string; kanji: string; title: string; sub: string; lines: string[] }) => (
-    <button type="button" aria-pressed={ranked === r} onClick={() => setRanked(r)} className={`guild-card press ${r ? "guild-ranked" : "guild-normal"}`} style={{ clipPath: tsubaClip(14, 9) }}>
+    <button type="button" aria-pressed={ranked === r} onClick={() => goTo(r)} className={`guild-card press w-[84%] shrink-0 snap-center sm:w-full ${r ? "guild-ranked" : "guild-normal"}`} style={{ clipPath: tsubaClip(14, 9) }}>
       <span className="guild-frame" aria-hidden />
       <span className="guild-body block" style={{ clipPath: tsubaClip(12, 7) }}>
         <span className="guild-kanji" aria-hidden>{o.kanji}</span>
@@ -56,9 +69,16 @@ export function MatchMaker(props: {
   );
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div ref={rail} onScroll={onSwipe} className="guild-rail -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[8%] py-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:py-0">
         {card(true, { seal: "真", kanji: "真剣勝負", sub: "Shinken shōbu · for honour", title: "Ranked match", lines: ["Your Elo is on the line", `At least ${MIN} ${props.currency} a match (per head in a team)`, "Duel or team battle"] })}
         {card(false, { seal: "稽", kanji: "稽古", sub: "Keiko · sparring", title: "Normal match", lines: ["Spar freely: Elo stays put", "Stake if you like, or none", "Duel or team battle"] })}
+      </div>
+      <div className="flex items-center justify-center gap-2 sm:hidden" role="tablist" aria-label="Match type">
+        {([[true, "Ranked", "#B52025"], [false, "Normal", "#1D6FB8"]] as const).map(([r, l, c]) => (
+          <button key={l} type="button" role="tab" aria-selected={ranked === r} aria-label={l} onClick={() => goTo(r)}
+            className="h-2.5 rounded-full transition-all" style={{ width: ranked === r ? 24 : 10, background: ranked === r ? c : "var(--line)" }} />
+        ))}
+        <span className="ml-2 text-xs text-ink-soft">Swipe to choose</span>
       </div>
       {ranked !== null && (
         // The options box takes the chosen card's colour (Sò, 2026-12-04): crimson for Ranked, indigo for Normal.
