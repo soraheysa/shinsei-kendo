@@ -75,7 +75,7 @@ export function AchievementEditor({ dojo, initial, decreeDefault }: { dojo: stri
       </label>
       <p className="text-xs text-ink-soft">Shown on the congratulation decree when a member unlocks a medal. Use {DECREE_PLACEHOLDERS.map((p) => `{${p}}`).join(" ")} to fill in the member, achievement, medal, what they did, group and reward. Give an achievement its own message, or one per medal, with its “Message” button.{decree !== DEFAULT_DECREE_MESSAGE && <> <button type="button" className="underline" onClick={() => setDecree(DEFAULT_DECREE_MESSAGE)}>Use the original wording</button></>}</p>
       <div className="overflow-x-auto">
-        <table className="tbl min-w-[1180px]">
+        <table className="tbl min-w-[1380px]">
           <thead><tr><th>On</th><th title="Resets each season">Season</th><th>Name</th><th>Group</th><th>Counts</th><th>Bronze</th><th>Silver</th><th>Gold</th><th title="SHC paid the first time a member reaches bronze / silver / gold">Unlock reward (SHC)</th><th /><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => {
@@ -88,10 +88,10 @@ export function AchievementEditor({ dojo, initial, decreeDefault }: { dojo: stri
                 <tr className={r.enabled === false ? "opacity-50" : ""}>
                   <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
                   <td><input type="checkbox" checked={!!r.seasonal} onChange={(e) => set(i, { seasonal: e.target.checked })} aria-label="Resets each season" /></td>
-                  <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
-                  <td><input className="input w-28 py-1 text-sm" value={r.group} onChange={(e) => set(i, { group: e.target.value })} maxLength={30} list="ach-groups" /></td>
+                  <td><input className="input min-w-[14rem] py-1 text-sm" aria-label="Name" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
+                  <td><input className="input w-32 py-1 text-sm" value={r.group} onChange={(e) => set(i, { group: e.target.value })} maxLength={30} list="ach-groups" /></td>
                   <td>
-                    <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value })}>
+                    <select className="input min-w-[13rem] py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value })}>
                       {METRICS.map((x) => <option key={x.key} value={x.key}>{x.unit}</option>)}
                     </select>
                   </td>
@@ -169,15 +169,15 @@ export function TitleEditor({ dojo, initial }: { dojo: string; initial: TitleDef
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="titles" value={JSON.stringify(rows)} />
       <div className="overflow-x-auto">
-        <table className="tbl min-w-[560px]">
+        <table className="tbl min-w-[760px]">
           <thead><tr><th>On</th><th>Title</th><th>Won by</th><th>When</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key} className={r.enabled === false ? "opacity-50" : ""}>
                 <td><input type="checkbox" checked={r.enabled !== false} onChange={(e) => set(i, { enabled: e.target.checked })} aria-label="Enabled" /></td>
-                <td><input className="input py-1 text-sm" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
+                <td><input className="input min-w-[14rem] py-1 text-sm" aria-label="Name" value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={40} /></td>
                 <td className="space-y-1">
-                  <select className="input py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value, chance: null, target: null, min: null })}>
+                  <select className="input min-w-[13rem] py-1 text-sm" value={r.metric} onChange={(e) => set(i, { metric: e.target.value, chance: null, target: null, min: null })}>
                     {GROUPS.map((g) => (
                       <optgroup key={g} label={g}>
                         {TITLE_METRICS.filter((m) => m.group === g && (!m.hidden || m.key === r.metric)).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
