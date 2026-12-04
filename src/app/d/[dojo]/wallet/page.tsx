@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { balances, fmtNum, holdings, isListed, lastActive, loadDojo } from "@/lib/data";
 import { modifierForItem } from "@/lib/engine/modifiers";
 import { HayaUse } from "./Inventory";
+import { TransferForm } from "../shc-forms";
+import { DEFAULT_TRANSFER_FEE } from "@/lib/engine/payouts";
 import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { requestBuyBack } from "../actions";
 import { Notice, Stat } from "@/components/ui";
@@ -53,6 +55,12 @@ export default async function Wallet({ params, searchParams }: { params: Promise
         <Stat label="Earned" value={fmtNum(inflow)} />
         <Stat label="Spent / lost" value={fmtNum(outflow)} />
       </div>
+      {isMe && d.mode === "live" && (
+        <section className="card p-4">
+          <div className="h-display text-xl font-semibold">Send {d.dojo.currency}</div>
+          <div className="mt-2"><TransferForm dojo={dojo} balance={bal} currency={d.dojo.currency} rate={d.rules.shc.transferFee ?? DEFAULT_TRANSFER_FEE} members={d.members.filter((x) => isListed(x) && x.id !== memberId).map((x) => ({ id: x.id, name: x.name })).sort((a, b) => a.name.localeCompare(b.name))} /></div>
+        </section>
+      )}
       <section className="card p-4">
         <div className="h-display text-xl font-semibold">Inventory</div>
         {inv.length === 0 ? (
@@ -68,7 +76,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
                     <span className="font-semibold">{h.name}</span>
                     <span className="num text-sm">{haya ? `${h.qty} block${h.qty === 1 ? "" : "s"} · ${fmtNum(h.qty * 10)} hayasuburi` : `× ${h.qty}`}</span>
                   </div>
-                  {!haya && <p className="text-xs text-ink-soft">{mod ? `Use it from Challenges once your opponent accepts${mod.kind === "nerf" ? " (it hits your opponent)" : ""}.` : h.category === "item" ? "Club gear: collect it from the EMB." : "Ask a recorder to apply it in your next shiai."}</p>}
+                  {!haya && <p className="text-xs text-ink-soft">{mod ? `Use it from Challenges once your opponent accepts${mod.kind === "nerf" ? " (it hits your opponent)" : ""}.` : h.category === "item" ? "Club gear: collect it from the EMB." : h.category === "bogu_rent" ? "Collect the bogu set from the EMB." : "Ask a recorder to apply it in your next shiai."}</p>}
                   {haya && isMe && d.mode === "live" && <HayaUse dojo={dojo} item={{ key: h.itemId ?? h.name, name: h.name, category: h.category, qty: h.qty }} members={d.members.filter((x) => isListed(x) && x.id !== memberId && !x.isBank).map((x) => ({ id: x.id, name: x.name }))} />}
                 </li>
               );

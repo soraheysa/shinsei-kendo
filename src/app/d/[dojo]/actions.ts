@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
+import { LEVELS, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { MODIFIERS, modifierForItem, type AppliedModifier } from "@/lib/engine/modifiers";
@@ -22,6 +22,7 @@ import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester 
 import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
+import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -494,7 +495,11 @@ export async function paySemesterIncome(f: FormData) {
   const label = str(f, "label") || "Semester income";
   if (d.ledger.some((l) => l.kind === "income" && l.memo === label)) throw new Error(`"${label}" has already been paid.`);
   const bank = d.members.find((m) => m.isBank);
-  const rows = d.members.filter((m) => isListed(m)).map((m) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount, kind: "income", memo: label, created_by: d.me!.profileId }));
+  // Shiaisha (bogu) get the base amount; board seats add a bonus (Sò, 2026-12-04).
+  const rows = d.members.filter((m) => isListed(m)).map((m) => ({ m, pay: semesterPay(!!m.bogu, seatPositions(d, m.id), amount, d.rules.shc.seatBonus) }))
+    .filter((x) => x.pay.total > 0)
+    .map(({ m, pay }) => ({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount: pay.total, kind: "income", memo: label, created_by: d.me!.profileId }));
+  if (!rows.length) throw new Error("Nobody qualifies: semester income goes to bogu members and board seats.");
   const sb = await supabaseServer();
   const { error } = await sb.from("ledger").insert(rows);
   if (error) throw new Error(error.message);
@@ -1144,8 +1149,14 @@ export async function runSeasonReset(_: unknown, f: FormData): Promise<{ error?:
     const memo = incomeMemo(next);
     if (d.ledger.some((l) => l.kind === "income" && l.memo === memo)) incomeNote = `${next.name} income was already paid.`;
     else {
-      for (const m of listed) rows.push({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount: d.rules.shc.semesterIncome, kind: "income", memo, created_by: d.me.profileId });
-      incomeNote = `${d.rules.shc.semesterIncome} ${d.dojo.currency} ${next.name} income paid to ${listed.length} members.`;
+      let paid = 0, total = 0;
+      for (const m of listed) {
+        const pay = semesterPay(!!m.bogu, seatPositions(d, m.id), d.rules.shc.semesterIncome, d.rules.shc.seatBonus);
+        if (pay.total <= 0) continue;
+        rows.push({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: m.id, amount: pay.total, kind: "income", memo, created_by: d.me.profileId });
+        paid++; total += pay.total;
+      }
+      incomeNote = `${next.name} income paid to ${paid} members (${fmtNum(total)} ${d.dojo.currency}: ${d.rules.shc.semesterIncome} each for bogu members plus board seat bonuses).`;
     }
   }
   // Titles: automatic winners plus the board's picks for manual titles.
@@ -1606,4 +1617,181 @@ async function settleChallengeBets(dojoId: string, challengeId: string, outcome:
       memo: r.status === "refunded" ? "Bet refunded" : `Bet won (after ${r.tax} tax on the winnings)`,
     });
   }
+}
+
+
+/* ── SHC transfers, tasks, bogu (Sò, 2026-12-04) ─────────────────────────── */
+
+/** Send SHC to another member. The sender also pays a 3% fee to the house. */
+export async function transferShc(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in as a member first." };
+  const me = d.me.memberId;
+  const to = d.members.find((m) => m.id === str(f, "to") && isListed(m));
+  if (!to || to.id === me) return { error: "Pick who to send to." };
+  const amount = Math.floor(Number(str(f, "amount").replace(/,/g, "")));
+  if (!(amount > 0)) return { error: "Enter a whole amount above 0." };
+  const rate = d.rules.shc.transferFee ?? DEFAULT_TRANSFER_FEE;
+  const fee = transferFee(amount, rate);
+  const have = balances(d).get(me) ?? 0;
+  const cur = d.dojo.currency;
+  if (amount + fee > have) return { error: `Sending ${fmtNum(amount)} costs ${fmtNum(amount + fee)} ${cur} with the ${Math.round(rate * 100)}% fee; you have ${fmtNum(have)}.` };
+  const bank = d.members.find((m) => m.isBank);
+  const meName = d.members.find((m) => m.id === me)?.name;
+  const note = str(f, "note").slice(0, 120);
+  const rows = [
+    { dojo_id: d.dojo.id, from_member: me, to_member: to.id, amount, kind: "transfer", memo: note ? `Transfer · ${note}` : "Transfer", created_by: d.me.profileId },
+    ...(fee > 0 ? [{ dojo_id: d.dojo.id, from_member: me, to_member: bank?.id ?? null, amount: fee, kind: "transfer", memo: `Transfer fee ${Math.round(rate * 100)}% (to ${to.name})`, created_by: d.me.profileId }] : []),
+  ];
+  const svc = supabaseService();
+  const { error } = await svc.from("ledger").insert(rows);
+  if (error) return { error: error.message };
+  const { data: prof } = await svc.from("members").select("profile_id").eq("id", to.id).maybeSingle();
+  await notify(d.dojo.id, prof?.profile_id, `${meName} sent you ${fmtNum(amount)} ${cur}`, note || "Transfer", `/d/${dojo}/wallet`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `Sent ${fmtNum(amount)} ${cur} to ${to.name} (fee ${fmtNum(fee)}).` };
+}
+
+async function taskGuard(f: FormData) {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !isLevel3(d.me)) throw new Error("Board members (Level 3) and above manage tasks.");
+  return { dojo, d, me: d.me };
+}
+
+/** Level 3+: post a task members can complete for SHC. */
+export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  try {
+    const { dojo, d, me } = await taskGuard(f);
+    const title = str(f, "title"), reward = Math.floor(Number(str(f, "reward")));
+    if (!title) return { error: "Give the task a title." };
+    if (!(reward > 0)) return { error: "Set a reward above 0." };
+    const { error } = await supabaseService().from("tasks").insert({ dojo_id: d.dojo.id, title: title.slice(0, 120), description: str(f, "description").slice(0, 600) || null, reward, repeatable: f.get("repeatable") === "on", created_by: me.profileId });
+    if (error) return { error: error.message };
+    revalidatePath(`/d/${dojo}`, "layout");
+    return { ok: `Posted “${title}”.` };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+
+/** Level 3+: close or reopen a task. */
+export async function toggleTask(f: FormData) {
+  const { dojo, d } = await taskGuard(f);
+  const t = d.tasks.find((x) => x.id === str(f, "id"));
+  if (!t) throw new Error("Task not found.");
+  await supabaseService().from("tasks").update({ active: !t.active }).eq("id", t.id);
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+
+const taskDone = (d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, taskId: string, memberId: string) =>
+  d.taskClaims.some((c) => c.taskId === taskId && c.memberId === memberId && c.status !== "rejected");
+
+/** A member says they completed a task. */
+export async function claimTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in as a member first." };
+  const t = d.tasks.find((x) => x.id === str(f, "task") && x.active);
+  if (!t) return { error: "That task is closed." };
+  const me = d.me.memberId;
+  if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === me && c.status === "pending")) return { error: "You already sent this one; it's waiting for the board." };
+  if (!t.repeatable && taskDone(d, t.id, me)) return { error: "You've already done this task." };
+  const { error } = await supabaseService().from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: me, note: str(f, "note").slice(0, 300) || null });
+  if (error) return { error: error.message };
+  const board = d.members.filter((m) => !m.isBank && isLevel3({ role: m.role }) && m.id !== me).map((m) => m.id);
+  await notifyMembers(d.dojo.id, board, "Task to confirm", `${d.members.find((m) => m.id === me)?.name}: ${t.title}`, `/d/${dojo}/tasks`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Sent. A board member confirms it and the reward lands in your wallet." };
+}
+
+async function payTask(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, t: { title: string; reward: number }, memberId: string, by: string, dojo: string) {
+  const svc = supabaseService();
+  const bank = d.members.find((m) => m.isBank);
+  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: memberId, amount: t.reward, kind: "grant", memo: `Task · ${t.title}`, created_by: by });
+  if (error) throw new Error(error.message);
+  const { data: prof } = await svc.from("members").select("profile_id").eq("id", memberId).maybeSingle();
+  await notify(d.dojo.id, prof?.profile_id, `Task confirmed: +${fmtNum(t.reward)} ${d.dojo.currency}`, t.title, `/d/${dojo}/wallet`);
+}
+
+async function decideTask(f: FormData, approve: boolean) {
+  const { dojo, d, me } = await taskGuard(f);
+  const c = d.taskClaims.find((x) => x.id === str(f, "id") && x.status === "pending");
+  if (!c) throw new Error("That claim was already handled.");
+  if (c.memberId === me.memberId) throw new Error("Someone else on the board confirms your own tasks.");
+  const t = d.tasks.find((x) => x.id === c.taskId);
+  if (!t) throw new Error("Task not found.");
+  const svc = supabaseService();
+  const { data: upd } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString() }).eq("id", c.id).eq("status", "pending").select("id");
+  if (!upd?.length) throw new Error("That claim was already handled.");
+  if (approve) await payTask(d, t, c.memberId, me.profileId, dojo);
+  else {
+    const { data: prof } = await svc.from("members").select("profile_id").eq("id", c.memberId).maybeSingle();
+    await notify(d.dojo.id, prof?.profile_id, "Task not confirmed", t.title, `/d/${dojo}/tasks`);
+  }
+  revalidatePath(`/d/${dojo}`, "layout");
+}
+export async function approveTaskClaim(f: FormData) { await decideTask(f, true); }
+export async function rejectTaskClaim(f: FormData) { await decideTask(f, false); }
+
+/** Level 3+: mark a task done for a member directly (pays the reward). */
+export async function awardTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  try {
+    const { dojo, d, me } = await taskGuard(f);
+    const t = d.tasks.find((x) => x.id === str(f, "task"));
+    const m = d.members.find((x) => x.id === str(f, "member") && isListed(x));
+    if (!t || !m) return { error: "Pick a task and a member." };
+    if (m.id === me.memberId) return { error: "Someone else on the board confirms your own tasks." };
+    if (!t.repeatable && taskDone(d, t.id, m.id)) return { error: `${m.name} has already done this task.` };
+    const { error } = await supabaseService().from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: m.id, note: "Confirmed by the board", status: "approved", decided_by: me.profileId, decided_at: new Date().toISOString() });
+    if (error) return { error: error.message };
+    await payTask(d, t, m.id, me.profileId, dojo);
+    revalidatePath(`/d/${dojo}`, "layout");
+    return { ok: `${m.name} +${fmtNum(t.reward)} ${d.dojo.currency}.` };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+
+/** Who may change bogu status: owner, admin, and the Board of Training. */
+const canSetBogu = (w: Parameters<typeof can>[0]) => !!w && (isAdmin(w) || can(w, "grade"));
+
+/** Turn a member's bogu status on or off, and set when they first got it. */
+export async function setBogu(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me || !canSetBogu(d.me)) return { error: "Only the owner, admins and the Board of Training change bogu status." };
+  const m = d.members.find((x) => x.id === str(f, "member") && !x.isBank);
+  if (!m) return { error: "Member not found." };
+  const on = f.get("bogu") === "on";
+  const since = str(f, "since");
+  if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return { error: "Use a date for “bogu since”." };
+  // Shiaisha and non-shiaisha levels follow bogu status; board, admin and owner keep their level.
+  const role = m.role === "shiaisha" && !on ? "non_shiaisha" : m.role === "non_shiaisha" && on ? "shiaisha" : m.role;
+  const patch: Record<string, unknown> = { bogu: on, role };
+  patch.bogu_since = since || (on ? m.boguSince ?? clubToday() : m.boguSince ?? null);
+  const { error } = await supabaseService().from("members").update(patch).eq("id", m.id);
+  if (error) return { error: error.message.includes("bogu_since") ? "Run SQL 15 (tasks and bogu) in Supabase first." : error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `${m.name}: ${on ? "bogu" : "no bogu"}${patch.bogu_since ? ` since ${patch.bogu_since}` : ""}.` };
+}
+
+/** Rent bogu for the current semester (100 SHC the first semester after getting bogu, 300 the second). */
+export async function rentBogu(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in as a member first." };
+  const me = d.members.find((m) => m.id === d.me!.memberId)!;
+  const q = boguRentQuote({ bogu: !!me.bogu, boguSince: me.boguSince ?? null, today: clubToday(), semesters: d.rules.semesters ?? [], fees: d.rules.shc.boguRent, rented: rentedPeriods(d, me.id) });
+  if (!q.ok) return { error: q.reason };
+  const have = balances(d).get(me.id) ?? 0;
+  if (q.fee > have) return { error: `Rental is ${fmtNum(q.fee)} ${d.dojo.currency}; you have ${fmtNum(have)}.` };
+  const svc = supabaseService();
+  const { error: ready } = await svc.from("inventory_moves").select("id").limit(1);
+  if (ready) return { error: "The market is being upgraded. Try again soon." };
+  const bank = d.members.find((m) => m.isBank);
+  const name = `Bogu rental · ${q.periodName}`;
+  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: me.id, to_member: bank?.id ?? null, amount: q.fee, kind: "purchase", memo: name, created_by: d.me.profileId });
+  if (error) return { error: error.message };
+  await svc.from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: me.id, item_name: name, category: "bogu_rent", qty: 1, reason: `bogu_rent:${q.period}`, created_by: d.me.profileId });
+  await notifyMembers(d.dojo.id, [...embSeats(d, "head"), ...embSeats(d, "cfo")], `Bogu rental: ${me.name}`, `${q.periodName}, paid ${fmtNum(q.fee)} ${d.dojo.currency}. Please hand over a bogu set.`, `/d/${dojo}/admin/bogu`);
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: `Bogu rented for ${q.periodName} (${fmtNum(q.fee)} ${d.dojo.currency}). The EMB will hand it over.` };
 }

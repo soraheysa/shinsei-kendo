@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
-import { balances, can, fmtNum, loadDojo } from "@/lib/data";
+import { balances, can, fmtNum, loadDojo, rentedPeriods } from "@/lib/data";
+import { boguRentQuote, DEFAULT_BOGU_RENT } from "@/lib/engine/payouts";
+import { clubToday } from "@/lib/engine/semester";
+import { RentBoguForm } from "../shc-forms";
 import Link from "next/link";
 import { ShopClient } from "./ShopClient";
 
@@ -8,6 +11,9 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const myBal = d.me?.memberId ? balances(d).get(d.me.memberId) ?? 0 : null;
+  const meM = d.me?.memberId ? d.members.find((m) => m.id === d.me!.memberId) : undefined;
+  const fees = d.rules.shc.boguRent?.length ? d.rules.shc.boguRent : DEFAULT_BOGU_RENT;
+  const quote = meM ? boguRentQuote({ bogu: !!meM.bogu, boguSince: meM.boguSince ?? null, today: clubToday(), semesters: d.rules.semesters ?? [], fees, rented: rentedPeriods(d, meM.id) }) : null;
   const myOrders = d.me?.memberId ? d.orders.filter((o) => o.memberId === d.me!.memberId) : [];
   return (
     <div className="space-y-6">
@@ -22,6 +28,13 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
         currency={d.dojo.currency}
         items={d.shop}
       />
+      <section className="card space-y-2 p-4">
+        <h2 className="h-display text-2xl font-semibold">Bogu rental</h2>
+        <p className="text-sm text-ink-soft">For new bogu members: {fees.map((f, i) => `${fmtNum(f)} ${d.dojo.currency} for the ${["first", "second", "third", "fourth"][i] ?? `${i + 1}th`} semester`).join(", ")} after you get bogu status. After {fees.length} semesters (about {fees.length * 4} months) bogu can&apos;t be rented any more. Paid straight away; the EMB hands the set over.</p>
+        {!meM ? <p className="text-sm text-ink-soft">Sign in as a member to rent.</p>
+          : quote?.ok ? <RentBoguForm dojo={dojo} fee={quote.fee} label={quote.periodName} currency={d.dojo.currency} disabled={d.mode !== "live" || (myBal ?? 0) < quote.fee} />
+          : <p className="text-sm">{quote?.reason}</p>}
+      </section>
       {myOrders.length > 0 && (
         <section className="card overflow-x-auto">
           <h2 className="h-display px-4 pt-4 text-xl font-semibold">My orders</h2>

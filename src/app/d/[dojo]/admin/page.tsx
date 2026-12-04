@@ -56,6 +56,8 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         {(isAdmin || canShc) && (
           <div className="flex flex-wrap gap-2">
             {canShc && <a className="btn" href={`/d/${dojo}/admin/market`}>Market prices</a>}
+            <a className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</a>
+            <a className="btn" href={`/d/${dojo}/tasks`}>Tasks</a>
             {isAdmin && <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>}
             {isAdmin && <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a>}
           </div>
@@ -273,7 +275,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="card p-4">
             <h2 className="h-display text-xl font-semibold">Semester income</h2>
-            <p className="text-sm text-ink-soft">Credits every listed member once per semester. It is due from the semester&apos;s start date.</p>
+            <p className="text-sm text-ink-soft">Once per semester, from its start date. Bogu members (shiaisha) get the amount below; board seats add a bonus on top, whether or not they have bogu: member +{d.rules.shc.seatBonus?.member ?? 50}, deputy or CFO +{d.rules.shc.seatBonus?.deputy ?? 75}, head +{d.rules.shc.seatBonus?.head ?? 100} (highest seat only). Non-bogu members without a seat get nothing.</p>
             {incomeDue ? <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Due now:</b> {incomeDue.name} started {incomeDue.startsOn} and hasn&apos;t been paid.</p>
               : curSem ? <p className="mt-2 text-sm text-ok">{curSem.name} has been paid.</p>
               : <p className="mt-2 text-sm text-ink-soft">Set the semesters above to see when it&apos;s due.</p>}
@@ -281,7 +283,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
               <input type="hidden" name="dojo" value={dojo} />
               <input name="amount" type="number" min={1} className="input max-w-28" defaultValue={d.rules.shc.semesterIncome} />
               <input name="label" className="input max-w-64" placeholder="e.g. Semester income · Semester 1, 2027" defaultValue={incomeDue ? incomeMemo(incomeDue) : ""} required />
-              <button className="btn btn-primary">Pay everyone</button>
+              <button className="btn btn-primary">Pay semester income</button>
             </form>
           </section>
           <section className="card p-4">
