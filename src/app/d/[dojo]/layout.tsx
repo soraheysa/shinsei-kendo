@@ -26,7 +26,7 @@ export default async function DojoLayout({ children, params }: { children: React
     { label: "SHC Market & Wallet", items: [
       { label: "Market", href: `${base}/shop` },
       { label: "Wallet", href: `${base}/wallet` },
-      { label: "Tasks", href: `${base}/tasks` },
+      { label: "Quests", href: `${base}/quests` },
     ] },
     { label: "More", items: [
       { label: "Kendo Game", href: `${base}/game` },

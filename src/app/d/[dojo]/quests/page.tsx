@@ -1,0 +1,196 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { fmtNum, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
+import { Notice } from "@/components/ui";
+import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, QUEST_TYPES, abandonPenalty, holdsSlot, questSubtype, questType } from "@/lib/engine/quests";
+import { abandonsThisSemester } from "@/lib/questsData";
+import { abandonQuest, approveTaskClaim, deleteTask, rejectTaskClaim, toggleTask } from "../actions";
+import { AssignQuest, FinishQuest, PickQuest, QuestEditor } from "./forms";
+
+/** The plate a quest sits on: brand band with its type, the reward as a stamp. */
+function Plate({ t, cur, children, tone }: { t: Task; cur: string; children?: React.ReactNode; tone?: "active" | "pending" | "off" }) {
+  const ty = questType(t.category);
+  const sub = questSubtype(t.category, t.subtype);
+  return (
+    <article className={`card relative flex flex-col overflow-hidden ${tone === "off" ? "opacity-60" : ""} ${tone === "active" ? "ring-2 ring-brand" : ""}`}>
+      <div className="flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white" style={{ background: "var(--brand-gradient)" }}>
+        <span>{ty.icon} {ty.label}{sub ? ` · ${sub}` : ""}</span>
+        {tone === "pending" && <span className="rounded-full bg-white/25 px-2 text-xs">Waiting for the board</span>}
+        {tone === "active" && <span className="rounded-full bg-white/25 px-2 text-xs">On it</span>}
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="h-display text-lg font-semibold leading-snug">{t.title}</h3>
+          <div className="grid h-16 w-16 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-shu text-center text-shu" aria-label={`Reward ${t.reward} ${cur}`}>
+            <span className="num text-base font-bold leading-none">+{fmtNum(t.reward)}<span className="block text-[10px] font-semibold">{cur}</span></span>
+          </div>
+        </div>
+        {t.description && <p className="whitespace-pre-line text-sm text-ink-soft">{t.description}</p>}
+        <p className="text-xs text-ink-soft">{t.repeatable ? "Can be done more than once" : "Once per member"}</p>
+        <div className="mt-auto space-y-2">{children}</div>
+      </div>
+    </article>
+  );
+}
+
+export default async function Quests({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ type?: string }> }) {
+  const { dojo } = await params;
+  const { type } = await searchParams;
+  const d = await loadDojo(dojo);
+  if (!d) notFound();
+  const live = d.mode === "live";
+  const me = d.me?.memberId ?? null;
+  const board = isLevel3(d.me) && live;
+  const cur = d.dojo.currency;
+  const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
+  const task = (id: string) => d.tasks.find((t) => t.id === id);
+  const mineOpen = me ? d.taskClaims.filter((c) => c.memberId === me && holdsSlot(c.status)) : [];
+  const used = mineOpen.length;
+  const abandoned = me ? abandonsThisSemester(d, me) : 0;
+  const freeLeft = Math.max(0, FREE_ABANDONS - abandoned);
+  const onBoard = d.tasks.filter((t) => t.active && (!type || t.category === type));
+  const removed = d.tasks.filter((t) => !t.active);
+  const toConfirm = d.taskClaims.filter((c) => c.status === "pending");
+  const inProgress = d.taskClaims.filter((c) => c.status === "active");
+  const history = me ? d.taskClaims.filter((c) => c.memberId === me && !holdsSlot(c.status)) : [];
+  const members = d.members.filter((m) => isListed(m) && m.id !== me).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
+  const reason = (t: Task) => {
+    if (!me) return "Sign in as a member to take quests.";
+    const c = d.taskClaims.filter((x) => x.taskId === t.id && x.memberId === me);
+    if (c.some((x) => holdsSlot(x.status))) return "You're on this quest.";
+    if (!t.repeatable && c.some((x) => x.status === "approved")) return "You've done this one.";
+    if (used >= MAX_ACTIVE_QUESTS) return `You're on ${MAX_ACTIVE_QUESTS} quests. Finish or abandon one first.`;
+    return null;
+  };
+  const hid = (id: string) => (<><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={id} /></>);
+  const STATUS: Record<string, string> = { approved: "Confirmed", rejected: "Not confirmed", abandoned: "Abandoned" };
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="h-display text-4xl font-semibold">Quest board</h1>
+        <p className="mt-1 max-w-3xl text-ink-soft">
+          Take a quest, do it, and report it. A board member (Level 3) or above confirms it and the {cur} goes to your wallet. You can hold {MAX_ACTIVE_QUESTS} quests at a time.
+          Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
+        </p>
+      </div>
+      {!live && <Notice>Preview: quests switch on once the database is connected.</Notice>}
+
+      {me && live && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="h-display text-2xl font-semibold">My quests <span className="num text-ink-soft">{used}/{MAX_ACTIVE_QUESTS}</span></h2>
+            <span className="text-sm text-ink-soft">Free abandons left this semester: <b className="num text-ink">{freeLeft}</b></span>
+          </div>
+          {mineOpen.length === 0 && <p className="card p-4 text-sm text-ink-soft">No quests yet. Pick one from the board below.</p>}
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {mineOpen.map((c) => {
+              const t = task(c.taskId);
+              if (!t) return null;
+              const pen = abandonPenalty(t.reward, abandoned);
+              return (
+                <Plate key={c.id} t={t} cur={cur} tone={c.status === "pending" ? "pending" : "active"}>
+                  {c.status === "active" ? (
+                    <>
+                      <FinishQuest dojo={dojo} claim={c.id} />
+                      <form action={abandonQuest}>{hid(c.id)}<button className="text-xs text-ink-soft underline">Abandon ({pen ? `costs ${fmtNum(pen)} ${cur}` : "free"})</button></form>
+                    </>
+                  ) : <p className="text-sm text-ink-soft">Reported {c.doneAt?.slice(0, 10)}{c.note ? `: “${c.note}”` : ""}.</p>}
+                </Plate>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {board && (toConfirm.length > 0 || inProgress.length > 0) && (
+        <section className="card p-4">
+          <h2 className="h-display text-xl font-semibold">For the board</h2>
+          {[["Reported done", toConfirm], ["In progress", inProgress]].map(([label, list]) => (list as typeof toConfirm).length > 0 && (
+            <div key={label as string} className="mt-3">
+              <div className="text-xs uppercase tracking-wider text-ink-soft">{label as string} ({(list as typeof toConfirm).length})</div>
+              <ul className="divide-y divide-line text-sm">
+                {(list as typeof toConfirm).map((c) => (
+                  <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
+                    <span className="flex-1"><b>{name(c.memberId)}</b>: {task(c.taskId)?.title} <span className="num text-ink-soft">(+{fmtNum(task(c.taskId)?.reward ?? 0)})</span>{c.note && <span className="block text-xs text-ink-soft">“{c.note}”</span>}</span>
+                    {c.memberId === me ? <span className="text-xs text-ink-soft">Your own: someone else confirms</span> : (
+                      <>
+                        <form action={approveTaskClaim}>{hid(c.id)}<button className="btn btn-primary py-1 text-xs">Confirm &amp; pay</button></form>
+                        <form action={rejectTaskClaim}>{hid(c.id)}<button className="btn py-1 text-xs">Reject</button></form>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="h-display text-2xl font-semibold">On the board</h2>
+        <nav className="flex flex-wrap gap-2 text-sm">
+          <Link className={`btn py-1 ${!type ? "btn-primary" : ""}`} href={`/d/${dojo}/quests`}>All</Link>
+          {QUEST_TYPES.map((t) => <Link key={t.key} className={`btn py-1 ${type === t.key ? "btn-primary" : ""}`} href={`/d/${dojo}/quests?type=${t.key}`}>{t.icon} {t.label}</Link>)}
+        </nav>
+        {onBoard.length === 0 && <p className="card p-4 text-sm text-ink-soft">No quests here right now.{board ? " Post one below." : ""}</p>}
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {onBoard.map((t) => {
+            const r = reason(t);
+            const on = d.taskClaims.filter((c) => c.taskId === t.id && holdsSlot(c.status)).length;
+            return (
+              <Plate key={t.id} t={t} cur={cur}>
+                {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
+                {live && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
+                {board && (
+                  <details className="border-t border-line pt-2 text-sm">
+                    <summary className="cursor-pointer text-ink-soft">Board: edit, give, remove</summary>
+                    <div className="mt-2 space-y-3">
+                      <AssignQuest dojo={dojo} task={t.id} members={members} />
+                      <QuestEditor dojo={dojo} quest={t} />
+                      <form action={toggleTask}>{hid(t.id)}<button className="btn py-1 text-xs">Take off the board</button></form>
+                    </div>
+                  </details>
+                )}
+              </Plate>
+            );
+          })}
+        </div>
+      </section>
+
+      {board && (
+        <section className="card space-y-3 p-4">
+          <h2 className="h-display text-xl font-semibold">Post a quest</h2>
+          <QuestEditor dojo={dojo} />
+          {removed.length > 0 && (
+            <div className="border-t border-line pt-3 text-sm">
+              <div className="mb-1 text-ink-soft">Off the board</div>
+              {removed.map((t) => (
+                <div key={t.id} className="flex flex-wrap items-center gap-2 py-1">
+                  <span className="flex-1">{questType(t.category).icon} {t.title} <span className="num text-ink-soft">(+{fmtNum(t.reward)})</span></span>
+                  <form action={toggleTask}>{hid(t.id)}<button className="text-xs underline">Put back</button></form>
+                  {!d.taskClaims.some((c) => c.taskId === t.id) && <form action={deleteTask}>{hid(t.id)}<button className="text-xs text-shu underline">Delete</button></form>}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {history.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="h-display px-4 pt-4 text-xl font-semibold">My quest history</h2>
+          <table className="tbl mt-2"><tbody>
+            {history.map((c) => (
+              <tr key={c.id}>
+                <td className="num text-ink-soft">{(c.decidedAt ?? c.createdAt).slice(0, 10)}</td>
+                <td>{task(c.taskId)?.title ?? "Quest"}</td>
+                <td>{STATUS[c.status] ?? c.status}{c.status === "approved" ? ` · +${fmtNum(task(c.taskId)?.reward ?? 0)}` : ""}{c.penalty ? ` · −${fmtNum(c.penalty)} ${cur}` : ""}</td>
+              </tr>
+            ))}
+          </tbody></table>
+        </section>
+      )}
+    </div>
+  );
+}

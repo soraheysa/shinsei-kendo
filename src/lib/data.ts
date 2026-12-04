@@ -155,8 +155,9 @@ export interface OrderRow {
 
 /** A change to what a member owns from the market (+ bought, − used). */
 /** A task members complete for SHC; Level 3 and above confirm claims (Sò, 2026-12-04). */
-export interface Task { id: string; title: string; description: string | null; reward: number; repeatable: boolean; active: boolean; createdAt: string }
-export interface TaskClaim { id: string; taskId: string; memberId: string; note: string | null; status: "pending" | "approved" | "rejected"; decidedAt: string | null; createdAt: string }
+export interface Task { id: string; title: string; description: string | null; reward: number; repeatable: boolean; active: boolean; createdAt: string; category: string; subtype: string | null }
+/** active = picked, pending = reported done, approved/rejected by Level 3+, abandoned by the member. */
+export interface TaskClaim { id: string; taskId: string; memberId: string; note: string | null; status: "active" | "pending" | "approved" | "rejected" | "abandoned"; decidedAt: string | null; createdAt: string; doneAt: string | null; penalty: number }
 
 export interface InventoryMove {
   id: string; memberId: string; itemId: string | null; name: string; category: string; qty: number;
@@ -504,8 +505,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       note: c.note, createdAt: c.created_at, decidedAt: c.decided_at,
     })),
     inventory: (inventory.data ?? []).map((v) => ({ id: v.id, memberId: v.member_id, itemId: v.shop_item_id, name: v.item_name, category: v.category, qty: v.qty, reason: v.reason, orderId: v.order_id, challengeId: v.challenge_id, createdAt: v.created_at })),
-    tasks: (tasks.data ?? []).map((t) => ({ id: t.id, title: t.title, description: t.description, reward: t.reward, repeatable: Boolean(t.repeatable), active: t.active !== false, createdAt: t.created_at })),
-    taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at })),
+    tasks: (tasks.data ?? []).map((t) => ({ id: t.id, title: t.title, description: t.description, reward: t.reward, repeatable: Boolean(t.repeatable), active: t.active !== false, createdAt: t.created_at, category: t.category ?? "chore", subtype: t.subtype ?? null })),
+    taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0 })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {
