@@ -166,12 +166,12 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             </div>
             <p className="px-4 pb-2 text-xs text-ink-soft">
               L1 Owner · L2 Admin · L3 Board (EMB: approves members, no Elo changes · BoA: discipline, no approvals or Elo · BoT: proposes Elo changes for Admin approval, no approvals or {d.dojo.currency} grants) · L4 Shiaisha: challenge and bet · L5 Non-shiaisha: bet.
-              Admins and board members need at least one board. EMB can&apos;t join another board. BoT and BoA can&apos;t be Head or Deputy of each other.
+              Recorder lets anyone log shiai (the Shiai tab and live recorder) without other powers. Admins and board members need at least one board. EMB can&apos;t join another board. BoT and BoA can&apos;t be Head or Deputy of each other.
             </p>
             <div className="border-t border-line">
               {d.members.filter((m) => isListed(m)).map((m) => (
                 <AccessRow key={m.id} dojo={dojo} canOwner={d.me!.role === "owner"}
-                  member={{ id: m.id, name: m.name, role: m.role, bogu: Boolean(m.bogu), no: m.membershipNo, grade: `${levelLabel(m.role)} · ${gradeLabel(m.grade)}`, self: m.id === d.me!.memberId }}
+                  member={{ id: m.id, name: m.name, role: m.role, bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), no: m.membershipNo, grade: `${levelLabel(m.role)} · ${gradeLabel(m.grade)}`, self: m.id === d.me!.memberId }}
                   levels={LEVELS.map(({ role, label, level }) => ({ role, label, level }))}
                   seats={Object.fromEntries(d.boards.filter((b) => b.memberId === m.id).map((b) => [b.board, b.position]))} />
               ))}

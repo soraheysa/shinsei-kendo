@@ -8,7 +8,7 @@ const BOARD_KEYS = [["emb", "EMB"], ["boa", "BoA"], ["bot", "BoT"]] as const;
 /** One roster row: level, bogu, and board seats with positions. */
 export function AccessRow({ dojo, member, levels, seats, canOwner }: {
   dojo: string;
-  member: { id: string; name: string; role: string; bogu: boolean; no?: number | null; grade: string; self?: boolean };
+  member: { id: string; name: string; role: string; bogu: boolean; recorder?: boolean; no?: number | null; grade: string; self?: boolean };
   levels: Opt[]; seats: Record<string, string>; canOwner: boolean;
 }) {
   const [state, action, pending] = useActionState(setMemberAccess, {} as { error?: string; ok?: string });
@@ -39,6 +39,9 @@ export function AccessRow({ dojo, member, levels, seats, canOwner }: {
             <label className="inline-flex items-center gap-1"><input type="checkbox" name="bogu" defaultChecked={member.bogu} disabled={locked} /> Bogu</label>
           </>
         ) : <span className="text-ink-soft">{level === "shiaisha" ? "Bogu: can challenge and bet" : "No bogu: can bet"}</span>}
+        {level !== "owner" && level !== "admin" && (
+          <label className="inline-flex items-center gap-1" title="Can log shiai in the recorder, nothing else"><input type="checkbox" name="recorder" defaultChecked={member.recorder} disabled={locked} /> Recorder</label>
+        )}
       </div>
       <div className="flex items-center gap-2">
         <button className="btn py-1 text-xs" disabled={pending || locked} aria-busy={pending}>Save</button>

@@ -134,6 +134,8 @@ Replaying the 142 sheet bouts with these settings gives: Sò 1764 Challenger · 
 
 The platform now covers the ladder, live shiai recording, SHC with decay and buy-back, coaching assessments and physical stats, and member registration with verification. To go live it needs a free Supabase project (run the five migrations and the seed) and a free Vercel project.
 
+- **Recorder flag (2026-12-04):** `members.recorder` (SQL 0019 = sql-setup 20), a checkbox on the admin roster. `isRecorder` = `can(manage)` or the flag; it unlocks the Shiai tab, live recorder, team matches, scheduling and starting bouts, and voiding, nothing else. Since RLS doesn't know the flag, those actions write with the service key after the `isRecorder` check.
+
 ## 7e. Semesters and achievements (2026-12-03)
 
 - **Semesters** (`engine/semester.ts`, stored in `dojos.rules.semesters`): board members, admins and the owner (`can(manage)`) add and edit semesters on the Admin desk. The current semester (Vietnam time) sets when semester income is due (memo `Semester income · <name>`, paid once), and its length replaces `shc.decay.wipeAfterDays` and `shc.buyBack.windowDays` (`applySemester` in `loadDojo`). Elo seasons (`seasons` table) are separate.

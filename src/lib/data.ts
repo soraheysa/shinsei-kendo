@@ -39,7 +39,7 @@ export const levelLabel = (r: Role | null | undefined) =>
   LEVELS.find((l) => l.role === r)?.label ?? (r === "member" ? "Shiaisha" : r ? `${r[0].toUpperCase()}${r.slice(1)} (legacy)` : "—");
 
 export type Perm = "manage" | "approve_members" | "grant_shc" | "adjust_elo" | "propose_elo" | "discipline" | "grade";
-type Who = { role: Role | null; boards?: Board[] } | null | undefined;
+type Who = { role: Role | null; boards?: Board[]; recorder?: boolean } | null | undefined;
 
 /** Mirrors public.can() in the database (migrations 0009, 0012). */
 export function can(who: Who, perm: Perm): boolean {
@@ -59,7 +59,8 @@ export function can(who: Who, perm: Perm): boolean {
   }
 }
 /** Court admin: can log bouts and start challenges. */
-export const isRecorder = (w: Who) => can(w, "manage");
+/** Logs shiai: anyone who can manage, or a member with the Recorder flag (Sò, 2026-12-04; SQL 20). */
+export const isRecorder = (w: Who) => can(w, "manage") || Boolean(w?.recorder);
 export const isCoach = (w: Who) => can(w, "manage");
 export const isAdmin = (w: Who) => w?.role === "owner" || w?.role === "admin";
 /** Approves new members (EMB). */
@@ -82,6 +83,8 @@ export interface Member {
   referralCode?: string | null;
   referredBy?: string | null;
   bogu?: boolean;
+  /** Can log shiai whatever their level (SQL 20). */
+  recorder?: boolean;
   pronouns?: string | null;
   /** Public URL of the profile photo. */
   avatarUrl?: string | null;
@@ -334,7 +337,7 @@ export interface DojoData {
   boardWallets: BoardWallet[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
   pendingAdjustments: { id: string; member: string; delta: number; reason: string; createdAt: string }[];
-  me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean } | null;
+  me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean; recorder: boolean } | null;
 }
 
 export const DEFAULT_SHOP: Omit<ShopItem, "id">[] = [
@@ -465,7 +468,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
-    bogu: Boolean(m.bogu), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
+    bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
     avatarUrl: m.avatar_path ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${m.avatar_path}` : null, grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
@@ -527,7 +530,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     events,
     me: auth.user ? {
       profileId: auth.user.id, memberId: meRow?.id ?? null, role: meRow?.role ?? null, email: auth.user.email ?? null,
-      boards: meRow ? boardRows.filter((b) => b.memberId === meRow.id).map((b) => b.board) : [], bogu: Boolean(meRow?.bogu),
+      boards: meRow ? boardRows.filter((b) => b.memberId === meRow.id).map((b) => b.board) : [], bogu: Boolean(meRow?.bogu), recorder: Boolean(meRow?.recorder),
     } : null,
   };
 });

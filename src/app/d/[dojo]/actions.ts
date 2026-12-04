@@ -50,7 +50,7 @@ export async function recordMatch(_: unknown, f: FormData): Promise<{ error?: st
   if (bet > 0 && (bet > (bal.get(red) ?? 0) || bet > (bal.get(white) ?? 0)))
     return { error: `Both players need at least ${bet} ${d.dojo.currency} to stake it.` };
   const dur = str(f, "duration");
-  const sb = await supabaseServer();
+  const sb = supabaseService(); // after the isRecorder check: Recorder-flag members aren't covered by RLS
   const { data: season } = await sb.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
   const { data: inserted, error } = await sb.from("matches").insert({
     dojo_id: d.dojo.id, season_id: season?.id ?? null,
@@ -86,7 +86,7 @@ export async function commitLiveMatch(input: {
   const bal = balances(d);
   if (bet > 0 && (bet > (bal.get(input.red) ?? 0) || bet > (bal.get(input.white) ?? 0)))
     return { error: `Both players need at least ${bet} ${d.dojo.currency} to stake it.` };
-  const sb = await supabaseServer();
+  const sb = supabaseService(); // after the isRecorder check: Recorder-flag members aren't covered by RLS
   let teamMatchId: string | null = null;
   if (input.teamMatchId) {
     const { data: tm } = await sb.from("team_matches").select("id, status, dojo_id").eq("id", input.teamMatchId).maybeSingle();
@@ -163,7 +163,7 @@ export async function createTeamMatch(input: {
   if ([...red, ...white].some((id) => !known.has(id))) return { error: "Every player must be a member of this dojo." };
   if (new Set(red).size !== red.length || new Set(white).size !== white.length) return { error: "A player can only appear once in a team." };
   if (red.some((id) => white.includes(id))) return { error: "A player can't be on both teams." };
-  const sb = await supabaseServer();
+  const sb = supabaseService(); // after the isRecorder check: Recorder-flag members aren't covered by RLS
   const { data: season } = await sb.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
   const { data, error } = await sb.from("team_matches").insert({
     dojo_id: d.dojo.id, season_id: season?.id ?? null, played_on: input.playedOn, format: input.format,
@@ -180,7 +180,7 @@ export async function createTeamMatch(input: {
 export async function finishTeamMatch(input: { dojo: string; id: string; abandon?: boolean }): Promise<{ error?: string; winner?: Outcome | null }> {
   const d = await loadDojo(input.dojo);
   if (!d || d.mode !== "live" || !isRecorder(d.me)) return { error: "Only designated personnel can log results." };
-  const sb = await supabaseServer();
+  const sb = supabaseService(); // after the isRecorder check: Recorder-flag members aren't covered by RLS
   const { data: tm } = await sb.from("team_matches").select("*").eq("id", input.id).maybeSingle();
   if (!tm || tm.dojo_id !== d.dojo.id) return { error: "Team match not found." };
   const { data: bouts } = await sb.from("matches").select("red_id, white_id, red_marks, white_marks, outcome, team_position, created_at")
@@ -252,8 +252,10 @@ async function settleShc(dojo: string, matchId: string) {
 
 export async function voidMatch(f: FormData) {
   const dojo = str(f, "dojo"), id = str(f, "id");
-  const sb = await supabaseServer();
-  const { error } = await sb.from("matches").update({ status: "void" }).eq("id", id);
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !isRecorder(d.me)) throw new Error("Only designated personnel can void results.");
+  const sb = supabaseService();
+  const { error } = await sb.from("matches").update({ status: "void" }).eq("id", id).eq("dojo_id", d.dojo.id);
   if (error) throw new Error(error.message);
   revalidatePath(`/d/${dojo}/shiai`);
 }
@@ -957,6 +959,12 @@ export async function setMemberAccess(_: unknown, f: FormData): Promise<{ error?
   const sb = await supabaseServer();
   const { error } = await sb.from("members").update({ role: level, bogu }).eq("id", memberId);
   if (error) return { error: error.message };
+  // Recorder flag (SQL 20): logs shiai whatever the level. Owner/admin/board already can.
+  const recorder = f.get("recorder") === "on";
+  if (recorder !== Boolean(m.recorder)) {
+    const { error: re } = await supabaseService().from("members").update({ recorder }).eq("id", memberId);
+    if (re) return { error: re.message.includes("recorder") ? "Run SQL 20 (recorder flag) in Supabase first." : re.message };
+  }
   const { error: de } = await sb.from("board_memberships").delete().eq("member_id", memberId);
   if (de) return { error: de.message };
   if (seats.length) {
