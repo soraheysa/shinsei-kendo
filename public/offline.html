@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0d">
+<title>Offline · Shinsei</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #0d0d0d; color: #f4efe6; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+  img { width: 96px; height: auto; }
+  h1 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 1.8rem; margin: 20px 0 8px; }
+  p { color: #b9b2a6; max-width: 22rem; line-height: 1.5; margin: 0 0 24px; }
+  button {
+    min-height: 44px; padding: 0 22px; border-radius: 10px; border: 0; font: 600 1rem inherit;
+    background: #ec6418; color: #16120e; cursor: pointer;
+  }
+  .rule { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #f2af43, #ea4607); }
+</style>
+</head>
+<body>
+  <img src="/brand/logo-mark.svg" alt="RMIT Shinsei Kendo Club">
+  <h1>You're offline</h1>
+  <p>Shinsei needs a connection to show the ladder, challenges and your wallet. Check your Wi-Fi or data and try again.</p>
+  <button onclick="location.reload()">Try again</button>
+  <div class="rule"></div>
+  <script>addEventListener("online", () => location.reload());</script>
+</body>
+</html>

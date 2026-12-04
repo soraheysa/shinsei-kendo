@@ -224,3 +224,25 @@ table.tbl th.text-right, table.tbl td.text-right { text-align: right; }
   clip-path: polygon(calc(100% - 6px) 0px, calc(100% - 4.75px) 0.33px, calc(100% - 3.83px) 1.25px, calc(100% - 3.5px) 2.5px, calc(100% - 3.5px) 3.5px, calc(100% - 2.5px) 3.5px, calc(100% - 1.25px) 3.83px, calc(100% - 0.33px) 4.75px, calc(100% - 0px) 6px, calc(100% - 0px) calc(100% - 6px), calc(100% - 0.33px) calc(100% - 4.75px), calc(100% - 1.25px) calc(100% - 3.83px), calc(100% - 2.5px) calc(100% - 3.5px), calc(100% - 3.5px) calc(100% - 3.5px), calc(100% - 3.5px) calc(100% - 2.5px), calc(100% - 3.83px) calc(100% - 1.25px), calc(100% - 4.75px) calc(100% - 0.33px), calc(100% - 6px) calc(100% - 0px), 6px calc(100% - 0px), 4.75px calc(100% - 0.33px), 3.83px calc(100% - 1.25px), 3.5px calc(100% - 2.5px), 3.5px calc(100% - 3.5px), 2.5px calc(100% - 3.5px), 1.25px calc(100% - 3.83px), 0.33px calc(100% - 4.75px), 0px calc(100% - 6px), 0px 6px, 0.33px 4.75px, 1.25px 3.83px, 2.5px 3.5px, 3.5px 3.5px, 3.5px 2.5px, 3.83px 1.25px, 4.75px 0.33px, 6px 0px);
 }
 .mat-badge.mat-celestial { box-shadow: none; }
+
+/* ── Phones and the home-screen app (2026-12-04) ── */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 767px) {
+  /* iOS zooms into any field under 16px when it gets focus; keep fields at 16px on phones. */
+  .input, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: max(16px, 1em); }
+}
+/* Touch screens: comfortable 44px tap targets for buttons and links styled as buttons. */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+  .input { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; }
+  .btn.text-xs, .btn.py-1 { min-height: 36px; }
+  /* Wide tables scroll sideways inside their card; keep that scroll smooth and don't let it drag the page. */
+  .overflow-x-auto { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+}
+/* Installed app: no rubber-band bounce exposing the white behind the dark header. */
+@media (display-mode: standalone) {
+  html { background: var(--band); }
+  body { overscroll-behavior-y: none; }
+}
