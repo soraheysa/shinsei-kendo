@@ -4,7 +4,7 @@ import { gradeLabel } from "@/lib/engine/access";
 import { updateMemberAsAdmin, updateMyProfile } from "../actions";
 
 export interface ProfileValues {
-  displayName: string; fullName: string; phone: string; dateOfBirth: string; studentId: string;
+  displayName: string; pronouns: string; fullName: string; phone: string; dateOfBirth: string; studentId: string;
   kendoSince: string; grade: string; style: string; previousDojo: string;
   gradeVerified: boolean; gradeIssuedOn: string; gradeIssuedPlace: string; hasCertificate: boolean; vkfNumber: string;
   heightCm: string; weightKg: string; emergencyName: string; emergencyPhone: string; medicalNotes: string;
@@ -30,9 +30,10 @@ export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: Pro
             </F>
           )}
           <F label="Display name *" hint="Shown on the ladder."><input className="input" name="display_name" required defaultValue={v.displayName} /></F>
+          <F label="Pronouns" hint="Shown on your guild plate, e.g. she/her, he/him, they/them."><input className="input" name="pronouns" defaultValue={v.pronouns} maxLength={30} /></F>
           <F label="Full name"><input className="input" name="full_name" defaultValue={v.fullName} autoComplete="name" /></F>
           <F label="Phone"><input className="input" name="phone" type="tel" defaultValue={v.phone} autoComplete="tel" /></F>
-          <F label="Date of birth"><input className="input" name="date_of_birth" type="date" defaultValue={v.dateOfBirth} /></F>
+          <F label="Date of birth" hint="Only your star sign is shown on your plate."><input className="input" name="date_of_birth" type="date" defaultValue={v.dateOfBirth} /></F>
           <F label="Student / staff ID"><input className="input" name="student_id" defaultValue={v.studentId} /></F>
         </section>
         <section className="card grid gap-4 p-5 sm:grid-cols-2">

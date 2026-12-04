@@ -14,12 +14,14 @@ export function HayaUse({ dojo, item, members }: { dojo: string; item: Hold; mem
       <input type="hidden" name="dojo" value={dojo} />
       <input type="hidden" name="item" value={item.key} />
       <input type="hidden" name="blocks" value={n} />
-      <button type="button" className="btn px-2 py-1" onClick={() => set(n - 1)} aria-label="One block less">−</button>
-      <input className="input num w-14 px-1 py-1 text-center" inputMode="numeric" value={n} aria-label="Blocks of 10" onChange={(e) => set(Number(e.target.value.replace(/\D/g, "")))} />
-      <button type="button" className="btn px-2 py-1" onClick={() => set(n + 1)} aria-label="One block more">+</button>
-      <span className="text-ink-soft">× 10 = <b className="num text-ink">{(n * 10).toLocaleString("en-US")}</b> hayasuburi</span>
+      <span className="flex items-center gap-1 whitespace-nowrap">
+        <button type="button" className="btn px-2 py-1" onClick={() => set(n - 1)} aria-label="One block less">−</button>
+        <input className="input num w-14 px-1 py-1 text-center" inputMode="numeric" value={n} aria-label="Blocks of 10" onChange={(e) => set(Number(e.target.value.replace(/\D/g, "")))} />
+        <button type="button" className="btn px-2 py-1" onClick={() => set(n + 1)} aria-label="One block more">+</button>
+        <span className="ml-1 text-ink-soft">× 10 = <b className="num text-ink">{(n * 10).toLocaleString("en-US")}</b> hayasuburi</span>
+      </span>
       {grant && (
-        <select name="target" className="input max-w-[12rem]" required defaultValue="">
+        <select name="target" className="input w-auto max-w-[12rem] py-1" required defaultValue="">
           <option value="" disabled>Grant to…</option>
           {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>

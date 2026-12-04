@@ -1,3 +1,5 @@
+import { MaterialBadge } from "./GuildPlate";
+import type { Material } from "@/lib/engine/plates";
 import Link from "next/link";
 import type { Tier } from "@/lib/engine/types";
 
@@ -29,10 +31,11 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
   );
 }
 
-export function PlayerLink({ dojo, slug, name, title }: { dojo: string; slug: string; name: string; title?: string | null }) {
+export function PlayerLink({ dojo, slug, name, title, badge }: { dojo: string; slug: string; name: string; title?: string | null; badge?: Material | null }) {
   return (
     <span>
       <Link href={`/d/${dojo}/p/${slug}`} className="font-medium hover:text-ai hover:underline">{name}</Link>
+      {badge && <MaterialBadge material={badge} />}
       {title && <TitleTag title={title} />}
     </span>
   );

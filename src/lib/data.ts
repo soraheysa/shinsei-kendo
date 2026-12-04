@@ -3,6 +3,7 @@
  * signed-in user. Without them, serves a read-only DEMO built from the
  * imported Google Sheet history so the site can be previewed anywhere.
  */
+import { frameFor, materialFor, type Material } from "./engine/plates";
 import { shownTitle } from "./engine/season";
 import { applySemester, clubToday } from "@/lib/engine/semester";
 import type { TeamPlan } from "@/lib/engine/team";
@@ -81,6 +82,11 @@ export interface Member {
   referralCode?: string | null;
   referredBy?: string | null;
   bogu?: boolean;
+  pronouns?: string | null;
+  /** Public URL of the profile photo. */
+  avatarUrl?: string | null;
+  /** Western star sign key (from the birth date). */
+  zodiac?: string | null;
   /** When the member first got bogu status (YYYY-MM-DD). */
   boguSince?: string | null;
   /** "3kyu", "1dan" … */
@@ -452,7 +458,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
-    bogu: Boolean(m.bogu), boguSince: m.bogu_since ?? null, grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
+    bogu: Boolean(m.bogu), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
+    avatarUrl: m.avatar_path ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${m.avatar_path}` : null, grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
   return {
@@ -601,3 +608,11 @@ export const fmtNum = (n: number) => Math.round(n).toLocaleString("en-US");
 /** Rental periods a member has already paid bogu rental for. */
 export const rentedPeriods = (d: DojoData, memberId: string) =>
   d.inventory.filter((v) => v.memberId === memberId && v.category === "bogu_rent" && v.qty > 0 && v.reason?.startsWith("bogu_rent:")).map((v) => v.reason!.slice("bogu_rent:".length));
+
+/** Plate material for a member (by grade), for the small badge next to their name. */
+export const materialOf = (d: DojoData, memberId: string): Material | null => {
+  const m = d.members.find((x) => x.id === memberId);
+  return m && !m.isBank ? materialFor(m.grade, m.dan) : null;
+};
+/** Board border for a member's plate. */
+export const frameOf = (d: DojoData, memberId: string) => frameFor(d.boards.filter((b) => b.memberId === memberId));
