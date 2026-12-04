@@ -119,7 +119,7 @@ function AutoForm({ dojo, currency, balance, disabled, ranked, format }: { dojo:
         </div>
       </div>
       <button className="btn btn-primary" disabled={pending || disabled} aria-busy={pending}>{pending ? "Joining…" : "Find a match"}</button>
-      <p className="text-xs text-ink-soft">You join a queue with others at the same stake{format === "team" ? " and side sizes. Uneven sides fight kachinuki (winner stays on), and the smaller side puts in as much in total as the bigger one. You can join the same team queue more than once; each entry holds its own share" : ""}. When enough people are waiting you&apos;re matched straight away and the bout goes on the upcoming list; nobody needs to accept. You can wait in several queues at once{format === "individual" ? " (one entry per stake)" : ""}.</p>
+      <p className="text-xs text-ink-soft">You join a queue with others at the same stake{format === "team" ? " and side sizes. Uneven sides fight kachinuki (winner stays on), and the smaller side puts in as much in total as the bigger one." : ""}. When enough people are waiting you&apos;re matched straight away and the bout goes on the upcoming list; nobody needs to accept. You can join several queues, or the same one more than once; each entry holds its own stake.</p>
       <Msg s={state} />
     </form>
   );
