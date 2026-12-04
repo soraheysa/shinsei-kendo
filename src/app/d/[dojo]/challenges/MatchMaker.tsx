@@ -7,6 +7,9 @@ import { resolveRules } from "@/lib/engine/modifiers";
 import { WinBar } from "../shiai/live/shared";
 import { stakeOutcome, type StakeCfg } from "@/lib/engine/stake";
 import type { EstimateCfg } from "./forms";
+import { tsubaClip } from "@/lib/tsuba";
+import { myShare } from "@/lib/engine/matchmaking";
+const fmt = (n: number) => n.toLocaleString("en-US");
 
 const MIN = 10;
 type Player = { id: string; name: string; rating: number };
@@ -26,12 +29,21 @@ export function MatchMaker(props: {
   const [ranked, setRanked] = useState<boolean | null>(null);
   const [format, setFormat] = useState<"individual" | "team">("individual");
   const [mode, setMode] = useState<"auto" | "custom">("auto");
-  const Card = ({ r, icon, title, lines, color }: { r: boolean; icon: string; title: string; lines: string[]; color: string }) => (
-    <button type="button" aria-pressed={ranked === r} onClick={() => setRanked(r)}
-      className={`press rounded-2xl border-2 p-4 text-left transition ${ranked === r ? "shadow-md" : "border-line opacity-90 hover:opacity-100"}`}
-      style={ranked === r ? { borderColor: color, background: `color-mix(in srgb, ${color} 8%, transparent)` } : undefined}>
-      <div className="flex items-center gap-2"><span className="text-2xl">{icon}</span><span className="h-display text-xl font-semibold" style={{ color }}>{title}</span></div>
-      <ul className="mt-2 space-y-0.5 text-sm text-ink-soft">{lines.map((l) => <li key={l}>· {l}</li>)}</ul>
+  // Sword-guild quest boards (Sò, 2026-12-04): lacquer panel in the tsuba outline, gold frame, hanko seal.
+  const card = (r: boolean, o: { seal: string; kanji: string; title: string; sub: string; lines: string[] }) => (
+    <button type="button" aria-pressed={ranked === r} onClick={() => setRanked(r)} className={`guild-card press ${r ? "guild-ranked" : "guild-normal"}`} style={{ clipPath: tsubaClip(14, 9) }}>
+      <span className="guild-frame" aria-hidden />
+      <span className="guild-body block" style={{ clipPath: tsubaClip(12, 7) }}>
+        <span className="guild-kanji" aria-hidden>{o.kanji}</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/logo-mark-white.svg" alt="" className="guild-crest" aria-hidden />
+        <span className="relative flex items-center gap-3">
+          <span className="guild-seal" aria-hidden>{o.seal}</span>
+          <span><span className="guild-sub block">{o.sub}</span><span className="guild-title h-display block">{o.title}</span></span>
+        </span>
+        <span className="guild-rule block" aria-hidden />
+        <ul className="relative space-y-0.5 pr-12 text-sm">{o.lines.map((l) => <li key={l}>⚔ {l}</li>)}</ul>
+      </span>
     </button>
   );
   const Seg = <T extends string>({ value, set, opts }: { value: T; set: (v: T) => void; opts: [T, string][] }) => (
@@ -44,8 +56,8 @@ export function MatchMaker(props: {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Card r icon="⚔️" title="Ranked match" color="#B52025" lines={["Moves Elo", `At least ${MIN} ${props.currency} per match (or per player in a team)`, "Individual or team"]} />
-        <Card r={false} icon="🤝" title="Normal match" color="#1D6FB8" lines={["Practice bout: no Elo change", "Stake is optional", "Individual or team"]} />
+        {card(true, { seal: "真", kanji: "真剣勝負", sub: "Shinken shōbu · for honour", title: "Ranked match", lines: ["Your Elo is on the line", `At least ${MIN} ${props.currency} a match (per head in a team)`, "Duel or team battle"] })}
+        {card(false, { seal: "稽", kanji: "稽古", sub: "Keiko · sparring", title: "Normal match", lines: ["Spar freely: Elo stays put", "Stake if you like, or none", "Duel or team battle"] })}
       </div>
       {ranked !== null && (
         <div className="space-y-4 rounded-2xl border border-line p-4">
@@ -69,6 +81,11 @@ function Msg({ s }: { s: Res }) {
 function AutoForm({ dojo, currency, balance, disabled, ranked, format }: { dojo: string; currency: string; balance: number; disabled?: boolean; ranked: boolean; format: "individual" | "team" }) {
   const [state, action, pending] = useActionState(joinQueue, {} as Res);
   const [pairing, setPairing] = useState<"elo" | "random">("elo");
+  // Controlled, so the fields keep what you entered after the form submits (React resets uncontrolled ones).
+  const [stake, setStake] = useState(ranked ? MIN : 0);
+  const [mine, setMine] = useState(3);
+  const [theirs, setTheirs] = useState(3);
+  const share = format === "team" ? myShare(stake, mine, theirs) : stake;
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="dojo" value={dojo} />
@@ -77,15 +94,21 @@ function AutoForm({ dojo, currency, balance, disabled, ranked, format }: { dojo:
       <input type="hidden" name="pairing" value={pairing} />
       <div className="grid gap-3 sm:grid-cols-3">
         {format === "team" && (
-          <label className="text-sm">Team size
-            <select name="team_size" className="input mt-1" defaultValue={3} disabled={disabled}>
-              {[2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} vs {n}</option>)}
-            </select>
-          </label>
+          <div className="text-sm">Sides <span className="text-ink-soft">(uneven is fine, e.g. 1 vs 3)</span>
+            <div className="mt-1 flex items-center gap-2">
+              <select name="team_size" aria-label="Your side" className="input" value={mine} onChange={(e) => setMine(Number(e.target.value))} disabled={disabled}>
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 1 ? "Just me" : `My side ${n}`}</option>)}
+              </select>
+              <span className="text-ink-soft">vs</span>
+              <select name="vs_size" aria-label="Other side" className="input" value={theirs} onChange={(e) => setTheirs(Number(e.target.value))} disabled={disabled}>
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+          </div>
         )}
         <label className="text-sm">{format === "team" ? `Stake per player (${currency})` : `Stake (${currency})`}
-          <input name="stake" type="number" min={ranked ? MIN : 0} max={balance} step={1} defaultValue={ranked ? MIN : 0} className="input mt-1" disabled={disabled} />
-          <span className="text-xs text-ink-soft">You have {balance}{ranked ? ` · minimum ${MIN}` : ""}</span>
+          <input name="stake" type="number" min={ranked ? MIN : 0} max={balance} step={1} value={stake} onChange={(e) => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} className="input mt-1" disabled={disabled} />
+          <span className="text-xs text-ink-soft">You have {fmt(balance)}{ranked ? ` · minimum ${MIN}` : ""}{format === "team" && mine !== theirs ? ` · ${mine < theirs ? `your side matches their pool: you put in ${fmt(share)}` : `you put in ${fmt(share)}; the smaller side matches your pool`}` : ""}</span>
         </label>
         <div className="text-sm">Pair me with
           <div className="mt-1 flex gap-2">
@@ -96,7 +119,7 @@ function AutoForm({ dojo, currency, balance, disabled, ranked, format }: { dojo:
         </div>
       </div>
       <button className="btn btn-primary" disabled={pending || disabled} aria-busy={pending}>{pending ? "Joining…" : "Find a match"}</button>
-      <p className="text-xs text-ink-soft">You join a queue with others at the same stake{format === "team" ? " and team size" : ""}. When enough people are waiting you&apos;re matched straight away and the bout goes on the upcoming list; nobody needs to accept. You can wait in several queues at once.</p>
+      <p className="text-xs text-ink-soft">You join a queue with others at the same stake{format === "team" ? " and side sizes. Uneven sides fight kachinuki (winner stays on), and the smaller side puts in as much in total as the bigger one. You can join the same team queue more than once; each entry holds its own share" : ""}. When enough people are waiting you&apos;re matched straight away and the bout goes on the upcoming list; nobody needs to accept. You can wait in several queues at once{format === "individual" ? " (one entry per stake)" : ""}.</p>
       <Msg s={state} />
     </form>
   );
@@ -122,7 +145,7 @@ function CustomIndividual({ dojo, players, currency, balance, disabled, myName, 
       </label>
       <label className="text-sm">Stake ({currency})
         <input name="stake" type="number" min={ranked ? MIN : 0} max={balance} step={1} value={stake} onChange={(e) => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} className="input mt-1" disabled={disabled} />
-        <span className="text-xs text-ink-soft">You have {balance}{ranked ? ` · minimum ${MIN}` : ""}</span>
+        <span className="text-xs text-ink-soft">You have {fmt(balance)}{ranked ? ` · minimum ${MIN}` : ""}</span>
       </label>
       <label className="text-sm">Preferred date <span className="text-ink-soft">(optional)</span>
         <input name="proposed_for" type="date" className="input mt-1" disabled={disabled} />
@@ -147,13 +170,15 @@ function CustomTeam({ dojo, me, myName, players, currency, balance, disabled, ra
 }) {
   const [state, action, pending] = useActionState(createTeamChallenge, {} as Res);
   const [size, setSize] = useState(2);
+  const [vsSize, setVsSize] = useState(2);
   const [red, setRed] = useState<string[]>([me, ""]);
   const [white, setWhite] = useState<string[]>(["", ""]);
   const [pool, setPool] = useState<Record<string, number>>({});
   const [format, setFormat] = useState<"positional" | "kachinuki">("positional");
   const def = ranked ? MIN : 0;
   const share = (id: string) => (id ? pool[id] ?? def : 0);
-  const resize = (n: number) => { setSize(n); setRed((l) => Array.from({ length: n }, (_, i) => (i === 0 ? me : l[i] ?? ""))); setWhite((l) => Array.from({ length: n }, (_, i) => l[i] ?? "")); };
+  const resize = (n: number) => { setSize(n); setRed((l) => Array.from({ length: n }, (_, i) => (i === 0 ? me : l[i] ?? ""))); };
+  const resizeVs = (n: number) => { setVsSize(n); setWhite((l) => Array.from({ length: n }, (_, i) => l[i] ?? "")); };
   const used = new Set([...red, ...white].filter(Boolean));
   const sum = (l: string[]) => l.reduce((s, id) => s + share(id), 0);
   const nm = (id: string) => (id === me ? `${myName} (you)` : players.find((p) => p.id === id)?.name ?? "");
@@ -184,9 +209,14 @@ function CustomTeam({ dojo, me, myName, players, currency, balance, disabled, ra
       <input type="hidden" name="format" value={format} />
       <input type="hidden" name="plan" value={JSON.stringify(plan)} />
       <div className="flex flex-wrap items-end gap-3 text-sm">
-        <label>Team size
+        <label>Your side
           <select className="input mt-1" value={size} onChange={(e) => resize(Number(e.target.value))} disabled={disabled}>
-            {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} vs {n}</option>)}
+            {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 1 ? "Just me" : `${n} players`}</option>)}
+          </select>
+        </label>
+        <label>Opponents
+          <select className="input mt-1" value={vsSize} onChange={(e) => resizeVs(Number(e.target.value))} disabled={disabled}>
+            {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} {n === 1 ? "player" : "players"}</option>)}
           </select>
         </label>
         <label>Format
@@ -202,7 +232,7 @@ function CustomTeam({ dojo, me, myName, players, currency, balance, disabled, ra
         {side("white", white, setWhite)}
       </div>
       <p className={`text-xs ${mismatch ? "text-shu" : "text-ink-soft"}`}>
-        Each player puts in their own share (the number beside their name{ranked ? `, at least ${MIN}` : ""}). The two pools must match{mismatch ? `: now ${sum(red)} vs ${sum(white)}` : ""}. The losing team pays its shares; each winner gets their share back as winnings, minus tax. You have {balance} {currency}.
+        Each player puts in their own share (the number beside their name{ranked ? `, at least ${MIN}` : ""}). The two pools must match{mismatch ? `: now ${sum(red)} vs ${sum(white)}` : ""}. The losing team pays its shares; each winner gets their share back as winnings, minus tax. You have {fmt(balance)} {currency}.
       </p>
       <div className="grid gap-3 sm:grid-cols-5">
         <input name="message" className="input sm:col-span-3" maxLength={280} placeholder="Message (optional)" disabled={disabled} />

@@ -177,7 +177,7 @@ export interface Task { id: string; title: string; description: string | null; r
   /** Donation quests pay per unit (Sò, 2026-12-04): reward is per unit, maxUnits caps the payout (always set on a personal one). */
   unitLabel: string | null; maxUnits: number | null }
 /** A member waiting in a matchmaking queue (Sò, 2026-12-04). */
-export interface QueueEntry { id: string; memberId: string; ranked: boolean; format: "individual" | "team"; teamSize: number; stake: number; pairing: "elo" | "random"; createdAt: string }
+export interface QueueEntry { id: string; memberId: string; ranked: boolean; format: "individual" | "team"; teamSize: number; /** The other side's size (uneven team matches, SQL 24). */ vsSize: number; stake: number; pairing: "elo" | "random"; createdAt: string }
 /** active = picked, pending = reported done, approved/rejected by Level 3+, abandoned by the member. */
 export interface TaskClaim { id: string; taskId: string; memberId: string; note: string | null; status: "active" | "pending" | "approved" | "rejected" | "abandoned"; decidedAt: string | null; createdAt: string; doneAt: string | null; penalty: number;
   /** Donation quests: units reported by the member, and units the confirmer accepted and paid. */
@@ -554,7 +554,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     tasks: (tasks.data ?? []).map((t) => ({ id: t.id, title: t.title, description: t.description, reward: t.reward, repeatable: Boolean(t.repeatable), active: t.active !== false, createdAt: t.created_at, category: t.category ?? "chore", subtype: t.subtype ?? null,
       postedAs: t.posted_as ?? "club", posterMember: t.poster_member ?? null, approval: t.approval ?? "approved", escrow: t.escrow ?? 0, fee: t.fee ?? 0, target: t.target_member ?? null, unitLabel: t.unit_label ?? null, maxUnits: t.max_units ?? null })),
     taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0, units: c.units ?? null, paidUnits: c.paid_units ?? null })),
-    queue: (queue.data ?? []).map((q) => ({ id: q.id, memberId: q.member_id, ranked: q.ranked !== false, format: q.format, teamSize: q.team_size ?? 1, stake: q.stake ?? 0, pairing: q.pairing === "random" ? "random" : "elo", createdAt: q.created_at })),
+    queue: (queue.data ?? []).map((q) => ({ id: q.id, memberId: q.member_id, ranked: q.ranked !== false, format: q.format, teamSize: q.team_size ?? 1, vsSize: q.vs_size ?? q.team_size ?? 1, stake: q.stake ?? 0, pairing: q.pairing === "random" ? "random" : "elo", createdAt: q.created_at })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {

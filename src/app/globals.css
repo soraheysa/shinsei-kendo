@@ -246,3 +246,39 @@ body { -webkit-tap-highlight-color: transparent; }
   html { background: var(--band); }
   body { overscroll-behavior-y: none; }
 }
+
+/* Match-type cards (Sò, 2026-12-04): sword-guild quest boards. Lacquer panels in the tsuba outline with a gold
+   frame; the chosen one gets a running gold edge and a slow sheen. Motion stops under prefers-reduced-motion. */
+@property --guild-a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.guild-card { position: relative; display: block; width: 100%; text-align: left; padding: 3px; color: #fff7e6; transition: transform .25s ease, filter .25s ease; }
+.guild-card .guild-frame { position: absolute; inset: 0; background: linear-gradient(135deg, #6b5016, #d9b24a 30%, #7a5c1c 55%, #f2d58a 80%, #6b5016); opacity: .55; transition: opacity .25s; }
+.guild-card[aria-pressed="true"] .guild-frame { opacity: 1; background: conic-gradient(from var(--guild-a), #7a5c1c, #f2c14e 40deg, #fff6d0 60deg, #f2c14e 80deg, #7a5c1c 140deg, #7a5c1c 220deg, #f2c14e 260deg, #fff6d0 280deg, #f2c14e 300deg, #7a5c1c); }
+.guild-card .guild-body { position: relative; overflow: hidden; min-height: 11rem; padding: 1.1rem 1.25rem 1rem; background: var(--guild-bg); }
+.guild-card .guild-body::before { /* faint woodgrain / hammered lacquer */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .18;
+  background: repeating-linear-gradient(100deg, rgb(255 255 255 / .06) 0 2px, transparent 2px 9px), radial-gradient(120% 80% at 15% 0%, rgb(255 255 255 / .18), transparent 60%);
+}
+.guild-card .guild-body::after { /* sheen */
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgb(255 240 200 / .22) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; opacity: 0;
+}
+.guild-card .guild-kanji { position: absolute; right: .75rem; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; font-size: 3.4rem; line-height: 1; font-weight: 800; letter-spacing: .05em; color: rgb(255 230 170 / .14); pointer-events: none; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+.guild-card .guild-crest { position: absolute; right: -1.5rem; bottom: -1.5rem; width: 9rem; opacity: .09; pointer-events: none; }
+.guild-card .guild-seal { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .4rem; background: #B52025; color: #fff; font-weight: 800; font-size: 1.1rem; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .25), 0 2px 6px rgb(0 0 0 / .35); transform: rotate(-6deg); font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+.guild-card .guild-title { font-size: 1.55rem; font-weight: 700; letter-spacing: .02em; text-shadow: 0 1px 0 rgb(0 0 0 / .5), 0 0 14px rgb(255 200 120 / .25); }
+.guild-card .guild-sub { font-size: .7rem; letter-spacing: .22em; text-transform: uppercase; color: #f2d58a; }
+.guild-card .guild-rule { height: 1px; margin: .6rem 0; background: linear-gradient(90deg, #f2c14e, transparent 80%); opacity: .6; }
+.guild-card li { color: rgb(255 247 230 / .85); }
+.guild-card[aria-pressed="false"] { filter: saturate(.75) brightness(.9); }
+.guild-card:hover, .guild-card[aria-pressed="true"] { filter: none; }
+.guild-card[aria-pressed="true"] { filter: drop-shadow(0 6px 18px rgb(242 193 78 / .35)); }
+.guild-ranked { --guild-bg: radial-gradient(130% 120% at 0% 0%, #7a0d16 0%, #3d050b 55%, #1c0205 100%); }
+.guild-normal { --guild-bg: radial-gradient(130% 120% at 0% 0%, #1d4d7a 0%, #0f2742 55%, #07131f 100%); }
+.guild-normal .guild-seal { background: #1D6FB8; }
+@media (prefers-reduced-motion: no-preference) {
+  .guild-card:hover { transform: translateY(-2px); }
+  .guild-card:hover .guild-body::after, .guild-card[aria-pressed="true"] .guild-body::after { opacity: 1; animation: mat-sheen 4.5s ease-in-out infinite; }
+  .guild-card[aria-pressed="true"] .guild-frame { animation: guild-spin 5s linear infinite; }
+  .guild-card[aria-pressed="true"] .guild-seal { animation: guild-stamp .35s ease-out; }
+}
+@keyframes guild-spin { to { --guild-a: 360deg; } }
+@keyframes guild-stamp { 0% { transform: rotate(-6deg) scale(1.6); opacity: 0; } 70% { transform: rotate(-6deg) scale(.92); opacity: 1; } 100% { transform: rotate(-6deg) scale(1); } }

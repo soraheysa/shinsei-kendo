@@ -56,3 +56,31 @@ export function randomTeams(me: Seeker, waiting: Seeker[], n: number, rand: () =
   const all = shuffle([me, ...shuffle(others).slice(0, 2 * n - 1)]);
   return { red: all.slice(0, n), white: all.slice(n) };
 }
+
+/**
+ * Uneven team matches (Sò, 2026-12-04: "1 vs many"). `base` is the per-player stake on the bigger side; the smaller
+ * side puts in the same total, split evenly (any remainder on the first players). Pools always match.
+ */
+export function unevenShares(base: number, small: number, big: number): number[] {
+  const total = base * big, each = Math.floor(total / small), extra = total - each * small;
+  return Array.from({ length: small }, (_, i) => each + (i < extra ? 1 : 0));
+}
+/** What one player on a side of `mine` against `other` puts in (the most, if it doesn't split evenly). */
+export const myShare = (base: number, mine: number, other: number) => (mine >= other ? base : unevenShares(base, mine, other)[0]);
+
+/**
+ * Me plus (a−1) teammates from people queued for the same shape, against b people queued for the mirror shape.
+ * Elo mode takes those closest to my rating; random takes anyone. Never the same member twice.
+ */
+export function unevenTeams(me: Seeker, same: Seeker[], mirror: Seeker[], a: number, b: number, mode: "elo" | "random", rand: () => number = Math.random): { red: Seeker[]; white: Seeker[] } | null {
+  const uniq = (l: Seeker[]) => [...new Map(l.filter((w) => w.id !== me.id).map((w) => [w.id, w])).values()];
+  const order = (l: Seeker[]) => mode === "random"
+    ? l.map((x) => [rand(), x] as const).sort((p, q) => p[0] - q[0]).map((p) => p[1])
+    : [...l].sort((p, q) => Math.abs(p.rating - me.rating) - Math.abs(q.rating - me.rating));
+  const mates = order(uniq(same)).slice(0, a - 1);
+  if (mates.length < a - 1) return null;
+  const taken = new Set(mates.map((m) => m.id));
+  const foes = order(uniq(mirror).filter((w) => !taken.has(w.id))).slice(0, b);
+  if (foes.length < b) return null;
+  return { red: [me, ...mates], white: foes };
+}

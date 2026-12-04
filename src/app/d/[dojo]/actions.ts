@@ -5,7 +5,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member } from "@/lib/data";
+import { LEVELS, boardWallet, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
@@ -23,7 +23,7 @@ import { activeTitles, awardId, seasonLine, titleMetricOf, seasonTitles, titleWi
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
-import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, poolProblem, randomOpponent, randomTeams, teamGroup } from "@/lib/engine/matchmaking";
+import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, myShare, poolProblem, randomOpponent, randomTeams, teamGroup, unevenShares, unevenTeams } from "@/lib/engine/matchmaking";
 import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, perUnit, postingFee, questType, unitName, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
@@ -1597,8 +1597,9 @@ export async function createTeamChallenge(_: unknown, f: FormData): Promise<{ er
   try { ({ red, white, pool } = JSON.parse(str(f, "plan"))); } catch { return { error: "Couldn't read the teams." }; }
   red = (red ?? []).filter(Boolean); white = (white ?? []).filter(Boolean);
   if (!red.includes(me)) red = [me, ...red.filter((x) => x !== me)];
-  if (!red.length || red.length !== white.length) return { error: "Both teams need the same number of players." };
-  if (red.length > 7) return { error: "At most 7 players per team." };
+  // Sides may be uneven, e.g. 1 vs 3 (Sò, 2026-12-04); the pools still have to match in total.
+  if (!red.length || !white.length || red.length + white.length < 2) return { error: "Both sides need players." };
+  if (red.length > 7 || white.length > 7) return { error: "At most 7 players per team." };
   const all = [...red, ...white];
   if (new Set(all).size !== all.length) return { error: "A player can only appear once." };
   for (const id of all) {
@@ -1670,57 +1671,81 @@ export async function joinQueue(_: unknown, f: FormData): Promise<{ error?: stri
   const me = d.me.memberId;
   const ranked = str(f, "ranked") !== "0";
   const format = str(f, "format") === "team" ? "team" : "individual";
-  const teamSize = format === "team" ? Math.min(7, Math.max(1, Math.floor(Number(str(f, "team_size")) || 2))) : 1;
+  const size = (k: string) => Math.min(7, Math.max(1, Math.floor(Number(str(f, k)) || 2)));
+  // Teams can be uneven, e.g. 1 vs 3 (Sò, 2026-12-04). team_size is my side, vs_size the other side.
+  const teamSize = format === "team" ? size("team_size") : 1;
+  const vsSize = format === "team" ? size("vs_size") : 1;
+  if (format === "team" && teamSize + vsSize < 3) return { error: "A team match needs at least 3 fighters (for example 1 vs 2)." };
   const stake = Math.floor(Number(str(f, "stake") || (ranked ? RANKED_MIN_STAKE : 0)));
   const pairing = str(f, "pairing") === "random" ? "random" : "elo";
   if (!Number.isInteger(stake) || stake < 0) return { error: "Stake must be a whole number." };
   if (ranked && stake < RANKED_MIN_STAKE) return { error: `Ranked needs at least ${RANKED_MIN_STAKE} ${d.dojo.currency}.` };
-  if (stake > (balances(d).get(me) ?? 0)) return { error: `You don't have ${stake} ${d.dojo.currency}.` };
-  if (d.queue.some((q) => q.memberId === me && q.ranked === ranked && q.format === format && q.teamSize === teamSize && q.stake === stake))
+  // SHC is held per queue entry: everything you're already waiting with counts against your balance.
+  const share = myShare(stake, teamSize, vsSize);
+  const held = d.queue.filter((q) => q.memberId === me).reduce((s, q) => s + myShare(q.stake, q.teamSize, q.vsSize), 0);
+  const bal = balances(d).get(me) ?? 0;
+  if (held + share > bal) return { error: `This needs ${share} ${d.dojo.currency}; you have ${bal}${held ? `, with ${held} already held by your other queues` : ""}.` };
+  // Individual: one entry per category. Team: you may queue the same category several times (Sò, 2026-12-04).
+  if (format === "individual" && d.queue.some((q) => q.memberId === me && q.ranked === ranked && q.format === format && q.stake === stake))
     return { error: "You're already waiting in that queue." };
   const svc = supabaseService();
-  const { data: entry, error } = await svc.from("match_queue").insert({ dojo_id: d.dojo.id, member_id: me, ranked, format, team_size: teamSize, stake, pairing }).select("id").single();
-  if (error) return { error: sql23(error.message) };
-  const matched = await tryMatch(d, { id: entry.id, memberId: me, ranked, format, teamSize, stake, pairing });
+  const row = { dojo_id: d.dojo.id, member_id: me, ranked, format, team_size: teamSize, stake, pairing };
+  let { data: entry, error } = await svc.from("match_queue").insert({ ...row, vs_size: vsSize }).select("id").single();
+  if (error && /vs_size/.test(error.message)) {
+    if (teamSize !== vsSize) return { error: "Run SQL 24 (uneven team queues) in Supabase first." };
+    ({ data: entry, error } = await svc.from("match_queue").insert(row).select("id").single());
+  }
+  if (error || !entry) return { error: sql23(error?.message ?? "Couldn't join the queue.") };
+  const matched = await tryMatch(d, { id: entry.id, memberId: me, ranked, format, teamSize, vsSize, stake, pairing });
   revalidatePath(`/d/${dojo}`, "layout");
-  const what = `${ranked ? "Ranked" : "Normal"} ${format === "team" ? `${teamSize} vs ${teamSize} team` : "1 vs 1"}${stake ? `, ${stake} ${d.dojo.currency}${format === "team" ? " each" : ""}` : ""}`;
-  return { ok: matched ? `Matched! ${matched} It's on the upcoming list.` : `You're in the queue: ${what}. We'll match you with the closest Elo as soon as someone fits.` };
+  const what = `${ranked ? "Ranked" : "Normal"} ${format === "team" ? `${teamSize} vs ${vsSize} team` : "1 vs 1"}${stake ? `, your share ${share} ${d.dojo.currency}` : ""}`;
+  return { ok: matched ? `Matched! ${matched} It's on the upcoming list.` : `You're in the queue: ${what}, ${pairing === "random" ? "paired with anyone at random" : "paired by closest Elo"}. You'll be matched as soon as enough people fit.` };
 }
 
-async function tryMatch(d: D, q: { id: string; memberId: string; ranked: boolean; format: string; teamSize: number; stake: number; pairing: "elo" | "random" }): Promise<string | null> {
+async function tryMatch(d: D, q: { id: string; memberId: string; ranked: boolean; format: string; teamSize: number; vsSize: number; stake: number; pairing: "elo" | "random" }): Promise<string | null> {
   const st = standings(d);
   const rating = (id: string) => st.get(id)?.rating ?? d.rules.elo.defaultRating;
   const bal = balances(d);
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "?";
-  const pool = d.queue.filter((x) => x.memberId !== q.memberId && x.ranked === q.ranked && x.format === q.format && x.teamSize === q.teamSize && x.stake === q.stake && (bal.get(x.memberId) ?? 0) >= q.stake);
+  // Never against yourself: your own other entries are left out.
+  const fits = (x: QueueEntry, a: number, b: number) => x.memberId !== q.memberId && x.ranked === q.ranked && x.format === q.format && x.teamSize === a && x.vsSize === b && x.stake === q.stake && (bal.get(x.memberId) ?? 0) >= myShare(q.stake, a, b);
+  const same = d.queue.filter((x) => fits(x, q.teamSize, q.vsSize));
+  const mirror = q.teamSize === q.vsSize ? same : d.queue.filter((x) => fits(x, q.vsSize, q.teamSize));
   const svc = supabaseService();
-  const entryOf = (id: string) => pool.find((x) => x.memberId === id)!;
+  const entryOf = (id: string, l: QueueEntry[]) => l.find((x) => x.memberId === id)!;
   const busy = (a: string, b: string) => d.challenges.some((c) => !c.team && OPEN_CHALLENGE.includes(c.status) && [c.challenger, c.opponent].includes(a) && [c.challenger, c.opponent].includes(b));
+  const meS = { id: q.memberId, rating: rating(q.memberId) };
+  const seek = (l: QueueEntry[]) => l.map((x) => ({ id: x.memberId, rating: rating(x.memberId) }));
   if (q.format === "individual") {
-    const free = pool.filter((x) => !busy(q.memberId, x.memberId)).map((x) => ({ id: x.memberId, rating: rating(x.memberId) }));
-    const meS = { id: q.memberId, rating: rating(q.memberId) };
+    const free = seek(same.filter((x) => !busy(q.memberId, x.memberId)));
     const opp = q.pairing === "random" ? randomOpponent(meS, free) : closestOpponent(meS, free);
     if (!opp) return null;
     const { data: c, error } = await svc.from("challenges").insert({ dojo_id: d.dojo.id, challenger_id: q.memberId, opponent_id: opp.id, stake: q.stake, ranked: q.ranked, status: "accepted", responded_at: new Date().toISOString(), message: "Matched by the queue", created_by: d.me!.profileId }).select("id").single();
     if (error) return null;
-    await svc.from("match_queue").update({ status: "matched", challenge_id: c.id }).in("id", [q.id, entryOf(opp.id).id]);
+    await svc.from("match_queue").update({ status: "matched", challenge_id: c.id }).in("id", [q.id, entryOf(opp.id, same).id]);
     await notifyMembers(d.dojo.id, [q.memberId, opp.id], "Match found", `${name(q.memberId)} vs ${name(opp.id)} (${q.ranked ? "Ranked" : "Normal"}). It's on the upcoming list.`, `/d/${d.dojo.slug}/challenges`);
     return `${name(q.memberId)} vs ${name(opp.id)}.`;
   }
-  const meS = { id: q.memberId, rating: rating(q.memberId) }, others = pool.map((x) => ({ id: x.memberId, rating: rating(x.memberId) }));
   let t: { red: { id: string }[]; white: { id: string }[] } | null;
-  if (q.pairing === "random") t = randomTeams(meS, others, q.teamSize);
-  else { const group = teamGroup(meS, others, q.teamSize); t = group && balanceTeams(group); }
+  if (q.teamSize !== q.vsSize) t = unevenTeams(meS, seek(same), seek(mirror), q.teamSize, q.vsSize, q.pairing);
+  else if (q.pairing === "random") t = randomTeams(meS, seek(same), q.teamSize);
+  else { const group = teamGroup(meS, seek(same), q.teamSize); t = group && balanceTeams(group); }
   if (!t) return null;
   const red = t.red.map((x) => x.id), white = t.white.map((x) => x.id);
-  const team: TeamPlan = { format: "positional", daihyosen: true, red: { name: "Aka", players: red }, white: { name: "Shiro", players: white } };
+  // Uneven sides fight kachinuki (winner stays on), so one fighter can take on a whole team.
+  const team: TeamPlan = { format: red.length === white.length ? "positional" : "kachinuki", daihyosen: true, red: { name: "Aka", players: red }, white: { name: "Shiro", players: white } };
   const ids = [...red, ...white];
+  const shares = (side: string[], other: number) => side.length >= other ? side.map(() => q.stake) : unevenShares(q.stake, side.length, other);
+  const pool: Record<string, number> = {};
+  shares(red, white.length).forEach((v, i) => (pool[red[i]] = v));
+  shares(white, red.length).forEach((v, i) => (pool[white[i]] = v));
   const { data: c, error } = await svc.from("challenges").insert({
     dojo_id: d.dojo.id, challenger_id: red[0], opponent_id: white[0], stake: 0, ranked: q.ranked, team, status: "accepted", responded_at: new Date().toISOString(),
-    pool: Object.fromEntries(ids.map((id) => [id, q.stake])), accepts: Object.fromEntries(ids.map((id) => [id, true])), message: "Matched by the queue", created_by: d.me!.profileId,
+    pool, accepts: Object.fromEntries(ids.map((id) => [id, true])), message: "Matched by the queue", created_by: d.me!.profileId,
   }).select("id").single();
   if (error) return null;
-  await svc.from("match_queue").update({ status: "matched", challenge_id: c.id }).in("id", [q.id, ...ids.filter((id) => id !== q.memberId).map((id) => entryOf(id).id)]);
+  const entryIds = [q.id, ...red.slice(1).map((id) => entryOf(id, same).id), ...white.map((id) => entryOf(id, mirror).id)];
+  await svc.from("match_queue").update({ status: "matched", challenge_id: c.id }).in("id", entryIds);
   await notifyMembers(d.dojo.id, ids, "Team match found", `${red.map(name).join(", ")} vs ${white.map(name).join(", ")}. It's on the upcoming list.`, `/d/${d.dojo.slug}/challenges`);
   return `${red.map(name).join(", ")} vs ${white.map(name).join(", ")}.`;
 }
