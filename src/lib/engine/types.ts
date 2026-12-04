@@ -160,6 +160,8 @@ export interface RuleSet {
   titles?: { key: string; name: string; metric: string; enabled?: boolean; anytime?: boolean; chance?: { op: "under" | "over"; pct: number } | null; target?: string | null; min?: number | null }[];
   /** Title each member chose to show next to their name: member id → index into titleAwards. */
   shownTitles?: Record<string, string>;
+  /** Custom icon per title key (Sò, 2026-12-04): an emoji, or an uploaded image's public URL. Set by Level 3+. */
+  titleIcons?: Record<string, string>;
   /** Titles given at each season reset. */
   titleAwards?: { season: string; seasonName: string; title: string; titleName: string; member: string }[];
   /** Semester ids whose season reset has been run. */

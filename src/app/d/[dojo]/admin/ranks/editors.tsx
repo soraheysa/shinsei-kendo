@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
-import { awardAchievement, awardTitle, saveAchievements, saveTiers, saveTitles } from "../../actions";
+import { awardAchievement, awardTitle, saveAchievements, saveTiers, saveTitles, setTitleIcon } from "../../actions";
+import { TitleIcon } from "@/components/TitleIcon";
 import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, titleMinLabel, type TitleDef } from "@/lib/engine/season";
 import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
@@ -201,6 +202,34 @@ export function TitleAwardForm({ dojo, titles, members }: { dojo: string; titles
       <button className="btn btn-primary" disabled={pending} aria-busy={pending}>Save</button>
       {state.error && <p className="w-full text-sm text-shu">{state.error}</p>}
       {state.ok && <p className="w-full text-sm text-ok">{state.ok}</p>}
+    </form>
+  );
+}
+
+const ICON_PICKS = ["🏆", "👑", "🔥", "⚡", "🐉", "🦅", "🗡️", "🛡️", "🎯", "💎", "🌸", "🌙", "☀️", "🥷", "🐯", "💪"];
+
+/** One title's icon: tap an emoji, type your own, or upload a small image (Sò, 2026-12-04: Level 3+). */
+export function TitleIconForm({ dojo, title, current }: { dojo: string; title: { key: string; name: string }; current: string | null }) {
+  const [state, action, pending] = useActionState(setTitleIcon, {} as Res);
+  const [emoji, setEmoji] = useState(current && !current.startsWith("https://") ? current : "");
+  return (
+    <form action={action} className="space-y-2 rounded-xl border border-line p-3">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="title" value={title.key} />
+      <div className="flex items-center gap-2 font-semibold"><span className="text-xl"><TitleIcon icon={current} /></span>{title.name}</div>
+      <div className="flex flex-wrap gap-1">
+        {ICON_PICKS.map((e) => (
+          <button key={e} type="button" onClick={() => setEmoji(e)} className={`press grid h-8 w-8 place-items-center rounded-lg border text-lg ${emoji === e ? "border-brand bg-[color-mix(in_srgb,var(--brand)_12%,transparent)]" : "border-line"}`} aria-label={`Use ${e}`}>{e}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-2 text-xs text-ink-soft">
+        <label>Emoji<input name="emoji" value={emoji} onChange={(e) => setEmoji(e.target.value)} className="input mt-1 w-20 text-center text-base" placeholder="★" maxLength={16} /></label>
+        <label>or an image (PNG, JPG, WebP, GIF, under 512 KB)<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="input mt-1 text-sm" /></label>
+        <button className="btn btn-primary" disabled={pending} aria-busy={pending}>Save icon</button>
+        {current && <button className="btn" name="clear" value="1" disabled={pending}>Reset to ★</button>}
+      </div>
+      {state.error && <p className="text-sm text-shu">{state.error}</p>}
+      {state.ok && <p className="text-sm text-ok">{state.ok}</p>}
     </form>
   );
 }

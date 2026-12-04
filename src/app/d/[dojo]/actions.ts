@@ -1256,6 +1256,40 @@ export async function setShownTitle(_: unknown, f: FormData): Promise<{ error?: 
   return { ok: pick ? "Your title now shows next to your name." : "No title shown next to your name." };
 }
 
+/**
+ * Level 3+ give a title its own icon (Sò, 2026-12-04): an emoji (or a few characters), or a small uploaded image.
+ * Stored in rules.titleIcons by title key; an empty emoji and no file clears it back to ★.
+ */
+export async function setTitleIcon(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me) return { error: "Sign in first." };
+  if (!isLevel3(d.me)) return { error: "Board members (Level 3) and above set title icons." };
+  const t = activeTitles(d.rules.titles as TitleDef[] | undefined).find((x) => x.key === str(f, "title"));
+  if (!t) return { error: "Pick a title." };
+  const clear = str(f, "clear") === "1";
+  let icon: string | null = clear ? null : str(f, "emoji").trim() || null;
+  if (icon && [...icon].length > 4) return { error: "Keep the icon to one emoji (or up to 4 characters)." };
+  const file = f.get("image");
+  if (!clear && file instanceof File && file.size > 0) {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return { error: "Use a JPG, PNG, WebP or GIF." };
+    if (file.size > 512 * 1024) return { error: "Keep the image under 512 KB (it shows at text size)." };
+    const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+    const path = `${d.dojo.id}/title-icons/${t.key.replace(/[^a-z0-9_-]/gi, "")}-${Date.now()}.${ext}`;
+    const { error } = await supabaseService().storage.from("avatars").upload(path, file, { contentType: file.type, upsert: false });
+    if (error) return { error: error.message.includes("not found") ? "Run SQL 17 (guild plates) in Supabase first." : error.message };
+    icon = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${path}`;
+  }
+  const { error } = await patchRules(d, (raw) => {
+    const icons = { ...((raw.titleIcons as Record<string, string>) ?? {}) };
+    if (icon) icons[t.key] = icon; else delete icons[t.key];
+    return { ...raw, titleIcons: icons };
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: icon ? `${t.name} has its new icon.` : `${t.name} is back to ★.` };
+}
+
 // ───────────── semesters ─────────────
 
 export async function deleteSemester(prev: unknown, f: FormData) { f.set("delete", "1"); return saveSemester(prev, f); }

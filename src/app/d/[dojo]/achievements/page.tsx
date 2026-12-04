@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { isListed, loadDojo, standings, titleOf, materialOf } from "@/lib/data";
+import { isListed, loadDojo, standings, titleIconOf, titleOf, materialOf } from "@/lib/data";
+import { TitleIcon } from "@/components/TitleIcon";
 import { achievementsFor, catalogOf, seasonStartOf } from "@/lib/achievementsData";
 import { MEDALS, medalPoints, metricOf, METRICS } from "@/lib/engine/achievements";
 import { MedalDot, needText } from "@/components/Achievements";
@@ -35,7 +36,7 @@ export default async function Achievements({ params }: { params: Promise<{ dojo:
             {seasons.map(([id, sname]) => (
               <div key={id}><b>{sname}:</b> {awards.filter((a) => a.season === id).map((a, i) => {
                 const m = memberOf(a.member);
-                return <span key={i}>{i ? " · " : ""}★ {a.titleName}: {m ? <PlayerLink dojo={dojo} slug={m.slug} name={m.name} /> : "?"}</span>;
+                return <span key={i}>{i ? " · " : ""}<TitleIcon icon={titleIconOf(d, a.title)} /> {a.titleName}: {m ? <PlayerLink dojo={dojo} slug={m.slug} name={m.name} /> : "?"}</span>;
               })}</div>
             ))}
           </div>

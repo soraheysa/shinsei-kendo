@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { MATERIALS, zodiacInfo, type Frame, type Material } from "@/lib/engine/plates";
 import { tsubaClip } from "@/lib/tsuba";
+import { TitleIcon } from "./TitleIcon";
 
 export interface PlateData {
   name: string; slug?: string; pronouns?: string | null; avatarUrl?: string | null; grade: string; elo: number | null;
-  zodiac?: string | null; material: Material; frame: Frame | null; title?: string | null;
+  zodiac?: string | null; material: Material; frame: Frame | null; title?: { name: string; icon: string | null } | null;
 }
 
 const initials = (n: string) => n.replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
@@ -50,7 +51,7 @@ export function GuildPlate({ p, dojo, size = "md" }: { p: PlateData; dojo?: stri
         <span className="text-[9px] font-semibold uppercase tracking-[0.2em] opacity-75">{MATERIALS[p.material].label}</span>
         <div className={`h-display plate-emboss w-full truncate font-semibold leading-tight ${sm ? "text-base" : "text-xl"}`}>{p.name}</div>
         <div className="-mt-1 min-h-4 text-[11px] leading-4 opacity-80">{p.pronouns || " "}</div>
-        {p.title && <div className="w-full truncate text-[11px] font-semibold">★ {p.title}</div>}
+        {p.title && <div className="w-full truncate text-[11px] font-semibold"><TitleIcon icon={p.title.icon} /> {p.title.name}</div>}
         <dl className={`mt-1 grid w-full grid-cols-3 divide-x divide-current/20 border-t border-current/20 pt-1.5 ${sm ? "text-xs" : "text-xs @min-[200px]:text-sm"}`}>
           <div className="min-w-0 px-0.5"><dt className="text-[9px] uppercase tracking-wider opacity-70">Grade</dt><dd className="truncate font-semibold">{p.grade}</dd></div>
           <div className="min-w-0 px-0.5"><dt className="text-[9px] uppercase tracking-wider opacity-70">Elo</dt><dd className="num font-bold">{p.elo != null ? Math.round(p.elo).toLocaleString("en-US") : "—"}</dd></div>

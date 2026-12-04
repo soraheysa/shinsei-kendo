@@ -604,7 +604,17 @@ export function challengeSides(c: Challenge, name: (id: string) => string): { re
 }
 
 /** Chosen title (if any) to show next to a member's name. */
-export const titleOf = (d: DojoData, memberId: string) => shownTitle(d.rules.titleAwards, d.rules.shownTitles, memberId);
+/** A title as shown next to a name: its name and icon (custom icon or ★). */
+export interface ShownTitle { name: string; icon: string | null }
+/** A title's icon by title key, or by the title's name for awards made before the key mattered. */
+export const titleIconOf = (d: DojoData, key: string) => d.rules.titleIcons?.[key] ?? null;
+export const titleOf = (d: DojoData, memberId: string): ShownTitle | null => {
+  const name = shownTitle(d.rules.titleAwards, d.rules.shownTitles, memberId);
+  if (!name) return null;
+  const pick = d.rules.shownTitles?.[memberId] ?? "";
+  const key = (d.rules.titleAwards ?? []).find((a) => a.member === memberId && `${a.season}:${a.title}` === pick)?.title;
+  return { name, icon: key ? titleIconOf(d, key) : null };
+};
 
 /** What a member owns from the market right now (items with a positive count). */
 export function holdings(d: DojoData, memberId: string): { itemId: string | null; name: string; category: string; qty: number }[] {
