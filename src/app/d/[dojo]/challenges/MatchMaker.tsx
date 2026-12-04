@@ -29,6 +29,7 @@ export function MatchMaker(props: {
   const [ranked, setRanked] = useState<boolean | null>(null);
   const [format, setFormat] = useState<"individual" | "team">("individual");
   const [mode, setMode] = useState<"auto" | "custom">("auto");
+  const tint = ranked ? "#B52025" : "#1D6FB8";
   // Sword-guild quest boards (Sò, 2026-12-04): lacquer panel in the tsuba outline, gold frame, hanko seal.
   const card = (r: boolean, o: { seal: string; kanji: string; title: string; sub: string; lines: string[] }) => (
     <button type="button" aria-pressed={ranked === r} onClick={() => setRanked(r)} className={`guild-card press ${r ? "guild-ranked" : "guild-normal"}`} style={{ clipPath: tsubaClip(14, 9) }}>
@@ -49,7 +50,7 @@ export function MatchMaker(props: {
   const Seg = <T extends string>({ value, set, opts }: { value: T; set: (v: T) => void; opts: [T, string][] }) => (
     <div className="inline-flex rounded-full border border-line p-0.5">
       {opts.map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={`rounded-full px-4 py-1.5 text-sm font-semibold ${value === v ? "bg-ink text-washi" : "text-ink-soft"}`}>{l}</button>
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={`rounded-full px-4 py-1.5 text-sm font-semibold ${value === v ? "text-white" : "text-ink-soft"}`} style={value === v ? { background: tint } : undefined}>{l}</button>
       ))}
     </div>
   );
@@ -60,7 +61,9 @@ export function MatchMaker(props: {
         {card(false, { seal: "稽", kanji: "稽古", sub: "Keiko · sparring", title: "Normal match", lines: ["Spar freely: Elo stays put", "Stake if you like, or none", "Duel or team battle"] })}
       </div>
       {ranked !== null && (
-        <div className="space-y-4 rounded-2xl border border-line p-4">
+        // The options box takes the chosen card's colour (Sò, 2026-12-04): crimson for Ranked, indigo for Normal.
+        <div className="space-y-4 rounded-2xl border-2 p-4 transition-colors" style={{ borderColor: tint, background: `color-mix(in srgb, ${tint} 7%, transparent)`, boxShadow: `inset 4px 0 0 ${tint}` }}>
+          <div className="text-xs font-semibold uppercase tracking-[.2em]" style={{ color: tint }}>{ranked ? "⚔ Ranked · 真剣勝負" : "🤝 Normal · 稽古"}</div>
           <div className="flex flex-wrap items-center gap-3">
             <Seg value={format} set={setFormat} opts={[["individual", "Individual"], ["team", "Team"]]} />
             <Seg value={mode} set={setMode} opts={[["auto", "Auto matchmaking"], ["custom", "Custom"]]} />
