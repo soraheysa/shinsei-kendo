@@ -1,7 +1,8 @@
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { notFound } from "next/navigation";
-import { balances, loadDojo, standings, titleOf, materialOf } from "@/lib/data";
+import { balances, loadDojo, standings, titleIconOf, titleOf, materialOf } from "@/lib/data";
+import { TitleIcon } from "@/components/TitleIcon";
 import { Delta, PlayerLink, Sparkline, Stat, TierBadge } from "@/components/ui";
 import { can, isCoach, levelLabel } from "@/lib/data";
 import { gradeLabel } from "@/lib/engine/access";
@@ -52,10 +53,10 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
         {plate && <div className="w-[240px]"><GuildPlate p={plate} /></div>}
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
-          <h1 className="h-display text-4xl font-semibold">{member.name}{titleOf(d, member.id) && <span className="ml-3 align-middle text-base font-normal text-ink-soft">★ {titleOf(d, member.id)}</span>}</h1>
+          <h1 className="h-display text-4xl font-semibold">{member.name}{titleOf(d, member.id) && <span className="ml-3 align-middle text-base font-normal text-ink-soft"><TitleIcon icon={titleOf(d, member.id)!.icon} /> {titleOf(d, member.id)!.name}</span>}</h1>
           {titles.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
-              {titles.map((t, i) => <span key={i} className="rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-2 py-0.5 text-xs" title={`${t.seasonName} season`}>★ {t.titleName} <span className="text-ink-soft">· {t.seasonName}</span></span>)}
+              {titles.map((t, i) => <span key={i} className="rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-2 py-0.5 text-xs" title={`${t.seasonName} season`}><TitleIcon icon={titleIconOf(d, t.title)} /> {t.titleName} <span className="text-ink-soft">· {t.seasonName}</span></span>)}
             </div>
           )}
           {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}

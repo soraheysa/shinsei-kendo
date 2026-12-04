@@ -1,4 +1,5 @@
 import { MaterialBadge, type PlateData } from "./GuildPlate";
+import { TitleIcon } from "./TitleIcon";
 import { PlateHover } from "./PlateHover";
 import type { Material } from "@/lib/engine/plates";
 import Link from "next/link";
@@ -32,7 +33,7 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
   );
 }
 
-export function PlayerLink({ dojo, slug, name, title, badge, plate }: { dojo: string; slug: string; name: string; title?: string | null; badge?: Material | null; plate?: PlateData | null }) {
+export function PlayerLink({ dojo, slug, name, title, badge, plate }: { dojo: string; slug: string; name: string; title?: { name: string; icon: string | null } | null; badge?: Material | null; plate?: PlateData | null }) {
   const link = <Link href={`/d/${dojo}/p/${slug}`} className="font-medium hover:text-ai hover:underline">{name}</Link>;
   return (
     <span>
@@ -44,8 +45,8 @@ export function PlayerLink({ dojo, slug, name, title, badge, plate }: { dojo: st
 }
 
 /** A member's chosen season title, shown after their name. */
-export function TitleTag({ title }: { title: string }) {
-  return <span className="ml-1.5 whitespace-nowrap rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-1.5 py-px align-middle text-[10px] font-normal text-ink-soft">★ {title}</span>;
+export function TitleTag({ title }: { title: { name: string; icon: string | null } }) {
+  return <span className="ml-1.5 whitespace-nowrap rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-1.5 py-px align-middle text-[10px] font-normal text-ink-soft"><TitleIcon icon={title.icon} /> {title.name}</span>;
 }
 
 export function Marks({ marks, side }: { marks: string[]; side: "red" | "white" }) {
