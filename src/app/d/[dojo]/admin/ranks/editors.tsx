@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { awardAchievement, awardTitle, resetAchievements, resetTitles, saveAchievements, saveTiers, saveTitles } from "../../actions";
+import { awardAchievement, awardTitle, saveAchievements, saveTiers, saveTitles } from "../../actions";
 import { TITLE_METRICS, TITLE_TARGETS, titleMetricOf, titleMinLabel, type TitleDef } from "@/lib/engine/season";
 import { METRICS, metricOf, type AchievementDef } from "@/lib/engine/achievements";
 import { TierBadge, TIER_COLORS } from "@/components/ui";
@@ -52,12 +52,12 @@ export function TierEditor({ dojo, initial }: { dojo: string; initial: TierRow[]
   );
 }
 
-export function AchievementEditor({ dojo, initial, custom }: { dojo: string; initial: AchievementDef[]; custom: boolean }) {
+export function AchievementEditor({ dojo, initial }: { dojo: string; initial: AchievementDef[]; custom?: boolean }) {
   const [rows, setRows] = useState<AchievementDef[]>(initial.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const [saved, action, saving] = useActionState(saveAchievements, {} as Res);
-  const [reset, resetAction, resetting] = useActionState(resetAchievements, {} as Res);
-  const state = reset.ok || reset.error ? reset : saved;
-  const pending = saving || resetting;
+  // No "reset to defaults" button (Sò, 2026-12-04: too easy to misclick).
+  const state = saved;
+  const pending = saving;
   const set = (i: number, patch: Partial<AchievementDef>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const setLevel = (i: number, l: number, v: number) => set(i, { levels: rows[i].levels.map((x, k) => (k === l ? v : x)) as [number, number, number] });
   return (
@@ -96,7 +96,6 @@ export function AchievementEditor({ dojo, initial, custom }: { dojo: string; ini
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" onClick={() => setRows([...rows, { key: `a${Date.now().toString(36)}`, name: "", group: "Shiai", metric: "wins", levels: [1, 5, 10], enabled: true }])}>Add achievement</button>
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save achievements"}</button>
-        {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default achievements? Your edits will be lost.")) e.preventDefault(); }}>Reset to defaults</button>}
       </div>
       <p className="text-xs text-ink-soft">For “peak tier”, use tier numbers (1 = top tier), going down from bronze to gold. “Awarded by the board” achievements are given by hand below. Turning one off hides it without losing its settings. Ticked “Season” achievements count only the current semester and start again at each season reset; the rest count the whole history.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
@@ -122,12 +121,12 @@ export function AwardForm({ dojo, achievements, members }: { dojo: string; achie
 
 const GROUPS = ["Elo", "W/D/L", "Ippon", "Bouts", "Board"] as const;
 
-export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: TitleDef[]; custom: boolean }) {
+export function TitleEditor({ dojo, initial }: { dojo: string; initial: TitleDef[]; custom?: boolean }) {
   const [rows, setRows] = useState<TitleDef[]>(initial.map((t) => ({ ...t, enabled: t.enabled !== false })));
   const [saved, action, saving] = useActionState(saveTitles, {} as Res);
-  const [reset, resetAction, resetting] = useActionState(resetTitles, {} as Res);
-  const state = reset.ok || reset.error ? reset : saved;
-  const pending = saving || resetting;
+  // No "reset to defaults" button (Sò, 2026-12-04: too easy to misclick).
+  const state = saved;
+  const pending = saving;
   const set = (i: number, patch: Partial<TitleDef>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <form action={action} className="space-y-3">
@@ -183,7 +182,6 @@ export function TitleEditor({ dojo, initial, custom }: { dojo: string; initial: 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" onClick={() => setRows([...rows, { key: `t${Date.now().toString(36)}`, name: "", metric: "manual", enabled: true }])}>Add title</button>
         <button className="btn btn-primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save titles"}</button>
-        {custom && <button formAction={resetAction} className="btn" disabled={pending} onClick={(e) => { if (!confirm("Go back to the default titles?")) e.preventDefault(); }}>Reset to defaults</button>}
       </div>
       <p className="text-xs text-ink-soft">Titles are given once per season at the season reset. Automatic titles go to the top member that season (ties share it), or, if you set an amount, to everyone who reaches it (for example Elo gained ≥ 100). At least one bout that season is needed. Win chance is each member&apos;s pre-bout Elo chance; a drawn-out bout ran to the end of the timer or into encho. “Picked by the board” titles are chosen on the season reset page, or, if set to “Any time”, given below whenever the board decides (for example a taikai medal). Titles already given stay on profiles.</p>
       {state.error && <p className="text-sm text-shu">{state.error}</p>}
