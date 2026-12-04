@@ -81,6 +81,8 @@ export interface Member {
   referralCode?: string | null;
   referredBy?: string | null;
   bogu?: boolean;
+  /** When the member first got bogu status (YYYY-MM-DD). */
+  boguSince?: string | null;
   /** "3kyu", "1dan" … */
   grade?: string | null;
   /** false = entered by the member before grades were board-assigned. */
@@ -152,6 +154,10 @@ export interface OrderRow {
 }
 
 /** A change to what a member owns from the market (+ bought, − used). */
+/** A task members complete for SHC; Level 3 and above confirm claims (Sò, 2026-12-04). */
+export interface Task { id: string; title: string; description: string | null; reward: number; repeatable: boolean; active: boolean; createdAt: string }
+export interface TaskClaim { id: string; taskId: string; memberId: string; note: string | null; status: "pending" | "approved" | "rejected"; decidedAt: string | null; createdAt: string }
+
 export interface InventoryMove {
   id: string; memberId: string; itemId: string | null; name: string; category: string; qty: number;
   reason: string | null; orderId: string | null; challengeId: string | null; createdAt: string;
@@ -310,6 +316,8 @@ export interface DojoData {
   /** Grade history, oldest first. */
   gradeEvents: GradeEvent[];
   inventory: InventoryMove[];
+  tasks: Task[];
+  taskClaims: TaskClaim[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
   pendingAdjustments: { id: string; member: string; delta: number; reason: string; createdAt: string }[];
   me: { profileId: string; memberId: string | null; role: Role | null; email: string | null; boards: Board[]; bogu: boolean } | null;
@@ -380,7 +388,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [], gradeClaims: [], gradeEvents: [], inventory: [],
+    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -393,7 +401,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -416,6 +424,9 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("grade_events").select("*").eq("dojo_id", dojo.id).order("created_at"),
     // Missing table (migration 0013 not run yet) just means empty inventories.
     sb.from("inventory_moves").select("*").eq("dojo_id", dojo.id).order("created_at"),
+    // Missing tables (migration 0014 not run yet) just mean no tasks.
+    sb.from("tasks").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    sb.from("task_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(500),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -440,7 +451,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     id: m.id, slug: m.slug, name: m.display_name, role: m.role, dan: m.dan, kendoSince: m.kendo_since, style: m.style ?? null, isBank: m.is_bank,
     startRating: startRatings.get(m.id) ?? null,
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
-    bogu: Boolean(m.bogu), grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
+    bogu: Boolean(m.bogu), boguSince: m.bogu_since ?? null, grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
   return {
@@ -493,6 +504,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       note: c.note, createdAt: c.created_at, decidedAt: c.decided_at,
     })),
     inventory: (inventory.data ?? []).map((v) => ({ id: v.id, memberId: v.member_id, itemId: v.shop_item_id, name: v.item_name, category: v.category, qty: v.qty, reason: v.reason, orderId: v.order_id, challengeId: v.challenge_id, createdAt: v.created_at })),
+    tasks: (tasks.data ?? []).map((t) => ({ id: t.id, title: t.title, description: t.description, reward: t.reward, repeatable: Boolean(t.repeatable), active: t.active !== false, createdAt: t.created_at })),
+    taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {
@@ -575,5 +588,15 @@ export function orderApprovers(d: DojoData, stage: "cfo" | "head" | null | undef
   return seats.length ? seats : d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
 }
 
+/** Level 3 and above: owner, admin, or a board member (confirms tasks, manages bogu). */
+export const isLevel3 = (w: Who) => !!w?.role && ["owner", "admin", "board"].includes(w.role);
+
+/** Board seat positions a member holds (for the semester payout bonus). */
+export const seatPositions = (d: DojoData, memberId: string) => d.boards.filter((b) => b.memberId === memberId).map((b) => b.position as string);
+
 /** Number with thousands separators (1,234). */
 export const fmtNum = (n: number) => Math.round(n).toLocaleString("en-US");
+
+/** Rental periods a member has already paid bogu rental for. */
+export const rentedPeriods = (d: DojoData, memberId: string) =>
+  d.inventory.filter((v) => v.memberId === memberId && v.category === "bogu_rent" && v.qty > 0 && v.reason?.startsWith("bogu_rent:")).map((v) => v.reason!.slice("bogu_rent:".length));

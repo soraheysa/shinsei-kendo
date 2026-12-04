@@ -147,3 +147,11 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - Achievements with `seasonal: true` count only from the current semester start (between semesters: the day after the last one ended).
 - Titles shown by name (PR #15): members pick one held title on /me (`rules.shownTitles`, member → `season:title`); `PlayerLink` shows it. Board-picked titles can be set to "Any time" (`TitleDef.anytime`) and given from Tiers & achievements instead of at the season reset.
 - Fix: `mergeRules` now keeps every stored key, so edited achievements/awards/titles actually load (they were dropped before).
+
+## 7g. SHC transfers, payouts, tasks, bogu (2026-12-04)
+- **Transfers**: Wallet → Send. The receiver gets the amount; the sender also pays a fee to the house (`shc.transferFee`, default 3%, rounded up, at least 1). Two ledger `transfer` rows.
+- **Semester income** (`engine/payouts.ts`): bogu members get `shc.semesterIncome` (100). Board seats add a bonus (`shc.seatBonus`: member 50, deputy/CFO 75, head 100); a member with several seats gets the highest only. Used by the Admin desk payout and the season reset.
+- **Tasks** (`tasks`, `task_claims`): Level 3+ (owner, admin, board) post tasks with a reward; members say they did one; another Level 3+ confirms (ledger `grant`, memo `Task · …`) or rejects. Level 3+ can also confirm a task for a member directly. Nobody confirms their own.
+- **Bogu status**: Admin → Bogu status lists everyone with a bogu switch and a "since" date (`members.bogu_since`). Owner, admin and BoT edit it. Shiaisha/non-shiaisha levels follow the switch.
+- **Bogu rental** (Market): `shc.boguRent` = [100, 300] per semester for the first two semesters from `bogu_since` (4-month blocks if no calendar), one rental per semester, paid at once; stored as an `inventory_moves` row (`category bogu_rent`, `reason bogu_rent:<semester>`). EMB Head/CFO are notified to hand the set over.
+- **Backlog (Sò, pipeline)**: a check-in feature so non-bogu members can stop SHC decay, possibly with SHC check-in rewards.

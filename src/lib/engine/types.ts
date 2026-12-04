@@ -88,6 +88,12 @@ export interface ShcParams {
   winTax?: number;
   /** Credit given to every active member at the start of a semester. */
   semesterIncome: number;
+  /** Extra semester income by board seat (highest seat counts). */
+  seatBonus?: { member: number; deputy: number; cfo: number; head: number };
+  /** Share of each member-to-member transfer paid to the house (0.03 = 3%). */
+  transferFee?: number;
+  /** Bogu rental fee per semester after getting bogu (index 0 = first semester). */
+  boguRent?: number[];
   /** Credits expire this many days after they were earned (oldest spent first). null = off. */
   expiryDays: number | null;
   /** After graceDays without a bout, lose percentPerDay % of the balance per
