@@ -1,5 +1,7 @@
+import { GuildPlate } from "@/components/GuildPlate";
+import { plateFor } from "@/lib/plateData";
 import { notFound } from "next/navigation";
-import { balances, loadDojo, standings, titleOf } from "@/lib/data";
+import { balances, loadDojo, standings, titleOf, materialOf } from "@/lib/data";
 import { Delta, PlayerLink, Sparkline, Stat, TierBadge } from "@/components/ui";
 import { can, isCoach, levelLabel } from "@/lib/data";
 import { gradeLabel } from "@/lib/engine/access";
@@ -16,6 +18,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   if (!d) notFound();
   const member = d.members.find((m) => m.slug === slug);
   if (!member || member.isBank) notFound();
+  const plate = plateFor(d, member.id);
   const s = standings(d).get(member.id)!;
   const bal = balances(d).get(member.id) ?? 0;
   const byId = new Map(d.members.map((m) => [m.id, m]));
@@ -46,6 +49,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-4">
+        {plate && <GuildPlate p={plate} />}
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
           <h1 className="h-display text-4xl font-semibold">{member.name}{titleOf(d, member.id) && <span className="ml-3 align-middle text-base font-normal text-ink-soft">★ {titleOf(d, member.id)}</span>}</h1>
@@ -113,7 +117,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
             <tbody>
               {[...h2h.entries()].sort((a, b) => b[1].w + b[1].d + b[1].l - (a[1].w + a[1].d + a[1].l)).map(([opp, r]) => (
                 <tr key={opp}>
-                  <td><PlayerLink dojo={dojo} slug={byId.get(opp)?.slug ?? opp} name={byId.get(opp)?.name ?? opp} title={titleOf(d, opp)} /></td>
+                  <td><PlayerLink dojo={dojo} slug={byId.get(opp)?.slug ?? opp} name={byId.get(opp)?.name ?? opp} title={titleOf(d, opp)} badge={materialOf(d, opp)} /></td>
                   <td className="num text-right">{r.w}-{r.d}-{r.l}</td>
                   <td className="text-right"><Delta v={r.net} /></td>
                 </tr>
@@ -147,7 +151,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
             {[...s.history].reverse().map((h) => (
               <tr key={h.matchId}>
                 <td className="num text-ink-soft">{h.playedOn.slice(5).split("-").reverse().join("/")}</td>
-                <td><PlayerLink dojo={dojo} slug={byId.get(h.opponent)?.slug ?? h.opponent} name={byId.get(h.opponent)?.name ?? h.opponent} title={titleOf(d, h.opponent)} /></td>
+                <td><PlayerLink dojo={dojo} slug={byId.get(h.opponent)?.slug ?? h.opponent} name={byId.get(h.opponent)?.name ?? h.opponent} title={titleOf(d, h.opponent)} badge={materialOf(d, h.opponent)} /></td>
                 <td><span className={`font-semibold ${h.result === "W" ? "text-ok" : h.result === "L" ? "text-shu" : "text-ink-soft"}`}>{h.result === "W" ? "Win" : h.result === "L" ? "Loss" : "Draw"}</span></td>
                 <td className="num text-right">{h.ipponsFor}–{h.ipponsAgainst}</td>
                 <td className="num text-right">{Math.round(h.expected * 100)}%</td>

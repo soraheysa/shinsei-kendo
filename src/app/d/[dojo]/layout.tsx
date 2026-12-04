@@ -22,11 +22,12 @@ export default async function DojoLayout({ children, params }: { children: React
       { label: "Challenges & Bet", href: `${base}/challenges`, badge: pendingChallenges },
       { label: "Ladder", href: base, exact: true },
       { label: "Achievements", href: `${base}/achievements` },
+      { label: "Quests", href: `${base}/quests` },
+      { label: "Guild Hall", href: `${base}/guild` },
     ] },
     { label: "SHC Market & Wallet", items: [
       { label: "Market", href: `${base}/shop` },
       { label: "Wallet", href: `${base}/wallet` },
-      { label: "Quests", href: `${base}/quests` },
     ] },
     { label: "More", items: [
       { label: "Kendo Game", href: `${base}/game` },

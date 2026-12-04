@@ -22,6 +22,7 @@ import { clubToday, incomeMemo, sortSemesters, validateSemesters, type Semester 
 import { activeTitles, awardId, seasonLine, seasonTitles, titleWinners, validateTitles, type TitleDef } from "@/lib/engine/season";
 import { validateCatalog, type AchievementDef } from "@/lib/engine/achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
+import { zodiacOf } from "@/lib/engine/plates";
 import { MAX_ACTIVE_QUESTS, QUEST_TYPES, abandonPenalty, holdsSlot, questType } from "@/lib/engine/quests";
 import { abandonsThisSemester } from "@/lib/questsData";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
@@ -813,6 +814,8 @@ async function saveProfile(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>,
     display_name: displayName, style: t("style"), kendo_since: str(f, "kendo_since") ? `${str(f, "kendo_since")}-01` : null,
   }).eq("id", memberId).eq("dojo_id", d.dojo.id);
   if (me) return { error: me.message };
+  // Plate fields (SQL 17). Kept separate so the profile still saves before that SQL runs.
+  await svc.from("members").update({ pronouns: (t("pronouns") ?? "")?.slice(0, 30) || null, zodiac: zodiacOf(t("date_of_birth")) }).eq("id", memberId).eq("dojo_id", d.dojo.id);
   const { error: de } = await svc.from("member_details").upsert({
     member_id: memberId, dojo_id: d.dojo.id, full_name: t("full_name"), phone: t("phone"), date_of_birth: t("date_of_birth"),
     student_id: t("student_id"), previous_dojo: t("previous_dojo"), emergency_name: t("emergency_name"),
@@ -1879,4 +1882,30 @@ export async function rentBogu(_: unknown, f: FormData): Promise<{ error?: strin
   await notifyMembers(d.dojo.id, [...embSeats(d, "head"), ...embSeats(d, "cfo")], `Bogu rental: ${me.name}`, `${q.periodName}, paid ${fmtNum(q.fee)} ${d.dojo.currency}. Please hand over a bogu set.`, `/d/${dojo}/admin/bogu`);
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: `Bogu rented for ${q.periodName} (${fmtNum(q.fee)} ${d.dojo.currency}). The EMB will hand it over.` };
+}
+
+
+/** A member uploads their plate photo (image, 3 MB max) to the public avatars bucket. */
+export async function uploadAvatar(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
+  const dojo = str(f, "dojo");
+  const d = await loadDojo(dojo);
+  if (!d || d.mode !== "live" || !d.me?.memberId) return { error: "Sign in as a member first." };
+  const svc = supabaseService();
+  if (f.get("remove") === "1") {
+    await svc.from("members").update({ avatar_path: null }).eq("id", d.me.memberId);
+    revalidatePath(`/d/${dojo}`, "layout");
+    return { ok: "Photo removed." };
+  }
+  const file = f.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Pick a photo." };
+  if (file.size > 3 * 1024 * 1024) return { error: "Photo must be 3 MB or smaller." };
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return { error: "Use a JPG, PNG, WebP or GIF." };
+  const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+  const path = `${d.dojo.id}/${d.me.memberId}-${Date.now()}.${ext}`;
+  const { error } = await svc.storage.from("avatars").upload(path, file, { contentType: file.type, upsert: false });
+  if (error) return { error: error.message.includes("not found") ? "Run SQL 17 (guild plates) in Supabase first." : error.message };
+  const { error: me } = await svc.from("members").update({ avatar_path: path }).eq("id", d.me.memberId);
+  if (me) return { error: me.message.includes("avatar_path") ? "Run SQL 17 (guild plates) in Supabase first." : me.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Photo saved." };
 }

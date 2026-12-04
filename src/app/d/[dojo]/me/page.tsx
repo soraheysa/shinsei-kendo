@@ -1,3 +1,6 @@
+import { GuildPlate } from "@/components/GuildPlate";
+import { plateFor } from "@/lib/plateData";
+import { AvatarForm } from "./AvatarForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
@@ -24,6 +27,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
   const m = d.members.find((x) => x.id === memberId)!;
   const det = d.details.find((x) => x.memberId === memberId);
   const v = profileValues(d, memberId);
+  const plate = plateFor(d, memberId);
   const myClaims = d.gradeClaims.filter((c) => c.memberId === memberId);
   const pendingClaim = myClaims.find((c) => c.status === "pending");
   const lastDecided = myClaims.find((c) => c.status === "approved" || c.status === "rejected");
@@ -39,6 +43,16 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
       </div>
       {demo && <Notice>Preview only: editing opens once the database is connected.</Notice>}
       {!demo && missing.length > 0 && <Notice tone="warn">Please add your {missing.join(" and ")}.</Notice>}
+      {plate && (
+        <section id="plate" className="card grid items-center gap-5 p-5 sm:grid-cols-[auto_1fr]">
+          <GuildPlate p={plate} />
+          <div className="space-y-2">
+            <h2 className="h-display text-xl font-semibold">My guild plate</h2>
+            <p className="text-sm text-ink-soft">The material follows your grade; a board seat adds a border. Pronouns and date of birth are set below; only your star sign is shown. <Link className="underline" href={`/d/${dojo}/guild`}>See the Guild Hall</Link>.</p>
+            <AvatarForm dojo={dojo} has={!!m.avatarUrl} disabled={demo} />
+          </div>
+        </section>
+      )}
       <ProfileForm dojo={dojo} v={v} disabled={demo} />
       <section id="title" className="card space-y-3 p-5">
         <h2 className="h-display text-xl font-semibold">My titles</h2>

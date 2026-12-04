@@ -155,3 +155,9 @@ The platform now covers the ladder, live shiai recording, SHC with decay and buy
 - **Bogu status**: Admin → Bogu status lists everyone with a bogu switch and a "since" date (`members.bogu_since`). Owner, admin and BoT edit it. Shiaisha/non-shiaisha levels follow the switch.
 - **Bogu rental** (Market): `shc.boguRent` = [100, 300] per semester for the first two semesters from `bogu_since` (4-month blocks if no calendar), one rental per semester, paid at once; stored as an `inventory_moves` row (`category bogu_rent`, `reason bogu_rent:<semester>`). EMB Head/CFO are notified to hand the set over.
 - **Backlog (Sò, pipeline)**: a check-in feature so non-bogu members can stop SHC decay, possibly with SHC check-in rewards.
+
+## 7h. Guild plates (2026-12-04)
+- Every member has a plate (`components/GuildPlate.tsx`, `engine/plates.ts`): photo, pronouns, display name, grade, Elo, star sign. Material by grade: wood (3 kyu and below / ungraded), ceramic (2–1 kyu), bronze (shodan), silver (2 dan), gold (3 dan), platinum (4 dan), celestial (5 dan+). Textures and sheen are CSS (`.mat-*` in globals.css), echoing the SHC note design in Figma (gold, fine lines, red seal).
+- Board seat border: colour per board (EMB red, BoT green, BoA blue) from the highest seat (ties: BoT, BoA, EMB); member = single line, deputy/CFO = double, head = ornate with glow and crests, plus a rank ribbon.
+- A material-only badge (`MaterialBadge`) follows names via `PlayerLink badge=`. Guild Hall page lists all plates.
+- `members.pronouns`, `members.avatar_path` (public `avatars` bucket), `members.zodiac` (star sign only, derived from the birth date on profile save; birth date stays private). SQL 0016 (= sql-setup 17).
