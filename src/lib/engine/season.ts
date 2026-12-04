@@ -43,16 +43,24 @@ export interface TitleDef {
   chance?: { op: "under" | "over"; pct: number } | null;
   /** Ippon only: one strike (men, kote, do, tsuki); empty = all ippon. */
   target?: string | null;
+  /** Instead of the top member only: everyone who reaches at least this value gets the title (Sò, 2026-12-04). */
+  min?: number | null;
 }
 
 /** Plain-words description of a title's criterion, e.g. "Most wins with under 35% win chance". */
 export function describeTitle(t: TitleDef): string {
   const m = titleMetricOf(t.metric);
   if (!m) return t.metric;
-  if (m.chance && t.chance) return `${m.label} with ${t.chance.op} ${t.chance.pct}% win chance`;
-  if (m.target && t.target) return `Most ${TITLE_TARGETS.find(([k]) => k === t.target)?.[1] ?? t.target} ippon scored`;
-  return m.label;
+  const base = m.chance && t.chance ? `${m.label} with ${t.chance.op} ${t.chance.pct}% win chance` : m.target && t.target ? `Most ${TITLE_TARGETS.find(([k]) => k === t.target)?.[1] ?? t.target} ippon scored` : m.label;
+  if (m.manual || t.min == null) return base;
+  return `${titleMinLabel(t.metric)}: ${t.min} or more${t.chance ? ` (win chance ${t.chance.op} ${t.chance.pct}%)` : ""}${t.target ? ` (${TITLE_TARGETS.find(([k]) => k === t.target)?.[1] ?? t.target} only)` : ""}`;
 }
+
+/** What a threshold counts, e.g. "Elo gained over the season". */
+export const titleMinLabel = (metric: string) => ({
+  rating: "Elo at season end", peak: "Highest Elo reached", gain: "Elo gained over the season", loss: "Elo lost over the season",
+  wins: "Wins", draws: "Draws", losses: "Losses", ippons: "Ippon scored", bouts: "Bouts", fulltime: "Drawn-out bouts", upsets: "Wins with under 35% win chance",
+} as Record<string, string>)[metric] ?? metric;
 
 export const DEFAULT_TITLES: TitleDef[] = [
   { key: "champion", name: "Season Champion", metric: "rating" },
@@ -89,6 +97,7 @@ export function validateTitles(list: TitleDef[]): string | null {
     if (!titleMetricOf(t.metric)) return `${t.name}: pick how it is won.`;
     if (t.anytime && t.metric !== "manual") return `${t.name}: only board-picked titles can be given at any time.`;
     if (t.chance && !(t.chance.pct > 0 && t.chance.pct < 100)) return `${t.name}: the win chance must be between 1 and 99%.`;
+    if (t.min != null && !(Number.isFinite(t.min) && t.min > 0)) return `${t.name}: the amount must be above 0.`;
     if (t.target && !TITLE_TARGETS.some(([k]) => k === t.target)) return `${t.name}: pick men, kote, dō or tsuki.`;
   }
   return null;
@@ -147,6 +156,7 @@ export function titleWinners(titles: TitleDef[], lines: SeasonLine[]): Record<st
   for (const t of titles) {
     if (t.metric === "manual") continue;
     const val = (l: SeasonLine) => titleValue(t, l);
+    if (t.min != null) { out[t.key] = active.filter((l) => val(l) >= t.min!).map((l) => l.id); continue; }
     const best = Math.max(...active.map(val));
     out[t.key] = active.length && best > 0 ? active.filter((l) => val(l) === best).map((l) => l.id) : [];
   }
