@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector } from "./quests";
+import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen } from "./quests";
 
 describe("quests", () => {
   it("abandoning is free 3 times, then 10% of the reward", () => {
@@ -53,5 +53,19 @@ describe("donation units and chore weeks", () => {
     expect(choreWeekOver("2026-12-01T03:00:00Z", new Date("2026-12-08T02:59:00Z"))).toBe(false);
     expect(choreWeekOver("2026-12-01T03:00:00Z", new Date("2026-12-08T03:00:00Z"))).toBe(true);
     expect(choreWeekLabel("2026-12-01T03:00:00Z")).toBe("2026-12-08");
+  });
+});
+
+describe("taikai quests", () => {
+  it("is its own type with goals", () => {
+    expect(questType("taikai").label).toBe("Taikai");
+    expect(questSubtype("taikai", "podium")).toBe("Reach the podium");
+    expect(isTaikai({ category: "taikai" })).toBe(true);
+    expect(questType("nope").key).toBe("chore");
+  });
+  it("opens for reporting on the tournament day", () => {
+    expect(taikaiOpen({ eventOn: "2027-01-10" }, "2027-01-09")).toBe(false);
+    expect(taikaiOpen({ eventOn: "2027-01-10" }, "2027-01-10")).toBe(true);
+    expect(taikaiOpen({ eventOn: null }, "2026-12-05")).toBe(true);
   });
 });

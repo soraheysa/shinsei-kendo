@@ -26,7 +26,7 @@ import { needText } from "@/components/Achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
 import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, myShare, poolProblem, randomOpponent, randomTeams, teamGroup, unevenShares, unevenTeams } from "@/lib/engine/matchmaking";
-import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, perUnit, postingFee, questType, unitName, type PostedAs } from "@/lib/engine/quests";
+import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, isTaikai, perUnit, postingFee, taikaiOpen, questType, unitName, type PostedAs } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { withShc } from "@/lib/shcData";
 import { questApprovers, refLink, refOf } from "@/lib/pendingData";
@@ -2166,7 +2166,7 @@ const admins = (d: Dojo) => d.members.filter((m) => !m.isBank && (m.role === "ow
 /** The board wallet that pays a board quest (null for club and personal quests). */
 const questWallet = (d: Dojo, postedAs: string) => (["emb", "boa", "bot"].includes(postedAs) ? boardWallet(d, postedAs) : null);
 
-function questFields(f: FormData) {
+function questFields(f: FormData, d?: Dojo) {
   const title = str(f, "title"), reward = Math.floor(Number(str(f, "reward").replace(/,/g, "")));
   if (!title) throw new Error("Give the quest a title.");
   if (!(reward > 0)) throw new Error("Set a reward above 0.");
@@ -2175,8 +2175,17 @@ function questFields(f: FormData) {
   const subtype = questType(category).subtypes.some((s) => s.key === sub) ? sub : null;
   if (category === "bounty" && !subtype) throw new Error("Pick what the bounty is for: a win against the player, or an ippon on them.");
   // A bounty pays once, to the first fighter who meets it.
-  const q: { title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; unit_label?: string | null; max_units?: number | null } =
-    { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: category !== "bounty" && f.get("repeatable") === "on", category, subtype };
+  const q: { title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; unit_label?: string | null; max_units?: number | null; for_members?: string[]; event_on?: string | null } =
+    { title: title.slice(0, 120), description: str(f, "description").slice(0, 1000) || null, reward, repeatable: category !== "bounty" && category !== "taikai" && f.get("repeatable") === "on", category, subtype };
+  // A taikai quest is for the members the board picks (Sò, 2026-12-05), each paid once, with an optional tournament day.
+  if (category === "taikai") {
+    const ids = [...new Set(f.getAll("for").map(String))].filter((id) => !d || d.members.some((m) => m.id === id && isListed(m)));
+    if (!ids.length) throw new Error("Pick the members this tournament quest is for.");
+    const on = str(f, "event_on");
+    if (on && !/^\d{4}-\d{2}-\d{2}$/.test(on)) throw new Error("Use a date for the tournament day.");
+    q.for_members = ids;
+    q.event_on = on || null;
+  }
   // A donation quest pays per unit (Sò, 2026-12-04): reward is per unit, with an optional cap on units.
   if (category === "donation") {
     const max = Math.floor(Number(str(f, "max_units").replace(/,/g, "")));
@@ -2186,7 +2195,26 @@ function questFields(f: FormData) {
   return q;
 }
 const NEED_SQL21 = "Run SQL 21 (donation units) in Supabase first.";
-const sqlErr = (m: string) => (/unit/.test(m) ? NEED_SQL21 : m);
+const NEED_SQL27 = "Run SQL 27 (taikai quests) in Supabase first.";
+const sqlErr = (m: string) => (/for_members|event_on/.test(m) ? NEED_SQL27 : /unit/.test(m) ? NEED_SQL21 : m);
+
+/** What a taikai quest's board wallet must cover: the reward for every member it's for. */
+const questCost = (q: { reward: number; category: string; for_members?: string[]; forMembers?: string[] }) =>
+  isTaikai(q) ? q.reward * Math.max(1, (q.for_members ?? q.forMembers ?? []).length) : q.reward;
+
+/**
+ * Hand a taikai quest to its members (Sò, 2026-12-05): each one who isn't on it yet (and hasn't been paid for it)
+ * gets it as an active quest and a notification. Runs when the quest goes up and when members are added.
+ */
+async function giveTaikai(d: Dojo, dojo: string, t: { id: string; title: string; reward: number }, memberIds: string[], by: string) {
+  const svc = supabaseService();
+  const fresh = memberIds.filter((id) => !d.taskClaims.some((c) => c.taskId === t.id && c.memberId === id && ["active", "pending", "approved"].includes(c.status)));
+  if (!fresh.length) return 0;
+  const { error } = await svc.from("task_claims").insert(fresh.map((id) => ({ dojo_id: d.dojo.id, task_id: t.id, member_id: id, status: "active", assigned_by: by })));
+  if (error) throw new Error(error.message);
+  await notifyMembers(d.dojo.id, fresh, `Taikai quest: ${t.title}`, `+${fmtNum(t.reward)} ${d.dojo.currency} when it's confirmed.`, `/d/${dojo}/quests`);
+  return fresh.length;
+}
 
 /**
  * Post a quest (Sò, 2026-12-04).
@@ -2199,8 +2227,9 @@ const sqlErr = (m: string) => (/unit/.test(m) ? NEED_SQL21 : m);
 export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   return tryState(async () => {
     const { dojo, d, me } = await questCtx(f);
-    const q = questFields(f);
+    const q = questFields(f, d);
     const as = (["self", "emb", "boa", "bot", "club"].includes(str(f, "as")) ? str(f, "as") : "self") as PostedAs;
+    if (q.category === "taikai" && as === "self") throw new Error("Taikai quests are posted for a board or the club, not as a personal quest.");
     const admin = isAdmin(me);
     const svc = supabaseService();
     const row: Record<string, unknown> = { dojo_id: d.dojo.id, ...q, created_by: me.profileId, posted_as: as, poster_member: me.memberId };
@@ -2236,12 +2265,17 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
         const w = questWallet(d, as);
         if (!w) throw new Error("Run SQL 19 (board wallets) in Supabase first.");
         const have = balances(d).get(w.id) ?? 0;
-        if (q.reward > have) throw new Error(`The ${w.name} has ${fmtNum(have)} ${d.dojo.currency}, not enough for a ${fmtNum(q.reward)} reward. Ask an admin to fund it, or send ${d.dojo.currency} to it from your wallet.`);
+        const cost = questCost(q);
+        if (cost > have) throw new Error(`The ${w.name} has ${fmtNum(have)} ${d.dojo.currency}, not enough for ${cost === q.reward ? `a ${fmtNum(q.reward)} reward` : `${fmtNum(cost)} (${fmtNum(q.reward)} for each of ${q.for_members!.length} members)`}. Ask an admin to fund it, or send ${d.dojo.currency} to it from your wallet.`);
       }
       row.approval = admin ? "approved" : "pending";
       if (!admin) note = as === "club" ? " It goes on the board once a board Head, the owner or an admin approves." : ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} (or the owner or an admin) approves.`;
       const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
       if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
+      if (row.approval === "approved" && q.for_members) {
+        const n = await giveTaikai(d, dojo, { id: task.id, ...q }, q.for_members, me.profileId);
+        note = ` Given to ${n} member${n === 1 ? "" : "s"}.`;
+      }
       if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, refLink(`/d/${dojo}/quests#approve-${task.id}`, "quest_post", task.id));
     }
     revalidatePath(`/d/${dojo}`, "layout");
@@ -2257,9 +2291,10 @@ async function decideQuestPost(f: FormData, ok: boolean) {
   if (t.posterMember === me.memberId) throw new Error("Someone else approves a quest you proposed.");
   if (!questApprovers(d, t.postedAs, t.posterMember).includes(me.memberId)) throw new Error(t.postedAs === "club" ? "A board Head, the owner or an admin approves club quests." : `Only the Head of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"} (or the owner or an admin) approves this.`);
   const w = questWallet(d, t.postedAs);
-  if (ok && w && (balances(d).get(w.id) ?? 0) < t.reward) throw new Error(`The ${w.name} can't cover the ${fmtNum(t.reward)} reward right now. Fund it first.`);
+  if (ok && w && (balances(d).get(w.id) ?? 0) < questCost(t)) throw new Error(`The ${w.name} can't cover the ${fmtNum(questCost(t))} ${isTaikai(t) ? "in rewards" : "reward"} right now. Fund it first.`);
   const svc = supabaseService();
   await svc.from("tasks").update({ approval: ok ? "approved" : "rejected", active: ok, approved_by: me.profileId }).eq("id", t.id);
+  if (ok && isTaikai(t)) await giveTaikai(d, dojo, t, t.forMembers, me.profileId);
   if (t.posterMember) {
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", t.posterMember).maybeSingle();
     await notify(d.dojo.id, prof?.profile_id, ok ? "Quest approved" : "Quest not approved", t.title, `/d/${dojo}/quests`);
@@ -2277,7 +2312,7 @@ export async function updateTask(_: unknown, f: FormData): Promise<{ error?: str
     const t = d.tasks.find((x) => x.id === str(f, "id"));
     if (!t) throw new Error("Quest not found.");
     if (!canManageQuest(d, t, me)) throw new Error("You can't edit this quest.");
-    const q = questFields(f);
+    const q = questFields(f, d);
     if (t.postedAs === "self") {
       // What's held is fixed: the reward, and for a donation quest the per-unit pay and the unit cap.
       if (perUnit(t) !== perUnit(q)) throw new Error("A personal quest can't switch to or from Donation: withdraw it and post a new one.");
@@ -2285,11 +2320,20 @@ export async function updateTask(_: unknown, f: FormData): Promise<{ error?: str
       if (perUnit(t)) q.max_units = t.maxUnits;
     }
     if ((t.category === "bounty") !== (q.category === "bounty")) throw new Error("A bounty stays a bounty: post a new quest instead.");
+    if (isTaikai(t) !== isTaikai(q)) throw new Error("A taikai quest stays a taikai quest: post a new quest instead.");
     if (!perUnit(q) && t.unitLabel) Object.assign(q, { unit_label: null, max_units: null });
     const { error } = await svc().from("tasks").update(q).eq("id", t.id);
     if (error) throw new Error(sqlErr(error.message));
+    let note = "";
+    if (q.for_members) {
+      // Members taken off the list drop the quest (free) unless they already reported it; new ones get it.
+      const dropped = d.taskClaims.filter((c) => c.taskId === t.id && c.status === "active" && !q.for_members!.includes(c.memberId)).map((c) => c.id);
+      if (dropped.length) await svc().from("task_claims").update({ status: "abandoned", decided_at: new Date().toISOString(), penalty: 0 }).in("id", dropped);
+      const added = t.active && t.approval === "approved" ? await giveTaikai(d, dojo, t, q.for_members, me.profileId) : 0;
+      if (added || dropped.length) note = ` ${[added ? `Given to ${added} more` : "", dropped.length ? `taken from ${dropped.length}` : ""].filter(Boolean).join(", ")}.`;
+    }
     revalidatePath(`/d/${dojo}`, "layout");
-    return "Saved.";
+    return `Saved.${note}`;
   });
 }
 const svc = () => supabaseService();
@@ -2331,17 +2375,19 @@ export async function deleteTask(f: FormData) {
 
 const questDone = (d: Dojo, taskId: string, memberId: string) =>
   d.taskClaims.some((c) => c.taskId === taskId && c.memberId === memberId && ["active", "pending", "approved"].includes(c.status));
-const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.memberId === memberId && holdsSlot(c.status)).length;
+/** Taikai quests don't take one of the 3 slots (Sò, 2026-12-05). */
+const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.memberId === memberId && holdsSlot(c.status) && !isTaikai(d.tasks.find((t) => t.id === c.taskId) ?? { category: "" })).length;
 
 /** Can this member take this quest? Returns a reason when not. */
-function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null; category: string }, memberId: string, who: string): string | null {
+function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null; category: string; forMembers: string[] }, memberId: string, who: string, assigning = false): string | null {
   if (!t.active || t.approval !== "approved") return "That quest is off the board.";
+  if (isTaikai(t) && !assigning && !t.forMembers.includes(memberId)) return "This taikai quest is only for the members picked for the tournament.";
   if (t.category === "bounty") return "A bounty isn't picked: a recorded bout that meets it claims it for you, and the bounty giver confirms.";
   if (t.postedAs === "self" && t.posterMember === memberId) return "You can't take your own quest.";
   if (t.postedAs === "self" && d.taskClaims.some((c) => c.taskId === t.id && holdsSlot(c.status))) return "Someone is already on this quest.";
   if (d.taskClaims.some((c) => c.taskId === t.id && c.memberId === memberId && holdsSlot(c.status))) return `${who} already on this quest.`;
   if (!t.repeatable && questDone(d, t.id, memberId)) return `${who} already done this quest.`;
-  if (slotsUsed(d, memberId) >= MAX_ACTIVE_QUESTS) return `${who} already on ${MAX_ACTIVE_QUESTS} quests. Finish or abandon one first.`;
+  if (!isTaikai(t) && slotsUsed(d, memberId) >= MAX_ACTIVE_QUESTS) return `${who} already on ${MAX_ACTIVE_QUESTS} quests. Finish or abandon one first.`;
   return null;
 }
 
@@ -2367,9 +2413,16 @@ export async function assignQuest(_: unknown, f: FormData): Promise<{ error?: st
     const t = d.tasks.find((x) => x.id === str(f, "task"));
     const m = d.members.find((x) => x.id === str(f, "member") && isListed(x));
     if (!t || !m) throw new Error("Pick a quest and a member.");
-    const p = pickProblem(d, t, m.id, `${m.name} is`);
+    const p = pickProblem(d, t, m.id, `${m.name} is`, true);
     if (p) throw new Error(p.replace(" is already done", " has already done"));
     const svc = supabaseService();
+    // Giving a taikai quest to someone adds them to the members it's for.
+    if (isTaikai(t) && !t.forMembers.includes(m.id)) {
+      const w = questWallet(d, t.postedAs);
+      if (w && (balances(d).get(w.id) ?? 0) < t.reward * (t.forMembers.length + 1)) throw new Error(`The ${w.name} can't cover another ${fmtNum(t.reward)} reward. Fund it first.`);
+      const { error: fe } = await svc.from("tasks").update({ for_members: [...t.forMembers, m.id] }).eq("id", t.id);
+      if (fe) throw new Error(sqlErr(fe.message));
+    }
     const { error } = await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: m.id, status: "active", assigned_by: me.profileId });
     if (error) throw new Error(error.message);
     const { data: prof } = await svc.from("members").select("profile_id").eq("id", m.id).maybeSingle();
@@ -2394,6 +2447,7 @@ export async function finishQuest(_: unknown, f: FormData): Promise<{ error?: st
   return tryState(async () => {
     const { dojo, d, me, c, t } = await myClaim(f, "active");
     if (isChore(t) && !choreWeekOver(c.createdAt)) throw new Error(`This chore's week runs to ${choreWeekLabel(c.createdAt)}. Report it after that.`);
+    if (isTaikai(t) && !taikaiOpen(t, clubToday())) throw new Error(`Report this after the tournament on ${t.eventOn}.`);
     const upd: Record<string, unknown> = { status: "pending", note: str(f, "note").slice(0, 300) || null, done_at: new Date().toISOString() };
     if (perUnit(t)) {
       // How many units were donated (Sò, 2026-12-04): one report covers them all.
@@ -2414,7 +2468,8 @@ export async function finishQuest(_: unknown, f: FormData): Promise<{ error?: st
 /** The member drops a quest. Free 3 times a semester, then 10% of the reward. */
 export async function abandonQuest(f: FormData) {
   const { dojo, d, me, c, t } = await myClaim(f, "active");
-  const penalty = abandonPenalty(t?.reward ?? 0, abandonsThisSemester(d, me.memberId!));
+  // Dropping a taikai quest (can't make the tournament) is free (Sò, 2026-12-05).
+  const penalty = t && isTaikai(t) ? 0 : abandonPenalty(t?.reward ?? 0, abandonsThisSemester(d, me.memberId!));
   const svc = supabaseService();
   const { data: upd } = await svc.from("task_claims").update({ status: "abandoned", decided_at: new Date().toISOString(), penalty }).eq("id", c.id).eq("status", "active").select("id");
   if (!upd?.length) throw new Error("That quest has changed. Refresh the page.");

@@ -1,10 +1,11 @@
 import { isAdmin, isLevel3, type DojoData, type Role } from "./data";
 import { seasonStartOf } from "./achievementsData";
+import { isTaikai } from "./engine/quests";
 
-/** Quests a member abandoned this semester (the free-abandon count resets every semester). */
+/** Quests a member abandoned this semester (the free-abandon count resets every semester). Dropping a taikai quest is free and not counted. */
 export function abandonsThisSemester(d: DojoData, memberId: string) {
   const from = seasonStartOf(d) ?? "0000";
-  return d.taskClaims.filter((c) => c.memberId === memberId && c.status === "abandoned" && (c.decidedAt ?? c.createdAt).slice(0, 10) >= from).length;
+  return d.taskClaims.filter((c) => c.memberId === memberId && c.status === "abandoned" && !isTaikai(d.tasks.find((t) => t.id === c.taskId) ?? { category: "" }) && (c.decidedAt ?? c.createdAt).slice(0, 10) >= from).length;
 }
 
 /**
