@@ -12,6 +12,10 @@ export const QUEST_TYPES: { key: string; label: string; icon: string; color: str
   { key: "donation", label: "Donation", icon: "🎁", color: "#9D174D", subtypes: [
     { key: "equipment", label: "Kendogi & equipment", icon: "🥋" }, { key: "creative", label: "Creative work", icon: "🎨" }, { key: "food", label: "Food & drink", icon: "🍱" }, { key: "other", label: "Others", icon: "📦" },
   ] },
+  // A tournament outside the club (Sò, 2026-12-05): the board picks which members it's for, and each one is paid once.
+  { key: "taikai", label: "Taikai", icon: "🏆", color: "#A16207", band: "linear-gradient(120deg, #3B2A05 0%, #8A5A07 40%, #C9971A 75%, #F2C94C 100%)", subtypes: [
+    { key: "enter", label: "Enter & fight", icon: "🎌" }, { key: "win", label: "Win a bout", icon: "⚔️" }, { key: "podium", label: "Reach the podium", icon: "🥇" }, { key: "spirit", label: "Fighting spirit award", icon: "🔥" }, { key: "other", label: "Other goal", icon: "🏯" },
+  ] },
   // A bounty on a player (Sò, 2026-12-04): settles itself from recorded bouts, nobody picks or confirms it.
   { key: "bounty", label: "Bounty", icon: "🎯", color: "#D7141F", band: "linear-gradient(120deg, #5C0610 0%, #B30F1C 40%, #E8202A 70%, #FF5A1F 100%)", subtypes: [
     { key: "win", label: "Win against", icon: "⚔️" }, { key: "ippon", label: "Ippon on", icon: "💥" },
@@ -35,6 +39,15 @@ export const choreWeekEnd = (takenAt: string) => new Date(new Date(takenAt).getT
 export const choreWeekOver = (takenAt: string, now = new Date()) => now >= choreWeekEnd(takenAt);
 /** The week's last day for display (Vietnam date). */
 export const choreWeekLabel = (takenAt: string) => new Date(choreWeekEnd(takenAt).getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Taikai quests (Sò, 2026-12-05): member-specific quests for a tournament outside the club. Only the members
+ * picked for it can hold it, they get it straight away (no picking), it doesn't take one of their 3 quest slots,
+ * dropping it is free, and it can be reported from the tournament day on.
+ */
+export const isTaikai = (t: { category: string }) => t.category === "taikai";
+/** Can this taikai quest be reported yet? (today and eventOn are Vietnam dates, YYYY-MM-DD) */
+export const taikaiOpen = (t: { eventOn?: string | null }, today: string) => !t.eventOn || today >= t.eventOn;
 
 export const MAX_ACTIVE_QUESTS = 3;
 export const FREE_ABANDONS = 3;

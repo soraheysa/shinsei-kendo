@@ -6,7 +6,7 @@ import { QUEST_TYPES, questType } from "@/lib/engine/quests";
 type S = { error?: string; ok?: string };
 const Msg = ({ s }: { s: S }) => (<>{s?.error && <p className="w-full text-sm text-shu">{s.error}</p>}{s?.ok && <p className="w-full text-sm text-ok">{s.ok}</p>}</>);
 
-export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string; unitLabel?: string | null; maxUnits?: number | null }
+export interface QuestInfo { id: string; title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; postedAs?: string; unitLabel?: string | null; maxUnits?: number | null; forMembers?: string[]; eventOn?: string | null }
 
 /** A tappable icon tile backed by a radio input (Sò, 2026-12-04: icons instead of dropdowns). */
 function Tile({ name, value, checked, onChange, icon, label, small, color }: { name: string; value: string; checked: boolean; onChange: () => void; icon: string; label: string; small?: boolean; color?: string }) {
@@ -19,13 +19,18 @@ function Tile({ name, value, checked, onChange, icon, label, small, color }: { n
   );
 }
 
-export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC", players = [] }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string; players?: { id: string; name: string }[] }) {
+export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC", players = [], roster = players }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string; players?: { id: string; name: string }[]; roster?: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(quest ? updateTask : createTask, {} as S);
   const [cat, setCat] = useState(quest?.category ?? "stamina");
   const [as, setAs] = useState(quest?.postedAs ?? postAs?.[0]?.key ?? "self");
   const [reward, setReward] = useState(quest?.reward ?? 0);
   const [maxUnits, setMaxUnits] = useState(quest?.maxUnits ?? 0);
-  const personal = as === "self";
+  // Taikai quests are for the members the board picks (Sò, 2026-12-05), never personal.
+  const taikai = cat === "taikai";
+  const [picked, setPicked] = useState<string[]>(quest?.forMembers ?? []);
+  const boardAs = postAs?.filter((o) => o.key !== "self") ?? [];
+  const asShown = taikai && as === "self" ? boardAs[0]?.key ?? "self" : as;
+  const personal = asShown === "self";
   // A donation quest pays per unit (Sò, 2026-12-04); a personal one holds the reward for every unit it can pay.
   const donation = cat === "donation";
   const hold = donation ? reward * maxUnits : reward;
@@ -39,22 +44,22 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
       {quest && <input type="hidden" name="id" value={quest.id} />}
       {!quest && postAs && (
         <label className="space-y-1 sm:col-span-2">Post as
-          <select name="as" className="input" value={as} onChange={(e) => setAs(e.target.value)}>
-            {postAs.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          <select name="as" className="input" value={asShown} onChange={(e) => setAs(e.target.value)}>
+            {(taikai ? boardAs : postAs).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
         </label>
       )}
       <fieldset className="space-y-1 sm:col-span-2">
         <legend>Type</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {QUEST_TYPES.filter((t) => !quest || (t.key === "bounty") === (quest.category === "bounty")).map((t) => (
+          {QUEST_TYPES.filter((t) => (!quest || ((t.key === "bounty") === (quest.category === "bounty") && (t.key === "taikai") === (quest.category === "taikai"))) && (t.key !== "taikai" || !!quest || boardAs.length > 0)).map((t) => (
             <Tile key={t.key} name="category" value={t.key} checked={cat === t.key} onChange={() => { setCat(t.key); setSub(t.subtypes[0]?.key ?? ""); }} icon={t.icon} label={t.label} color={t.color} />
           ))}
         </div>
       </fieldset>
       {subs.length > 0 && (
         <fieldset className="space-y-1 sm:col-span-2" key={cat}>
-          <legend>{cat === "bounty" ? "Bounty for" : "Kind"}</legend>
+          <legend>{cat === "bounty" ? "Bounty for" : taikai ? "Goal" : "Kind"}</legend>
           <div className="flex flex-wrap gap-2">
             {subs.map((x) => <Tile key={x.key} small name="subtype" value={x.key} checked={sub === x.key} onChange={() => setSub(x.key)} icon={x.icon ?? "•"} label={x.label} />)}
           </div>
@@ -69,7 +74,25 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
           <span className="block text-xs text-ink-soft">Nobody picks a bounty: the first fighter whose recorded bout meets it gets the claim, and you (the giver) confirm it.</span>
         </label>
       )}
-      <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder="e.g. 300 hayasuburi after practice" required maxLength={120} /></label>
+      {taikai && (
+        <>
+          <fieldset className="space-y-1 sm:col-span-2">
+            <legend>For these members <span className="text-xs text-ink-soft">({picked.length} picked; each gets it straight away and is paid once)</span></legend>
+            <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-line p-2">
+              {roster.map((p) => {
+                const on = picked.includes(p.id);
+                return (
+                  <label key={p.id} className={`press cursor-pointer rounded-full border px-2.5 py-1 text-xs ${on ? "border-brand bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-semibold" : "border-line"}`}>
+                    <input type="checkbox" name="for" value={p.id} checked={on} onChange={() => setPicked(on ? picked.filter((x) => x !== p.id) : [...picked, p.id])} className="sr-only" />{p.name}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+          <label className="space-y-1 sm:col-span-2">Tournament day (optional)<input name="event_on" type="date" className="input" defaultValue={quest?.eventOn ?? ""} /><span className="block text-xs text-ink-soft">Members can report it from this day on.</span></label>
+        </>
+      )}
+      <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder={taikai ? "e.g. Saigon Open 2027: fight in the individual division" : "e.g. 300 hayasuburi after practice"} required maxLength={120} /></label>
       <label className="space-y-1 sm:col-span-2">Details<textarea name="description" className="input" rows={3} defaultValue={quest?.description ?? ""} placeholder="What counts as done, who to show it to, deadline…" maxLength={1000} /></label>
       {donation && (
         <>
@@ -81,6 +104,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
       {personal
         ? <p className="self-end pb-2 text-xs text-ink-soft">{quest ? `A personal quest's reward${donation ? " and unit cap are" : " is"} fixed once posted. It pays out once.` : <>Paid from your wallet: <b className="num">{hold.toLocaleString("en-US")}</b> held for the reward{donation ? <> ({reward.toLocaleString("en-US")} × {maxUnits || 0} units)</> : null} + <b className="num">{fee.toLocaleString("en-US")}</b> fee ({Math.round(feeRate * 100)}%) = <b className="num">{(hold + fee).toLocaleString("en-US")}</b> {currency}{balance != null && hold + fee > balance ? <span className="text-shu"> (you have {balance.toLocaleString("en-US")})</span> : null}. Pays out once{donation ? "; units you don't confirm come back to you" : ""}; withdraw it before anyone takes it to get the reward back.</>}</p>
         : cat === "bounty" ? <p className="self-end pb-2 text-xs text-ink-soft">A bounty pays once.</p>
+        : taikai ? <p className="self-end pb-2 text-xs text-ink-soft">Pays each picked member once: <b className="num">{(reward * picked.length).toLocaleString("en-US")}</b> {currency} in all if everyone makes it.</p>
         : <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" name="repeatable" defaultChecked={quest?.repeatable} /> Can be done more than once</label>}
       <button className="btn btn-primary sm:col-span-2" disabled={pending}>{quest ? "Save quest" : "Post quest"}</button>
       <Msg s={state} />

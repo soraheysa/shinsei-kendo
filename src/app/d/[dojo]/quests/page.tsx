@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, isAdmin, standings, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, perUnit, questSubtype, questType, unitName } from "@/lib/engine/quests";
+import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, questSubtype, questType, unitName } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
+import { clubToday } from "@/lib/engine/semester";
 import { AssignQuest, FinishQuest, PickQuest, QuestEditor } from "./forms";
 
 /** The plate a quest sits on: brand band with its type, the reward as a stamp. */
@@ -31,7 +32,7 @@ function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: strin
         {t.description && <p className="whitespace-pre-line text-sm text-ink-soft">{t.description}</p>}
         <p className="text-xs text-ink-soft">
           <span className="mr-1 rounded-full border border-line px-1.5 font-semibold text-ink">{POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "Club"}</span>
-          {poster ? `Posted by ${poster} · ` : ""}{perUnit(t) ? `Pays per ${unitName(t)}${t.maxUnits ? `, up to ${t.maxUnits}` : ""} · ` : ""}{t.category === "bounty" ? "First to collect, pays once" : t.postedAs === "self" ? "One taker, pays once" : isChore(t) ? `Weekly: confirmed after each week${t.repeatable ? ", can be taken again" : ""}` : t.repeatable ? "Can be done more than once" : "Once per member"}
+          {poster ? `Posted by ${poster} · ` : ""}{perUnit(t) ? `Pays per ${unitName(t)}${t.maxUnits ? `, up to ${t.maxUnits}` : ""} · ` : ""}{t.category === "bounty" ? "First to collect, pays once" : isTaikai(t) ? `For ${t.forMembers.length} member${t.forMembers.length === 1 ? "" : "s"}, each paid once` : t.postedAs === "self" ? "One taker, pays once" : isChore(t) ? `Weekly: confirmed after each week${t.repeatable ? ", can be taken again" : ""}` : t.repeatable ? "Can be done more than once" : "Once per member"}
         </p>
         <div className="mt-auto space-y-2">{children}</div>
       </div>
@@ -51,7 +52,9 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const task = (id: string) => d.tasks.find((t) => t.id === id);
   const mineOpen = me ? d.taskClaims.filter((c) => c.memberId === me && holdsSlot(c.status)) : [];
-  const used = mineOpen.length;
+  // Taikai quests don't take a slot (Sò, 2026-12-05).
+  const used = mineOpen.filter((c) => !isTaikai(task(c.taskId) ?? { category: "" })).length;
+  const today = clubToday();
   const abandoned = me ? abandonsThisSemester(d, me) : 0;
   const freeLeft = Math.max(0, FREE_ABANDONS - abandoned);
   const admin = isAdmin(d.me);
@@ -76,17 +79,25 @@ export default async function Quests({ params, searchParams }: { params: Promise
   ];
   const posterName = (t: Task) => (t.posterMember ? name(t.posterMember) : null);
   const history = me ? d.taskClaims.filter((c) => c.memberId === me && !holdsSlot(c.status)) : [];
-  const members = d.members.filter((m) => isListed(m) && m.id !== me).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
+  const roster = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
+  const members = roster.filter((m) => m.id !== me);
   const reason = (t: Task) => {
     if (!me) return "Sign in as a member to take quests.";
     const c = d.taskClaims.filter((x) => x.taskId === t.id && x.memberId === me);
     if (c.some((x) => holdsSlot(x.status))) return "You're on this quest.";
+    if (isTaikai(t)) return !t.forMembers.includes(me) ? "Only for the members picked for this tournament." : c.some((x) => x.status === "approved") ? "You've done this one." : null;
     if (!t.repeatable && c.some((x) => x.status === "approved")) return "You've done this one.";
     if (used >= MAX_ACTIVE_QUESTS) return `You're on ${MAX_ACTIVE_QUESTS} quests. Finish or abandon one first.`;
     return null;
   };
   // A bounty shows its target's guild plate.
   const bountyTarget = (t: Task) => {
+    if (isTaikai(t)) return (
+      <div className="space-y-1 text-sm">
+        {t.eventOn && <div><span className="text-xs font-semibold uppercase tracking-wider text-[#A16207]">Tournament day</span> <b className="num">{t.eventOn}</b></div>}
+        <div className="flex flex-wrap gap-1">{t.forMembers.map((id) => <span key={id} className={`rounded-full border px-2 py-0.5 text-xs ${id === me ? "border-brand font-semibold" : "border-line"}`}>{name(id)}</span>)}</div>
+      </div>
+    );
     if (t.category !== "bounty" || !t.target) return null;
     const p = plateFor(d, t.target, st);
     return (
@@ -106,6 +117,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
         <p className="mt-1 max-w-3xl text-ink-soft">
           Take a quest, do it, and report it. Whoever gave the quest confirms it and the {cur} goes to your wallet: the member who posted a personal quest, anyone on the board for a board quest, the owner or an admin for a club quest (they can confirm board quests too). You can hold {MAX_ACTIVE_QUESTS} quests at a time.
           Chores run a week at a time: report one after its week, and any board member (Level 3+) confirms it. Donations pay per unit: report how many you gave, and the confirmer sets how many count.
+          🏆 Taikai quests are for members the board picks for an outside tournament: they land in your quests straight away, don&apos;t use a slot, can be reported from the tournament day, and dropping one is free.
           Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
         </p>
       </div>
@@ -124,12 +136,13 @@ export default async function Quests({ params, searchParams }: { params: Promise
               if (!t) return null;
               const pen = abandonPenalty(t.reward, abandoned);
               return (
-                <Plate key={c.id} t={t} cur={cur} tone={c.status === "pending" ? "pending" : "active"}>
+                <Plate key={c.id} t={t} cur={cur} tone={c.status === "pending" ? "pending" : "active"} target={isTaikai(t) && t.eventOn ? <p className="text-sm">Tournament day <b className="num">{t.eventOn}</b></p> : undefined}>
                   {c.status === "active" ? (
                     <>
                       {isChore(t) && <p className="text-xs text-ink-soft">Week runs to <b>{choreWeekLabel(c.createdAt)}</b>. Report it after that; a board member confirms the week.</p>}
-                      <FinishQuest dojo={dojo} claim={c.id} locked={isChore(t) && !choreWeekOver(c.createdAt)} units={perUnit(t) ? { name: unitName(t), max: t.maxUnits } : undefined} />
-                      <form action={abandonQuest}>{hid(c.id)}<button className="text-xs text-ink-soft underline">Abandon ({pen ? `costs ${fmtNum(pen)} ${cur}` : "free"})</button></form>
+                      {isTaikai(t) && !taikaiOpen(t, today) && <p className="text-xs text-ink-soft">Report it from the tournament day on. Doesn&apos;t use a quest slot.</p>}
+                      <FinishQuest dojo={dojo} claim={c.id} locked={(isChore(t) && !choreWeekOver(c.createdAt)) || (isTaikai(t) && !taikaiOpen(t, today))} units={perUnit(t) ? { name: unitName(t), max: t.maxUnits } : undefined} />
+                      <form action={abandonQuest}>{hid(c.id)}<button className="text-xs text-ink-soft underline">{isTaikai(t) ? "Can't make it (free)" : `Abandon (${pen ? `costs ${fmtNum(pen)} ${cur}` : "free"})`}</button></form>
                     </>
                   ) : <p className="text-sm text-ink-soft">Reported {c.doneAt?.slice(0, 10)}{c.units ? ` · ${c.units} ${unitName(t)}${c.units > 1 ? "s" : ""}` : ""}{c.note ? `: “${c.note}”` : ""}.</p>}
                 </Plate>
@@ -202,14 +215,14 @@ export default async function Quests({ params, searchParams }: { params: Promise
             return (
               <Plate key={t.id} t={t} cur={cur} poster={t.postedAs === "self" ? posterName(t) : null} target={bountyTarget(t)}>
                 {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
-                {live && t.category !== "bounty" && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
+                {live && t.category !== "bounty" && !(isTaikai(t) && !t.forMembers.includes(me ?? "")) && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
                 {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : "No need to pick it: a recorded bout that meets it claims it, then the bounty giver confirms."}</p>}
                 {manages(t) && (
                   <details className="border-t border-line pt-2 text-sm">
                     <summary className="cursor-pointer text-ink-soft">{board ? "Board: edit, give, remove" : "Your quest: edit or withdraw"}</summary>
                     <div className="mt-2 space-y-3">
-                      {board && t.postedAs !== "self" && t.category !== "bounty" && <AssignQuest dojo={dojo} task={t.id} members={members} />}
-                      <QuestEditor dojo={dojo} quest={t} />
+                      {board && t.postedAs !== "self" && t.category !== "bounty" && <AssignQuest dojo={dojo} task={t.id} members={isTaikai(t) ? roster.filter((m) => !t.forMembers.includes(m.id)) : members} />}
+                      <QuestEditor dojo={dojo} quest={t} roster={roster} />
                       <form action={toggleTask}>{hid(t.id)}<button className="btn py-1 text-xs">{t.postedAs === "self" ? `Withdraw (refunds ${fmtNum(t.escrow)} ${cur}, fee kept)` : "Take off the board"}</button></form>
                     </div>
                   </details>
@@ -223,8 +236,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
       {me && live && (
         <section className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
-          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: the first fighter whose recorded bout meets it gets the claim, and the bounty giver confirms it.</p>
-          <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} />
+          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: the first fighter whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms.</p>
+          <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} roster={roster} />
           {removed.length > 0 && (
             <div className="border-t border-line pt-3 text-sm">
               <div className="mb-1 text-ink-soft">Off the board</div>
