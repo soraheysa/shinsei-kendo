@@ -1,0 +1,159 @@
+# CLAUDE.md: Shinsei Challengers (RMIT Shinsei Kendo Club, 新生)
+
+Read this first. It replaces re-reading every memory note and doc. Only open the deeper
+sources listed at the bottom when the task actually touches that area.
+
+## Token rules for every session
+
+- Do not read `src/app/d/[dojo]/actions.ts` (2,700 lines) or `src/lib/data.ts` (730 lines)
+  whole. `grep -n` for the function you need, then read that range.
+- Do not re-read `docs/ARCHITECTURE.md` end to end; jump to the section you need (headings below).
+- Do not list or read every project-memory note. Use the pointer table at the bottom.
+- Run only the tests you touched: `npx vitest run src/lib/engine/<file>.test.ts`.
+  Full `npm test` once before merging.
+- No subagents unless Sò asks.
+
+## Standing rules (Sò)
+
+- **Site is not public yet: after finishing any work, merge and push straight to `main`
+  (production) without asking.** Use a PR (squash) so history stays readable. If auto mode
+  blocks the merge, ask once with a decision card.
+- **New SQL is run by Sò** in the Supabase SQL editor (or via the Supabase connector with Sò
+  accepting the prompt). Say clearly in the reply when a merge needs SQL.
+- Never change Supabase GRANTs/RLS in production or delete data without Sò's go-ahead.
+- **Go-live cleanse:** only when Sò confirms go-live, delete test shiai logged on the platform
+  since 2026-12-03 (keep legacy sheet bouts).
+- Do not modify Sò's Figma files (read/export only).
+- Reply style: outcome first, plain sentences, Sò's local time is Vietnam (UTC+7).
+- Where Sò's rule is ambiguous, build the most likely reading and say which reading you chose.
+  Placeholders not confirmed by Sò are listed in `shinsei-open-questions`.
+
+## Stack and commands
+
+Next.js 15.5 (App Router, server components + server actions) · React 19 · Supabase
+(Postgres, Auth, RLS) · Tailwind 4 · Vitest · TypeScript. Node 22 on Vercel.
+
+```bash
+npm install
+npm run dev         # no env vars = read-only demo from data/legacy-shiai-2026.psv
+npm test            # vitest, engine incl. exact parity with the old Google Sheet
+npm run lint
+npm run build
+npm run gen:seed    # regenerate supabase/seed.sql
+node scripts/gen-icons.mjs "$PWD"   # PWA icons from public/brand/logo-mark.svg
+```
+
+Env (`.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+(publishable key), `SUPABASE_SERVICE_ROLE_KEY` (server only, set by Sò). Never commit secrets.
+Keep Next.js on a patched version (Vercel blocks CVE-2025-66478 builds).
+
+## Repo map
+
+```
+src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
+  actions.ts               ALL server actions (grep, don't read whole)
+  layout.tsx               desktop nav (`nav` array) + phone tab bar
+  admin/                   desk, members/[id], market, modifiers, ranks, season, bogu
+  challenges/ (MatchMaker) quests/ wallet/ shop/ guild/ boards/ inbox/ achievements/
+  shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
+  p/[slug]/                player profile;  me/ = my profile;  join/ = registration
+src/app/login, account/password, auth/confirm, auth/callback
+src/middleware.ts          auth cookie refresh, must_change_password, refuses magic-link sessions
+src/lib/engine/            PURE TS rules, each with *.test.ts (elo, replay, stake, betting,
+                           forecast, teamForecast, modifiers, team, matchmaking, quests, shc,
+                           season, semester, achievements, unlocks, plates, access, payouts)
+src/lib/data.ts            loadDojo, can(), lastActive(), Supabase or demo data
+src/lib/*Data.ts           page data loaders;  supabase/server.ts, browser.ts
+src/components/            GuildPlate, Koban, MobileNav, AchievementDecree, Radar, ui.tsx
+supabase/migrations/       0001 ... 0026 (see numbering below)
+public/brand, public/icons, public/sw.js, public/offline.html
+docs/ARCHITECTURE.md       design, data model, rules history
+```
+
+## Core design facts
+
+- **Replay, don't store:** Elo, tiers, W/D/L, achievements are recomputed from confirmed bouts
+  on each request (`engine/replay.ts`). Changing a rule re-rates history. Elo corrections are
+  `rating_adjustments` rows replayed at their timeline point (BoT ones need L2+ approval).
+- **Money is a ledger:** SHC (koban) balance = sum of `ledger` rows, append-only. Inventory =
+  sum of `inventory_moves`.
+- **Rules are data:** `dojos.rules` (RuleSet in `engine/types.ts`, defaults in
+  `engine/defaults.ts`, merged by `mergeRules`). Semesters, tiers, achievements, titles,
+  modifiers, recorder waza lists, decree text etc. live there; many edits need no SQL.
+- **Multi-tenant:** every row has a dojo; dojos can join an alliance.
+- RLS is on every table. Actions that RLS can't express (recorder flag, admin account tools)
+  check permission in code, then write with the service key.
+
+## Business rules (short)
+
+- **Elo is the official rank.** E = 1/(1+10^(ΔR/400)), K = 800/(N+20)+10, M = ippon factor ×
+  time factor (Tmax 90 s). Start 1200 + 2 × legacy Rank Points. Tiers: Challenger ≥1560,
+  Diamond ≥1480, Platinum ≥1400, Gold ≥1320, Silver ≥1240, Bronze. Buffs/nerfs shift the
+  expectation. Hansoku ▲: two = ippon to opponent. Legacy Rank Points kept as archive only.
+- **Access levels:** L1 owner, L2 admin, L3 board (EMB / BoA / BoT seats head, deputy, member,
+  EMB CFO), L4 shiaisha (bogu: challenge + bet), L5 non-shiaisha (bet only). `can()` perms:
+  manage, approve_members, grant_shc, adjust_elo, propose_elo, discipline, grade. Grades are set
+  only by BoT+; self-declared 2 kyu+ counts as no grade until verified. Per-member Recorder flag.
+- **Matches:** Ranked moves Elo, min 10 SHC stake; Normal = practice. Auto matchmaking (closest
+  Elo or random), open-for-challenge toggles, uneven team queues fight kachinuki.
+- **Stakes:** loser pays stake, winner gets it minus 8% win tax (from 2026-12-03).
+- **Betting:** every spectator bet vs the house at odds 1/p fixed at bet time (cap ×10),
+  16% tax on winnings, draw bets at 1/P(draw), betting closes at first Hajime.
+- **SHC flows:** semester income 100 (bogu only) + board seat bonus; transfers 3% fee;
+  decay 3%/day after 14 days inactive (active = bout or quest in 14 days), wipe at semester end;
+  market buffs/nerfs/hayasuburi instant, club items need EMB CFO then Head of EMB.
+- **Quests:** personal (escrow + 5% fee), board/club (paid from board wallets, Head approval
+  unless L2+), bounty, donation per unit, weekly chores, taikai. Confirmed by the quest giver,
+  never the doer.
+- **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
+- **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
+  force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
+
+## SQL migrations
+
+- Repo file `supabase/migrations/00NN_*.sql` = project file `sql-setup/(NN+1)_*.sql`
+  (e.g. 0026_taikai_quests.sql = sql-setup/27).
+- Production has everything through **0026 / sql-setup 27** (applied 2026-12-05).
+- Next new migration: **0027_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/28_*.sql`.
+- New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
+
+## Deployment
+
+- Vercel team `team_0Cd3el8RD9iKVsmLjBr3zZIc`, project `prj_rtgxbS1WWIjj2wnns3mUDbpbOndR`,
+  production = `main`, https://shinsei-challengers.vercel.app, functions region hnd1.
+- Supabase project `kvjdiykdtulfyjwtqsim` (ap-northeast-1). Default mailer only reaches team
+  members; custom SMTP needed for bulk mail.
+- PWA: `public/sw.js` caches only `/_next/static`, `/brand`, `/icons`; bump `VERSION` to purge.
+  Fixed overlays must sit above z-30 (phone tab bar).
+
+## Brand
+
+Gradient amber `#F2AF43` → orange `#EA4607`, stamp red `#B52025`. Tokens in
+`src/app/globals.css` (`--brand`, `--brand-amber`, `--shu`, `--ai`). SVGs in `public/brand/`.
+Figma "Main hub" `758qn6o8rAii1B2ttrpkKn`; SHC koban file `kx8UUI3IwMZSpBUQf8pq30`.
+figma.com asset URLs are blocked from the cloud container (use exports/screenshots via the
+Figma connector).
+
+## Not built / waiting on Sò
+
+Phase 2 grading exams and discipline, check-in feature, homepage CMS (PRD draft), club gear
+inventory "Kura" (PRD draft), market prices, buy-back ladder, referral reward amounts.
+
+## Where to look deeper (only when needed)
+
+| Topic | Source |
+|---|---|
+| Elo, SHC, recorder, challenges, access, semesters | `docs/ARCHITECTURE.md` sections 4, 5, 7b, 7c, 7d, 7e, 7f |
+| Betting, stakes, market, quests history | memory `shinsei-challenges-betting`, `shinsei-quests-wallets` |
+| Access levels, grades, Phase 2 | memory `shinsei-access-levels` |
+| Semesters, achievements, titles, decree | memory `shinsei-semesters-achievements` |
+| Ranked / matchmaking | memory `shinsei-ranked-matchmaking` |
+| Deployment, auth gotchas | memory `shinsei-deployment` |
+| Plates, PWA, inbox, brand | memory `shinsei-guild-plates`, `shinsei-pwa-mobile`, `shinsei-inbox-decisions`, `shinsei-brand` |
+| Unconfirmed placeholders, open rules | memory `shinsei-open-questions` |
+| Site copy rewrite sheet | memory `shinsei-site-copy` |
+| Homepage CMS / Kura PRDs | memory `shinsei-homepage-cms`, `shinsei-club-inventory` |
+| Legacy Google Sheet rules | memory `shinsei-challengers-rules` |
+
+Keep this file current: when a PR changes a rule, the migration number, or a standing rule,
+update the matching line here in the same PR. Keep it under ~200 lines.
