@@ -25,7 +25,7 @@ export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: str
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-prize-title" onClick={onClose}>
       <div className="card gacha-pop relative w-full max-w-sm overflow-hidden text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
-        <div className={`${good ? "brand-band" : "bg-ink"} relative overflow-hidden px-4 pb-6 pt-8 text-white`}>
+        <div className={`${good ? "gacha-banner" : "gacha-banner-soft"} relative overflow-hidden px-4 pb-6 pt-8 text-white`}>
           {good && <div aria-hidden className="gacha-rays absolute inset-0 opacity-30" />}
           <div className="gacha-reveal relative text-7xl leading-none" aria-hidden>{p.icon}</div>
           <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : good ? "You won" : "Today's pull"}</div>
@@ -33,7 +33,6 @@ export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: str
         </div>
         <div className="space-y-3 p-5">
           <p className="text-base">{line}</p>
-          {p.kind !== "secret" && <p className={`num text-sm font-semibold ${p.net > 0 ? "text-ok" : p.net < 0 ? "text-shu" : "text-ink-soft"}`}>Net {p.net > 0 ? "+" : ""}{fmt(p.net)} {currency}</p>}
           <Link href={`/d/${dojo}/quests?tab=gacha`} className="btn w-full justify-center" onClick={onClose}>See my gacha history</Link>
         </div>
       </div>
@@ -75,7 +74,7 @@ export function GachaCard({ dojo, cost, currency, canPull, why, pulled, admin }:
   useEffect(() => { if (state.prize && !pending) { const t = setTimeout(() => setAward(state.prize!), 650); return () => clearTimeout(t); } }, [state.prize, pending]);
   return (
     <section id="gacha" className="card overflow-hidden">
-      <div className="brand-band flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white">
+      <div className="gacha-banner flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white">
         <span>Daily gacha</span>
         {admin && <Link href={`/d/${dojo}/quests/gacha`} className="rounded-full bg-white/25 px-2 text-xs hover:bg-white/35">Rates (admin)</Link>}
       </div>
@@ -127,7 +126,7 @@ export function GachaPopup({ dojo, today, cost, currency }: { dojo: string; toda
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-popup-title" onClick={close}>
       <div className="card gacha-pop relative w-full max-w-sm overflow-hidden text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <button onClick={close} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
-        <div className="brand-band px-4 pb-5 pt-7 text-white">
+        <div className="gacha-banner relative overflow-hidden px-4 pb-5 pt-7 text-white">
           <GachaBall size={96} className="gacha-bob mx-auto" />
           <div className="mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">New in Quests</div>
           <h2 id="gacha-popup-title" className="h-display mt-1 text-3xl font-semibold">Daily gacha</h2>
