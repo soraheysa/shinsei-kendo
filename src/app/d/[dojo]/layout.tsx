@@ -7,6 +7,10 @@ import { BottomTabs, MobileMenu } from "@/components/MobileNav";
 import { signOut } from "./actions";
 import { AchievementDecree } from "@/components/AchievementDecree";
 import { decisionFor, refOf } from "@/lib/pendingData";
+import { GachaPopup } from "@/components/Gacha";
+import { popupDay } from "@/lib/engine/gacha";
+import { pulledToday, rulesOf } from "@/lib/gachaData";
+import { clubToday } from "@/lib/engine/semester";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -19,6 +23,12 @@ export default async function DojoLayout({ children, params }: { children: React
   const unread = d.notifications.filter((n) => !n.readAt && !n.archivedAt && decisionFor(d, refOf(n.link)).state !== "handled").length;
   const pendingChallenges = me?.memberId ? d.challenges.filter((c) => c.status === "pending" && c.opponent === me.memberId).length : 0;
   const base = `/d/${dojo}`;
+  // Gacha launch pop-up (Sò, 2026-12-08): members only, once a club day, for the first days after launch.
+  const gacha = rulesOf(d);
+  const today = clubToday();
+  const gachaDay = me?.memberId && d.mode === "live" ? popupDay(gacha, today) : null;
+  // null = SQL 29 not run yet: no pop-up.
+  const gachaReady = gachaDay ? (await pulledToday(d, today)) !== null : false;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
   const nav: Entry[] = [
     ...(isRecorder(me) ? [{ label: "Shiai", href: `${base}/shiai` }] : []),
@@ -54,6 +64,7 @@ export default async function DojoLayout({ children, params }: { children: React
   return (
     <div className="flex min-h-dvh flex-col">
       {me?.memberId && d.mode === "live" && <AchievementDecree dojo={dojo} />}
+      {gachaDay && gachaReady && <GachaPopup dojo={dojo} today={today} cost={gacha.cost} currency={d.dojo.currency} />}
       <header className="brand-band sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-[max(1rem,env(safe-area-inset-left))] py-2 md:py-3">
           <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>
