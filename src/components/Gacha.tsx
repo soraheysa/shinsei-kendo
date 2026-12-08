@@ -52,6 +52,38 @@ function Celebration({ kind }: { kind: "grand" | "confetti" | "sparkles" }) {
 }
 
 /** Prize award pop-up after a pull (Sò, 2026-12-08): the capsule cracks open and shows what you won. */
+/** Fun lines for a blank or a curse (Sò, 2026-12-08: "add something funky"). One is picked per pull. */
+const BLANK_QUIPS = [
+  "Men… missed! The capsule was empty.",
+  "Great kiai, empty capsule.",
+  "Even the dust moved out of this one.",
+  "Mukō! No point awarded.",
+  "Sensei says: more suburi, less gacha.",
+];
+const CURSE_QUIPS = [
+  "Hansoku! The curse takes {n} more.",
+  "Sensei saw your posture. {n} to the dojo fund.",
+  "The ghost of the unswept dojo floor claims {n}.",
+  "Bad omen! {n} vanished into your bogu bag.",
+  "Your shinai cracked in a dream. Repairs cost {n}.",
+];
+
+/** Blank: a few leaves drift down. Curse: ghosts float up from the bottom. */
+function Gloom({ kind }: { kind: "blank" | "curse" }) {
+  const n = kind === "curse" ? 9 : 12;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className={kind === "curse" ? "gacha-ghost" : "gacha-leaf"} style={{
+          left: `${4 + rnd(i, 12) * 92}%`, fontSize: `${20 + rnd(i, 13) * 18}px`,
+          animationDelay: `${rnd(i, 14) * (kind === "curse" ? 1.6 : 2.2)}s`, animationDuration: `${(kind === "curse" ? 3 : 4.5) + rnd(i, 15) * 2}s`,
+          ["--sway" as string]: `${(rnd(i, 16) - 0.5) * 120}px`,
+        }}>{kind === "curse" ? (i % 3 === 0 ? "💀" : "👻") : "🍂"}</span>
+      ))}
+    </div>
+  );
+}
+
 export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: string; currency: string; onClose: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -67,21 +99,28 @@ export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: str
     : p.payout < 0 ? `The curse takes ${fmt(-p.payout)} ${currency} more.`
     : "No prize this time. Better luck tomorrow!";
   const fx = effectFor(p);
+  const gloom = p.kind === "shc" && p.payout < 0 ? "curse" : p.kind === "shc" && p.payout === 0 ? "blank" : null;
+  const [pick] = useState(() => Math.random());
+  const quip = gloom === "curse" ? CURSE_QUIPS[Math.floor(pick * CURSE_QUIPS.length)].replace("{n}", `${fmt(-p.payout)} ${currency}`)
+    : gloom === "blank" ? BLANK_QUIPS[Math.floor(pick * BLANK_QUIPS.length)] : null;
   return (
     <>
     {fx && <Celebration kind={fx} />}
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-prize-title" onClick={onClose}>
-      <div className="card gacha-pop relative w-full max-w-sm overflow-hidden text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      {/* Leaves and ghosts drift behind the card so the text stays readable. */}
+      {gloom && <Gloom kind={gloom} />}
+      <div className={`card ${gloom === "curse" ? "gacha-quake" : "gacha-pop"} relative w-full max-w-sm overflow-hidden text-center shadow-2xl`} onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
         <div className={`${good ? "gacha-banner" : "gacha-banner-soft"} relative overflow-hidden px-4 pb-6 pt-8 text-white`}>
+          {gloom === "curse" && <div aria-hidden className="gacha-hex absolute inset-0" />}
           {good && <div aria-hidden className="gacha-rays absolute inset-0 opacity-30" />}
           {(fx === "grand" || fx === "sparkles") && <Sparkles count={fx === "grand" ? 18 : 12} />}
-          <div className="gacha-reveal relative text-7xl leading-none" aria-hidden>{p.icon}</div>
-          <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : good ? "You won" : "Today's pull"}</div>
-          <h2 id="gacha-prize-title" className="h-display relative mt-1 text-3xl font-semibold">{p.label}</h2>
+          <div className={`${gloom === "curse" ? "gacha-cackle" : gloom === "blank" ? "gacha-droop" : "gacha-reveal"} relative text-7xl leading-none`} aria-hidden>{p.icon}</div>
+          <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : good ? "You won" : gloom === "curse" ? "Oh no…" : gloom === "blank" ? "*cricket noises*" : "Today's pull"}</div>
+          <h2 id="gacha-prize-title" className={`h-display relative mt-1 text-3xl font-semibold ${gloom === "curse" ? "gacha-flicker" : ""}`}>{p.label}</h2>
         </div>
         <div className="space-y-3 p-5">
-          <p className="text-base">{line}</p>
+          <p className="text-base">{quip ?? line}</p>
           <Link href={`/d/${dojo}/quests?tab=gacha`} className="btn w-full justify-center" onClick={onClose}>See my gacha history</Link>
         </div>
       </div>

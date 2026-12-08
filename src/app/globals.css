@@ -354,3 +354,20 @@ body { -webkit-tap-highlight-color: transparent; }
 .gacha-confetti { position: absolute; top: 0; animation: gacha-confetti 3s ease-in forwards; }
 .gacha-sparkle { position: absolute; animation: gacha-sparkle 1.4s ease-in-out infinite; text-shadow: 0 0 8px #ffd36b; }
 @media (prefers-reduced-motion: reduce) { .gacha-confetti, .gacha-sparkle { animation: none; display: none; } }
+/* Blank and curse (Sò, 2026-12-08): leaves drift down, ghosts rise, the card quakes, the skull cackles. */
+@keyframes gacha-leaf { 0% { transform: translate(0, -10vh) rotate(0); opacity: 0 } 10% { opacity: 1 } 50% { transform: translate(var(--sway), 50vh) rotate(160deg) } 100% { transform: translate(0, 105vh) rotate(320deg); opacity: .2 } }
+@keyframes gacha-ghost { 0% { transform: translate(0, 105vh) scale(.6); opacity: 0 } 20% { opacity: .9 } 50% { transform: translate(var(--sway), 55vh) scale(1) } 100% { transform: translate(0, -15vh) scale(1.2); opacity: 0 } }
+@keyframes gacha-quake { 0%, 100% { transform: translate(0) } 10%, 50%, 90% { transform: translate(-7px, 2px) rotate(-1deg) } 30%, 70% { transform: translate(7px, -2px) rotate(1deg) } }
+@keyframes gacha-cackle { 0% { transform: scale(.3) } 30% { transform: scale(1.2) rotate(-12deg) } 45% { transform: scale(1.1) rotate(12deg) } 60% { transform: scale(1.15) rotate(-10deg) } 75% { transform: scale(1.05) rotate(8deg) } 100% { transform: scale(1) rotate(0) } }
+@keyframes gacha-droop { 0% { transform: translateY(-30px) rotate(0); opacity: 0 } 40% { transform: translateY(6px) rotate(-8deg); opacity: 1 } 70% { transform: translateY(0) rotate(6deg) } 100% { transform: translateY(4px) rotate(-14deg) } }
+@keyframes gacha-flicker { 0%, 100% { opacity: 1 } 8% { opacity: .3 } 12% { opacity: 1 } 40% { opacity: .9 } 42% { opacity: .2; transform: skewX(8deg) } 44% { opacity: 1; transform: none } }
+@keyframes gacha-hex { 0%, 100% { opacity: .35 } 50% { opacity: .75 } }
+.gacha-leaf, .gacha-ghost { position: absolute; top: 0; animation-fill-mode: both; animation-timing-function: ease-in-out; }
+.gacha-leaf { animation-name: gacha-leaf; }
+.gacha-ghost { animation-name: gacha-ghost; filter: drop-shadow(0 0 8px rgb(120 60 200 / .7)); }
+.gacha-quake { animation: gacha-quake .6s ease-in-out .15s 2; }
+.gacha-cackle { animation: gacha-cackle 1s ease-out; }
+.gacha-droop { animation: gacha-droop 1.4s ease-in-out forwards; }
+.gacha-flicker { animation: gacha-flicker 2.2s linear infinite; }
+.gacha-hex { background: radial-gradient(circle at 50% 45%, rgb(70 20 110 / .1), rgb(40 10 70 / .85)); animation: gacha-hex 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .gacha-leaf, .gacha-ghost { display: none } .gacha-quake, .gacha-cackle, .gacha-droop, .gacha-flicker, .gacha-hex { animation: none } }
