@@ -6,7 +6,8 @@
  */
 import { randomInt } from "node:crypto";
 // 48 random bits: fine enough for the 0.000001% secret prize.
-const rnd = () => randomInt(0, 2 ** 48) / 2 ** 48;
+// randomInt allows a range of at most 2^48 - 1.
+const rnd = () => randomInt(0, 2 ** 48 - 1) / 2 ** 48;
 import { revalidatePath } from "next/cache";
 import { balances, fmtNum, isAdmin, isListed, loadDojo } from "@/lib/data";
 import { GACHA_DEFAULTS, draw, payoutOf, pickItem, tableProblem, worstCase, type GachaPrize, type GachaRules } from "@/lib/engine/gacha";
