@@ -246,6 +246,11 @@ body { -webkit-tap-highlight-color: transparent; }
   html { background: var(--band); }
   body { overscroll-behavior-y: none; }
 }
+/* Pull to refresh badge in the installed app (src/components/PullToRefresh.tsx). */
+.ptr-badge { background: var(--band); color: var(--brand-amber); border: 1.5px solid var(--brand); }
+.ptr-spin { animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ptr-spin { animation-duration: 2.4s; } }
 
 /* Match-type cards (Sò, 2026-12-04): sword-guild quest boards. Lacquer panels in the tsuba outline with a gold
    frame; the chosen one gets a running gold edge and a slow sheen. Motion stops under prefers-reduced-motion. */
