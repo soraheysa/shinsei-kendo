@@ -15,8 +15,8 @@ sources listed at the bottom when the task actually touches that area.
 
 ## Standing rules (Sò)
 
-- **Site is not public yet: after finishing any work, merge and push straight to `main`
-  (production) without asking.** Use a PR (squash) so history stays readable. If auto mode
+- **After finishing any work, merge and push straight to `main` (production) without asking**
+  (Sò, reconfirmed after launch 2026-12-08). Use a PR (squash) so history stays readable. If auto mode
   blocks the merge, ask once with a decision card.
 - **New SQL is run by Sò** in the Supabase SQL editor (or via the Supabase connector with Sò
   accepting the prompt). Say clearly in the reply when a merge needs SQL.
