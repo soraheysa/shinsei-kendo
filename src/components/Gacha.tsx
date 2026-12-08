@@ -6,6 +6,51 @@ import { pullGacha } from "@/app/d/[dojo]/quests/gacha/actions";
 type Prize = { key: string; label: string; icon: string; net: number; payout: number; item?: string; kind: string };
 type S = { error?: string; ok?: string; prize?: Prize };
 
+const CONFETTI = ["#F2AF43", "#EA4607", "#B52025", "#ffffff", "#ffd36b"];
+/** Celebration for a prize (Sò, 2026-12-08): big prizes get confetti and sparkles, mid prizes confetti,
+ *  small wins sparkles, a blank or a curse nothing. */
+export function effectFor(p: { key: string; kind: string; net: number; payout: number; item?: string }): "grand" | "confetti" | "sparkles" | null {
+  if (p.kind === "secret" || p.key === "jackpot" || p.key === "huge") return "grand";
+  if (p.kind === "item" || p.net >= 15) return "confetti";
+  if (p.net >= 0 && p.payout > 0) return "sparkles";
+  return null;
+}
+
+// Fixed pseudo-random layout so every render agrees.
+const rnd = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+
+/** Twinkling sparkles inside the prize banner. */
+function Sparkles({ count }: { count: number }) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="gacha-sparkle" style={{
+          left: `${6 + rnd(i, 8) * 88}%`, top: `${8 + rnd(i, 9) * 80}%`, fontSize: `${12 + rnd(i, 10) * 18}px`,
+          animationDelay: `${rnd(i, 11) * 1.5}s`, color: i % 2 ? "#ffd36b" : "#fff",
+        }}>✦</span>
+      ))}
+    </div>
+  );
+}
+
+function Celebration({ kind }: { kind: "grand" | "confetti" | "sparkles" }) {
+  const pieces = kind === "grand" ? 90 : kind === "confetti" ? 45 : 0;
+  if (!pieces) return null;
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-[41] overflow-hidden">
+      {Array.from({ length: pieces }, (_, i) => (
+        <span key={`c${i}`} className="gacha-confetti" style={{
+          left: `${rnd(i, 1) * 100}%`, background: CONFETTI[i % CONFETTI.length],
+          width: `${6 + rnd(i, 2) * 6}px`, height: `${10 + rnd(i, 3) * 8}px`,
+          animationDelay: `${rnd(i, 4) * (kind === "grand" ? 1.2 : 0.6)}s`, animationDuration: `${2.4 + rnd(i, 5) * 1.8}s`,
+          ["--drift" as string]: `${(rnd(i, 6) - 0.5) * 160}px`, ["--spin" as string]: `${360 + rnd(i, 7) * 720}deg`,
+          borderRadius: i % 3 === 0 ? "50%" : "2px",
+        }} />
+      ))}
+    </div>
+  );
+}
+
 /** Prize award pop-up after a pull (Sò, 2026-12-08): the capsule cracks open and shows what you won. */
 export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: string; currency: string; onClose: () => void }) {
   useEffect(() => {
@@ -21,12 +66,16 @@ export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: str
     : p.payout > 0 ? `${fmt(p.payout)} ${currency} sent to your wallet.`
     : p.payout < 0 ? `The curse takes ${fmt(-p.payout)} ${currency} more.`
     : "No prize this time. Better luck tomorrow!";
+  const fx = effectFor(p);
   return (
+    <>
+    {fx && <Celebration kind={fx} />}
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-prize-title" onClick={onClose}>
       <div className="card gacha-pop relative w-full max-w-sm overflow-hidden text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
         <div className={`${good ? "gacha-banner" : "gacha-banner-soft"} relative overflow-hidden px-4 pb-6 pt-8 text-white`}>
           {good && <div aria-hidden className="gacha-rays absolute inset-0 opacity-30" />}
+          {(fx === "grand" || fx === "sparkles") && <Sparkles count={fx === "grand" ? 18 : 12} />}
           <div className="gacha-reveal relative text-7xl leading-none" aria-hidden>{p.icon}</div>
           <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : good ? "You won" : "Today's pull"}</div>
           <h2 id="gacha-prize-title" className="h-display relative mt-1 text-3xl font-semibold">{p.label}</h2>
@@ -37,6 +86,7 @@ export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: str
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -74,7 +124,7 @@ export function GachaCard({ dojo, cost, currency, canPull, why, pulled, admin }:
   useEffect(() => { if (state.prize && !pending) { const t = setTimeout(() => setAward(state.prize!), 650); return () => clearTimeout(t); } }, [state.prize, pending]);
   return (
     <section id="gacha" className="card overflow-hidden">
-      <div className="gacha-banner flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white">
+      <div className="brand-band flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white">
         <span>Daily gacha</span>
         {admin && <Link href={`/d/${dojo}/quests/gacha`} className="rounded-full bg-white/25 px-2 text-xs hover:bg-white/35">Rates (admin)</Link>}
       </div>
@@ -126,7 +176,7 @@ export function GachaPopup({ dojo, today, cost, currency }: { dojo: string; toda
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-popup-title" onClick={close}>
       <div className="card gacha-pop relative w-full max-w-sm overflow-hidden text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <button onClick={close} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
-        <div className="gacha-banner relative overflow-hidden px-4 pb-5 pt-7 text-white">
+        <div className="brand-band px-4 pb-5 pt-7 text-white">
           <GachaBall size={96} className="gacha-bob mx-auto" />
           <div className="mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">New in Quests</div>
           <h2 id="gacha-popup-title" className="h-display mt-1 text-3xl font-semibold">Daily gacha</h2>
