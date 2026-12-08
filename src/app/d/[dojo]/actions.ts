@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { LEVELS, boardWallet, isBoguRental, orderDeciders, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
+import { NO_ENTRY_RATING, declarableGrades, entryFor } from "@/lib/engine/entry";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
@@ -709,10 +710,11 @@ export async function applyToJoin(_: unknown, f: FormData): Promise<{ error?: st
   } else if (reg.requireReferralCode) return { error: "An invitation code from a current member is required." };
   // Optional: an existing 2 kyu+ grade, verified later by BoT and above. Sign-up doesn't require the certificate
   // (Sò, 2026-12-04): without one it's saved as a declared grade, which counts as no grade until verified.
+  // 4 kyu and 3 kyu can be declared too (Sò, 2026-12-08): they decide bogu and shiaisha. Only 2 kyu+ carry a certificate.
   const claimGrade = str(f, "claim_grade");
   const claimFile = f.get("certificate");
-  const withCert = claimFile instanceof File && claimFile.size > 0;
-  if (claimGrade && !isClaimable(claimGrade)) return { error: "Only 2 kyu and above can be declared. Lower kyu are given by the Board of Training after an exam." };
+  const withCert = isClaimable(claimGrade) && claimFile instanceof File && claimFile.size > 0;
+  if (claimGrade && !declarableGrades(d.rules.registration.entry).includes(claimGrade)) return { error: "Only 4 kyu and above can be declared. Lower kyu are given by the Board of Training after an exam." };
   if (claimGrade && withCert) {
     const problem = validateClaim({ grade: claimGrade, issuedOn: str(f, "grade_issued_on"), issuedPlace: str(f, "grade_issued_place"), hasFile: claimFile instanceof File && claimFile.size > 0 });
     if (problem) return { error: problem };
@@ -800,13 +802,14 @@ export async function decideRegistration(f: FormData) {
     const membershipNo = nextMembershipNo((codes ?? []).map((c) => c.membership_no));
     const { data: member, error } = await svc.from("members").insert({
       dojo_id: d.dojo.id, profile_id: r.profileId, invite_email: r.email, slug, display_name: display,
-      role: str(f, "level") === "shiaisha" ? "shiaisha" : "non_shiaisha", bogu: str(f, "level") === "shiaisha",
+      // Bogu and shiaisha follow the grade once BoT verifies it (applyEntry), so everyone starts as L5.
+      role: "non_shiaisha", bogu: false,
       registration_id: r.id,
       member_type: r.memberType, membership_no: membershipNo, referral_code: referralCode, referred_by: r.referredBy,
     }).select("id").single();
     if (error) throw new Error(error.message);
     const { data: season } = await svc.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
-    if (season) await svc.from("season_entries").insert({ season_id: season.id, member_id: member.id, start_rating: null });
+    if (season) await svc.from("season_entries").insert({ season_id: season.id, member_id: member.id, start_rating: NO_ENTRY_RATING });
     await svc.from("member_details").insert({ member_id: member.id, dojo_id: d.dojo.id, full_name: r.fullName });
     const bank = d.members.find((m) => m.isBank);
     const credits: { to: string; amount: number; kind: string; memo: string }[] = [];
@@ -822,8 +825,11 @@ export async function decideRegistration(f: FormData) {
     const { data: linked } = await svc.from("grade_claims").update({ member_id: member.id }).eq("registration_id", r.id).eq("status", "pending").select("id, grade");
     if (linked?.length) await notifyGraders(d.dojo.id, "Grade to verify", `${display} claims ${gradeLabel(linked[0].grade)} (certificate attached).`, refLink(`/d/${dojo}/p/${slug}`, "grade", linked[0].id));
     // A grade declared without a certificate is kept as self-declared: it counts as no grade until BoT verifies it.
-    else if (r.declaredGrade) await svc.from("members").update({ grade: r.declaredGrade, dan: danOf(r.declaredGrade), grade_verified: false }).eq("id", member.id);
-    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.${r.declaredGrade && !linked?.length ? ` Send your ${gradeLabel(r.declaredGrade)} certificate from your profile: until it's verified you count as ungraded.` : ""}`, `/d/${dojo}/me`);
+    else if (r.declaredGrade) {
+      await svc.from("members").update({ grade: r.declaredGrade, dan: danOf(r.declaredGrade), grade_verified: false }).eq("id", member.id);
+      if (!isClaimable(r.declaredGrade)) await notifyGraders(d.dojo.id, "Grade to verify", `${display} says ${gradeLabel(r.declaredGrade)}. Verify it on their profile to give bogu, shiaisha and entry Elo.`, `/d/${dojo}/p/${slug}`);
+    }
+    await notify(d.dojo.id, r.profileId, "Welcome to the dojo!", `You're member #${membershipNo}. Your invitation code is ${referralCode}. Finish your profile when you have a minute.${r.declaredGrade && !linked?.length ? (isClaimable(r.declaredGrade) ? ` Send your ${gradeLabel(r.declaredGrade)} certificate from your profile: until it's verified you count as ungraded.` : ` The Board of Training will verify your ${gradeLabel(r.declaredGrade)}: until then you count as ungraded.`) : ""}`, `/d/${dojo}/me`);
     if (r.referredBy && reg.referralReward > 0) {
       const referrer = await svc.from("members").select("profile_id").eq("id", r.referredBy).maybeSingle();
       await notify(d.dojo.id, referrer.data?.profile_id, `+${reg.referralReward} ${d.dojo.currency} referral reward`, `${display} joined with your code.`, `/d/${dojo}/wallet`);
@@ -951,7 +957,36 @@ async function setGrade(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, me
   const { error: he } = await svc.from("grade_events").insert({
     dojo_id: d.dojo.id, member_id: memberId, from_grade: before, to_grade: grade, source, claim_id: claimId, note, created_by: d.me!.profileId,
   });
-  return he?.message ?? null;
+  if (he) return he.message;
+  return grade ? applyEntry(d, memberId, grade) : null;
+}
+
+/**
+ * New members only (Sò, 2026-12-08): a verified grade makes 4 kyu+ bogu, 3 kyu+ shiaisha, and sets the
+ * absolute entry Elo once. A new member is marked by a start rating of NO_ENTRY_RATING (written at approval);
+ * existing members (null or a legacy seed) are never touched, and the entry Elo is set only once.
+ */
+async function applyEntry(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, grade: string): Promise<string | null> {
+  const m = d.members.find((x) => x.id === memberId);
+  if (!m || m.startRating !== NO_ENTRY_RATING) return null;
+  const e = entryFor(grade, d.rules.registration.entry);
+  const svc = supabaseService();
+  const patch: Record<string, unknown> = {};
+  if (e.bogu && !m.bogu) { patch.bogu = true; patch.bogu_since = clubToday(); }
+  if (e.shiaisha && m.role === "non_shiaisha") patch.role = "shiaisha";
+  if (Object.keys(patch).length) {
+    let { error } = await svc.from("members").update(patch).eq("id", memberId).eq("dojo_id", d.dojo.id);
+    if (error?.message.includes("bogu_since")) { delete patch.bogu_since; ({ error } = await svc.from("members").update(patch).eq("id", memberId).eq("dojo_id", d.dojo.id)); }
+    if (error) return error.message;
+  }
+  if (e.rating != null) {
+    const { data: season } = await svc.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
+    if (season) {
+      const { error } = await svc.from("season_entries").update({ start_rating: e.rating }).eq("season_id", season.id).eq("member_id", memberId);
+      if (error) return error.message;
+    }
+  }
+  return null;
 }
 
 /** BoT and above: confirm or reject a claimed grade. */

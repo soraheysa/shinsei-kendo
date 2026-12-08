@@ -1,3 +1,4 @@
+import type { EntryParams } from "./entry";
 import type { BettingParams } from "./betting";
 /**
  * Core domain types for the Shinsei Challengers engine.
@@ -140,6 +141,8 @@ export interface RegistrationParams {
   referralReward: number;
   /** SHC credited to the newcomer who used a referral code. */
   newcomerBonus: number;
+  /** Bogu, shiaisha and entry Elo by verified grade for new members (engine/entry.ts). Missing = defaults. */
+  entry?: EntryParams;
 }
 
 export type MemberType = "rmit" | "alumni" | "other";
