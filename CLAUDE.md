@@ -121,6 +121,12 @@ docs/ARCHITECTURE.md       design, data model, rules history
   SECRET: page quests/gacha is owner/admin only (also the table editor); members see only the pull button and
   Quests ?tab=gacha history; gacha_pulls RLS = own rows + owner/admin. Need 30 SHC; not decay activity.
   Launch pop-up once a day for 10 days from rules.gacha.launchOn.
+- **Skins & Creative quests** (SQL 30, `engine/skins.ts`, `creative/`): shop_items.category "skin" (product type; "card_pack"
+  reserved for TCG), skin_type plate/badge/theme/name/banner/hanko/koban, art in public bucket `skins`. Owned = inventory_moves,
+  worn = members.equipped {slot: item id}, read via `lib/skinData.ts` lookOf(). Creative quests (tasks.category "creative",
+  subtype = skin type) are posted only by owner/admin in /creative; entries (creative_submissions, private bucket `creative`)
+  are file-checked against SKIN_SPECS, reviewed by owner/admin (approve pays reward from bank), then published with a price.
+  Sale: buyer pays bank, bank pays creator rules.skins.creatorShare (default 30%, per-skin override) as ledger kind "royalty".
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
@@ -132,7 +138,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - Production has everything through **0026 / sql-setup 27** (applied 2026-12-05); 0027 special training
   (sql-setup/28) written 2026-12-08, see memory `shinsei-special-training` for whether it ran.
 - 0028 daily gacha (sql-setup/29) written 2026-12-08, see memory `shinsei-daily-gacha` for whether it ran.
-- Next new migration: **0029_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/30_*.sql`.
+- 0029 skins + creative quests (sql-setup/30) written 2026-12-08, see memory `shinsei-skins-creative`.
+- Next new migration: **0030_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/31_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment
@@ -171,6 +178,7 @@ inventory "Kura" (PRD draft), market prices, buy-back ladder, referral reward am
 | Deployment, auth gotchas | memory `shinsei-deployment` |
 | Plates, PWA, inbox, brand | memory `shinsei-guild-plates`, `shinsei-pwa-mobile`, `shinsei-inbox-decisions`, `shinsei-brand` |
 | Special training, attendance fines | memory `shinsei-special-training` |
+| Skins, Creative quests, royalties | memory `shinsei-skins-creative` |
 | Unconfirmed placeholders, open rules | memory `shinsei-open-questions` |
 | Site copy rewrite sheet | memory `shinsei-site-copy` |
 | Homepage CMS / Kura PRDs | memory `shinsei-homepage-cms`, `shinsei-club-inventory` |

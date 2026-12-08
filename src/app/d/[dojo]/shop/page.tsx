@@ -6,6 +6,7 @@ import { clubToday } from "@/lib/engine/semester";
 import { RentBoguForm } from "../shc-forms";
 import Link from "next/link";
 import { ShopClient } from "./ShopClient";
+import { SkinsMarket } from "./Skins";
 
 export default async function Shop({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -20,7 +21,7 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
     <div className="space-y-6">
       <div>
         <h1 className="h-display text-4xl font-semibold">Challenger Market</h1>
-        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals. Buffs, nerfs and hayasuburi go through straight away and land in your wallet; club items need EMB approval.{can(d.me, "grant_shc") && <> <Link className="underline" href={`/d/${dojo}/admin/market`}>Edit items &amp; prices</Link></>}</p>
+        <p className="mt-2 text-ink-soft">Spend {d.dojo.currency} on gear, buffs for your next bout, nerfs for your opponent, or hayasuburi deals, and <a className="underline" href="#skins">skins</a> to change how you look. Buffs, nerfs and hayasuburi go through straight away and land in your wallet; club items need EMB approval.{can(d.me, "grant_shc") && <> <Link className="underline" href={`/d/${dojo}/admin/market`}>Edit items &amp; prices</Link></>}</p>
       </div>
       <ShopClient
         dojo={dojo}
@@ -29,6 +30,7 @@ export default async function Shop({ params }: { params: Promise<{ dojo: string 
         currency={d.dojo.currency}
         items={d.shop}
       />
+      <SkinsMarket d={d} dojo={dojo} />
       <section className="card space-y-2 p-4">
         <h2 className="h-display text-2xl font-semibold">Bogu rental</h2>
         <p className="text-sm text-ink-soft">For new bogu members: {fees.map((f, i) => `${fmtNum(f)} ${d.dojo.currency} for the ${["first", "second", "third", "fourth"][i] ?? `${i + 1}th`} semester`).join(", ")} after you get bogu status. After {fees.length} semesters (about {fees.length * 4} months) bogu can&apos;t be rented any more. The club has a limited number of sets, so a rental is a request: the fee is held when you ask, and the EMB confirms when a set is free (or gives the fee back).</p>

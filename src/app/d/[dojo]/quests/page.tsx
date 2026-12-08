@@ -35,7 +35,7 @@ function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: strin
         {t.description && <p className="whitespace-pre-line text-sm text-ink-soft">{t.description}</p>}
         <p className="text-xs text-ink-soft">
           <span className="mr-1 rounded-full border border-line px-1.5 font-semibold text-ink">{POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "Club"}</span>
-          {poster ? `Posted by ${poster} · ` : ""}{perUnit(t) ? `Pays per ${unitName(t)}${t.maxUnits ? `, up to ${t.maxUnits}` : ""} · ` : ""}{t.category === "bounty" ? "First to collect, pays once" : isTaikai(t) ? `For ${t.forMembers.length} member${t.forMembers.length === 1 ? "" : "s"}, each paid once` : t.postedAs === "self" ? "One taker, pays once" : isChore(t) ? `Weekly: confirmed after each week${t.repeatable ? ", can be taken again" : ""}` : t.repeatable ? "Can be done more than once" : "Once per member"}
+          {poster ? `Posted by ${poster} · ` : ""}{perUnit(t) ? `Pays per ${unitName(t)}${t.maxUnits ? `, up to ${t.maxUnits}` : ""} · ` : ""}{t.category === "bounty" ? "First to collect, pays once" : t.category === "creative" ? `Pays for each approved entry${t.eventOn ? ` · closes ${t.eventOn}` : ""}` : isTaikai(t) ? `For ${t.forMembers.length} member${t.forMembers.length === 1 ? "" : "s"}, each paid once` : t.postedAs === "self" ? "One taker, pays once" : isChore(t) ? `Weekly: confirmed after each week${t.repeatable ? ", can be taken again" : ""}` : t.repeatable ? "Can be done more than once" : "Once per member"}
         </p>
         <div className="mt-auto space-y-2">{children}</div>
       </div>
@@ -263,14 +263,15 @@ export default async function Quests({ params, searchParams }: { params: Promise
             return (
               <Plate key={t.id} t={t} cur={cur} poster={t.postedAs === "self" ? posterName(t) : null} target={bountyTarget(t)}>
                 {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
-                {live && t.category !== "bounty" && !(isTaikai(t) && !t.forMembers.includes(me ?? "")) && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
+                {t.category === "creative" && <Link href={`/d/${dojo}/creative#q-${t.id}`} className="btn btn-primary w-full justify-center py-1.5 text-sm">Send artwork in the Creative studio</Link>}
+                {live && t.category !== "bounty" && t.category !== "creative" && !(isTaikai(t) && !t.forMembers.includes(me ?? "")) && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
                 {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : "No need to pick it: a recorded bout that meets it claims it, then the bounty giver confirms."}</p>}
-                {manages(t) && (
+                {manages(t) && (t.category !== "creative" || admin) && (
                   <details className="border-t border-line pt-2 text-sm">
                     <summary className="cursor-pointer text-ink-soft">{board ? "Board: edit, give, remove" : "Your quest: edit or withdraw"}</summary>
                     <div className="mt-2 space-y-3">
-                      {board && t.postedAs !== "self" && t.category !== "bounty" && <AssignQuest dojo={dojo} task={t.id} members={isTaikai(t) ? roster.filter((m) => !t.forMembers.includes(m.id)) : members} />}
-                      <QuestEditor dojo={dojo} quest={t} roster={roster} />
+                      {board && t.postedAs !== "self" && t.category !== "bounty" && t.category !== "creative" && <AssignQuest dojo={dojo} task={t.id} members={isTaikai(t) ? roster.filter((m) => !t.forMembers.includes(m.id)) : members} />}
+                      {t.category !== "creative" && <QuestEditor dojo={dojo} quest={t} roster={roster} />}
                       <form action={toggleTask}>{hid(t.id)}<button className="btn py-1 text-xs">{t.postedAs === "self" ? `Withdraw (refunds ${fmtNum(t.escrow)} ${cur}, fee kept)` : "Take off the board"}</button></form>
                     </div>
                   </details>
@@ -284,7 +285,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
       {me && live && (
         <section className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
-          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: the first fighter whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms.</p>
+          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: the first fighter whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms. 🎨 Creative quests (artwork for market skins) are posted by the owner or an admin in the <Link className="underline" href={`/d/${dojo}/creative`}>Creative studio</Link>.</p>
           <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} roster={roster} />
           {removed.length > 0 && (
             <div className="border-t border-line pt-3 text-sm">

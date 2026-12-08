@@ -2208,6 +2208,7 @@ function questFields(f: FormData, d?: Dojo) {
   const category = QUEST_TYPES.some((t) => t.key === str(f, "category")) ? str(f, "category") : "chore";
   const sub = str(f, "subtype");
   const subtype = questType(category).subtypes.some((s) => s.key === sub) ? sub : null;
+  if (category === "creative" || str(f, "category") === "creative") throw new Error("Creative quests are posted by the owner or an admin in the Creative studio.");
   if (category === "bounty" && !subtype) throw new Error("Pick what the bounty is for: a win against the player, or an ippon on them.");
   // A bounty pays once, to the first fighter who meets it.
   const q: { title: string; description: string | null; reward: number; repeatable: boolean; category: string; subtype: string | null; unit_label?: string | null; max_units?: number | null; for_members?: string[]; event_on?: string | null } =
@@ -2417,6 +2418,7 @@ const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.me
 function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null; category: string; forMembers: string[] }, memberId: string, who: string, assigning = false): string | null {
   if (!t.active || t.approval !== "approved") return "That quest is off the board.";
   if (isTaikai(t) && !assigning && !t.forMembers.includes(memberId)) return "This taikai quest is only for the members picked for the tournament.";
+  if (t.category === "creative") return "Creative quests take artwork in the Creative studio.";
   if (t.category === "bounty") return "A bounty isn't picked: a recorded bout that meets it claims it for you, and the bounty giver confirms.";
   if (t.postedAs === "self" && t.posterMember === memberId) return "You can't take your own quest.";
   if (t.postedAs === "self" && d.taskClaims.some((c) => c.taskId === t.id && holdsSlot(c.status))) return "Someone is already on this quest.";

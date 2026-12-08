@@ -1,3 +1,5 @@
+import { lookOf } from "@/lib/skinData";
+import { nameGradient } from "@/lib/engine/skins";
 import { fmtElo } from "@/lib/format";
 import { NO_ENTRY_RATING } from "@/lib/engine/entry";
 import { GuildPlate } from "@/components/GuildPlate";
@@ -59,13 +61,20 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
   const targetTotal = Object.values(s.targets).reduce((a, b) => a + b, 0) || 1;
   const years = member.kendoSince ? Math.max(0, (Date.now() - new Date(member.kendoSince).getTime()) / 3.156e10) : null;
 
+  // Skins (Sò, 2026-12-08): profile banner, name colour, victory hanko on wins.
+  const look = lookOf(d, member.id);
+  const nameStyle = look?.nameColors ? { backgroundImage: nameGradient(look.nameColors), WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" } as React.CSSProperties : undefined;
+  // eslint-disable-next-line @next/next/no-img-element
+  const hankoImg = look?.hanko ? <img src={look.hanko} alt="" aria-hidden className="ml-1 inline h-5 w-5 -rotate-6 object-contain align-[-4px]" /> : null;
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-4">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {look?.banner && <img src={look.banner} alt="" className="-mb-16 aspect-[3/1] w-full rounded-xl object-cover shadow-sm md:-mb-24" />}
+      <div className={`flex flex-wrap items-end gap-4 ${look?.banner ? "relative px-4" : ""}`}>
         {plate && <div className="w-[240px]"><GuildPlate p={plate} /></div>}
         <div>
           <div className="text-sm text-ink-soft">{s.tier.role}</div>
-          <h1 className="h-display text-4xl font-semibold">{member.name}{titleOf(d, member.id) && <span className="ml-3 align-middle text-base font-normal text-ink-soft"><TitleIcon icon={titleOf(d, member.id)!.icon} /> {titleOf(d, member.id)!.name}</span>}</h1>
+          <h1 className="h-display text-4xl font-semibold"><span style={nameStyle}>{member.name}</span>{titleOf(d, member.id) && <span className="ml-3 align-middle text-base font-normal text-ink-soft"><TitleIcon icon={titleOf(d, member.id)!.icon} /> {titleOf(d, member.id)!.name}</span>}</h1>
           {titles.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
               {titles.map((t, i) => <span key={i} className="rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-2 py-0.5 text-xs" title={`${t.seasonName} season`}><TitleIcon icon={titleIconOf(d, t.title)} /> {t.titleName} <span className="text-ink-soft">· {t.seasonName}</span></span>)}
@@ -147,7 +156,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
             <tbody>
               {[...h2h.entries()].sort((a, b) => b[1].w + b[1].d + b[1].l - (a[1].w + a[1].d + a[1].l)).map(([opp, r]) => (
                 <tr key={opp}>
-                  <td><PlayerLink dojo={dojo} slug={byId.get(opp)?.slug ?? opp} name={byId.get(opp)?.name ?? opp} title={titleOf(d, opp)} badge={materialOf(d, opp)} /></td>
+                  <td><PlayerLink dojo={dojo} slug={byId.get(opp)?.slug ?? opp} name={byId.get(opp)?.name ?? opp} title={titleOf(d, opp)} badge={materialOf(d, opp)} look={lookOf(d, opp)} /></td>
                   <td className="num text-right">{r.w}-{r.d}-{r.l}</td>
                   <td className="text-right"><Delta v={r.net} /></td>
                 </tr>
@@ -181,8 +190,8 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
             {[...s.history].reverse().map((h) => (
               <tr key={h.matchId}>
                 <td className="num text-ink-soft">{h.playedOn.slice(5).split("-").reverse().join("/")}</td>
-                <td><PlayerLink dojo={dojo} slug={byId.get(h.opponent)?.slug ?? h.opponent} name={byId.get(h.opponent)?.name ?? h.opponent} title={titleOf(d, h.opponent)} badge={materialOf(d, h.opponent)} /></td>
-                <td><span className={`font-semibold ${h.result === "W" ? "text-ok" : h.result === "L" ? "text-shu" : "text-ink-soft"}`}>{h.result === "W" ? "Win" : h.result === "L" ? "Loss" : "Draw"}</span></td>
+                <td><PlayerLink dojo={dojo} slug={byId.get(h.opponent)?.slug ?? h.opponent} name={byId.get(h.opponent)?.name ?? h.opponent} title={titleOf(d, h.opponent)} badge={materialOf(d, h.opponent)} look={lookOf(d, h.opponent)} /></td>
+                <td><span className={`font-semibold ${h.result === "W" ? "text-ok" : h.result === "L" ? "text-shu" : "text-ink-soft"}`}>{h.result === "W" ? "Win" : h.result === "L" ? "Loss" : "Draw"}</span>{h.result === "W" && hankoImg}</td>
                 <td className="num text-right">{h.ipponsFor}–{h.ipponsAgainst}</td>
                 <td className="num text-right">{Math.round(h.expected * 100)}%</td>
                 <td className="num text-right text-ink-soft">{h.k.toFixed(1)} × {h.multiplier.toFixed(2)}</td>

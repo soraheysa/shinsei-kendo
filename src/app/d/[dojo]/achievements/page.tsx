@@ -1,3 +1,4 @@
+import { lookOf } from "@/lib/skinData";
 import { notFound } from "next/navigation";
 import { isListed, loadDojo, standings, titleIconOf, titleOf, materialOf } from "@/lib/data";
 import { TitleIcon } from "@/components/TitleIcon";
@@ -51,7 +52,7 @@ export default async function Achievements({ params }: { params: Promise<{ dojo:
               {board.map((p, i) => (
                 <tr key={p.m.id}>
                   <td className="num text-ink-soft">{i + 1}</td>
-                  <td><PlayerLink dojo={dojo} slug={p.m.slug} name={p.m.name} title={titleOf(d, p.m.id)} badge={materialOf(d, p.m.id)} /></td>
+                  <td><PlayerLink dojo={dojo} slug={p.m.slug} name={p.m.name} title={titleOf(d, p.m.id)} badge={materialOf(d, p.m.id)} look={lookOf(d, p.m.id)} /></td>
                   <td className="text-right"><span className="inline-flex gap-0.5">{MEDALS.slice().reverse().map((md) => {
                     const n = p.ach.filter((a) => a.medal === md).length;
                     return n ? <span key={md} className="inline-flex items-center gap-0.5 text-xs"><MedalDot medal={md} size="sm" />{n}</span> : null;

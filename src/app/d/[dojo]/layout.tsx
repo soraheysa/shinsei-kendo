@@ -11,6 +11,8 @@ import { GachaPopup } from "@/components/Gacha";
 import { popupDay } from "@/lib/engine/gacha";
 import { pulledToday, rulesOf } from "@/lib/gachaData";
 import { clubToday } from "@/lib/engine/semester";
+import { lookOf } from "@/lib/skinData";
+import { themeCss } from "@/lib/engine/skins";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -29,6 +31,8 @@ export default async function DojoLayout({ children, params }: { children: React
   const gachaDay = me?.memberId && d.mode === "live" ? popupDay(gacha, today) : null;
   // null = SQL 29 not run yet: no pop-up.
   const gachaReady = gachaDay ? (await pulledToday(d, today)) !== null : false;
+  // App theme skin (Sò, 2026-12-08): the member's own colours, for them only.
+  const theme = me?.memberId ? lookOf(d, me.memberId)?.theme : undefined;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
   const nav: Entry[] = [
     ...(isRecorder(me) ? [{ label: "Shiai", href: `${base}/shiai` }] : []),
@@ -43,6 +47,7 @@ export default async function DojoLayout({ children, params }: { children: React
     { label: "SHC Market & Wallet", items: [
       { label: "Market", href: `${base}/shop` },
       { label: "Wallet", href: `${base}/wallet` },
+      { label: "Creative Studio", href: `${base}/creative` },
       ...(d.mode === "live" && (["emb", "boa", "bot"] as const).some((b) => seesBoardWallet(d, b)) ? [{ label: "Board Wallets", href: `${base}/boards` }] : []),
     ] },
     { label: "More", items: [
@@ -63,6 +68,7 @@ export default async function DojoLayout({ children, params }: { children: React
   ];
   return (
     <div className="flex min-h-dvh flex-col">
+      {theme && <style>{themeCss(theme)}</style>}
       {me?.memberId && d.mode === "live" && <AchievementDecree dojo={dojo} />}
       {gachaDay && gachaReady && <GachaPopup dojo={dojo} today={today} cost={gacha.cost} currency={d.dojo.currency} />}
       <header className="brand-band sticky top-0 z-20 pt-[env(safe-area-inset-top)]">

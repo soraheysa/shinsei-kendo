@@ -1,3 +1,4 @@
+import { lookOf } from "@/lib/skinData";
 import { fmtElo } from "@/lib/format";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, loadDojo, standings, isListed, titleOf, materialOf } from "@/lib/data";
@@ -64,7 +65,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
             {rows.map((s, i) => (
               <tr key={s.id}>
                 <td className="h-display text-ink-soft">{ROMAN[i] ?? i + 1}</td>
-                <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} title={titleOf(d, s.id)} badge={materialOf(d, s.id)} plate={plate(s.id)} /><div className="text-xs text-ink-soft">{s.tier.role}</div></td>
+                <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} title={titleOf(d, s.id)} badge={materialOf(d, s.id)} look={lookOf(d, s.id)} plate={plate(s.id)} /><div className="text-xs text-ink-soft">{s.tier.role}</div></td>
                 <td><TierBadge tier={s.tier} /></td>
                 <td className="num text-right font-semibold">{fmtElo(s.rating)}</td>
                 <td className="num text-right">{s.wins}-{s.draws}-{s.losses}</td>
@@ -84,7 +85,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
             <thead><tr><th>#</th><th>Name</th><th className="text-right">Balance</th></tr></thead>
             <tbody>
               {shcRows.map(({ m, b }, i) => (
-                <tr key={m.id}><td className="h-display text-ink-soft">{ROMAN[i] ?? i + 1}</td><td><PlayerLink dojo={dojo} slug={m.slug} name={m.name} title={titleOf(d, m.id)} badge={materialOf(d, m.id)} plate={plate(m.id)} /></td><td className="num text-right font-semibold">{b}</td></tr>
+                <tr key={m.id}><td className="h-display text-ink-soft">{ROMAN[i] ?? i + 1}</td><td><PlayerLink dojo={dojo} slug={m.slug} name={m.name} title={titleOf(d, m.id)} badge={materialOf(d, m.id)} look={lookOf(d, m.id)} plate={plate(m.id)} /></td><td className="num text-right font-semibold">{b}</td></tr>
               ))}
             </tbody>
           </table>
@@ -96,7 +97,7 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
             <tbody>
               {[...active].sort((a, b) => b.ipponsFor - a.ipponsFor).map((s) => (
                 <tr key={s.id}>
-                  <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} title={titleOf(d, s.id)} badge={materialOf(d, s.id)} plate={plate(s.id)} /></td>
+                  <td><PlayerLink dojo={dojo} slug={slugOf.get(s.id) ?? s.id} name={s.name} title={titleOf(d, s.id)} badge={materialOf(d, s.id)} look={lookOf(d, s.id)} plate={plate(s.id)} /></td>
                   <td className="num text-right">{s.targets.men}</td>
                   <td className="num text-right">{s.targets.kote}</td>
                   <td className="num text-right">{s.targets.do}</td>

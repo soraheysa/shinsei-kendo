@@ -1,3 +1,4 @@
+import { SKIN_SPECS } from "./skins";
 /**
  * Quests (Sò, 2026-12-04). A member picks up to 3 quests at a time, does them,
  * and a Level 3+ member confirms to pay the posted reward. Abandoning is free 3
@@ -16,11 +17,15 @@ export const QUEST_TYPES: { key: string; label: string; icon: string; color: str
   { key: "taikai", label: "Taikai", icon: "🏆", color: "#A16207", band: "linear-gradient(120deg, #3B2A05 0%, #8A5A07 40%, #C9971A 75%, #F2C94C 100%)", subtypes: [
     { key: "enter", label: "Enter & fight", icon: "🎌" }, { key: "win", label: "Win a bout", icon: "⚔️" }, { key: "podium", label: "Reach the podium", icon: "🥇" }, { key: "spirit", label: "Fighting spirit award", icon: "🔥" }, { key: "other", label: "Other goal", icon: "🏯" },
   ] },
+  // Artwork for the market (Sò, 2026-12-08): only the owner or an admin posts these, in the Creative studio.
+  { key: "creative", label: "Creative", icon: "🎨", color: "#7C3AED", band: "linear-gradient(120deg, #4c1d95 0%, #7c3aed 45%, #db2777 80%, #f2af43 100%)", subtypes: SKIN_SPECS.map((t) => ({ key: t.key, label: t.label, icon: t.icon })) },
   // A bounty on a player (Sò, 2026-12-04): settles itself from recorded bouts, nobody picks or confirms it.
   { key: "bounty", label: "Bounty", icon: "🎯", color: "#D7141F", band: "linear-gradient(120deg, #5C0610 0%, #B30F1C 40%, #E8202A 70%, #FF5A1F 100%)", subtypes: [
     { key: "win", label: "Win against", icon: "⚔️" }, { key: "ippon", label: "Ippon on", icon: "💥" },
   ] },
 ];
+/** Creative quests take artwork in the Creative studio, not the pick / report flow. */
+export const isCreative = (t: { category: string }) => t.category === "creative";
 export const isBounty = (t: { category: string }) => t.category === "bounty";
 export const questType = (k: string) => QUEST_TYPES.find((t) => t.key === k) ?? QUEST_TYPES[1];
 export const questSubtype = (k: string, s: string | null | undefined) => (s ? questType(k).subtypes.find((x) => x.key === s)?.label ?? null : null);

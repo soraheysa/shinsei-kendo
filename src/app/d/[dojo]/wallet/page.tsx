@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Koban, KobanIcon } from "@/components/Koban";
+import { lookOf } from "@/lib/skinData";
 import { balances, fmtNum, holdings, isListed, lastActive, loadDojo } from "@/lib/data";
 import { modifierCatalog, modifierForItem } from "@/lib/engine/modifiers";
 import { HayaUse } from "./Inventory";
@@ -53,7 +55,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
       </div>
       {/* The balance as a koban (Sò, 2026-12-04). */}
       <section className="card flex flex-wrap items-center gap-5 p-4 sm:p-6">
-        <Koban amount={fmtNum(bal)} currency={d.dojo.currency} className="w-[130px] shrink-0 sm:w-[150px]" />
+        <Koban amount={fmtNum(bal)} currency={d.dojo.currency} className="w-[130px] shrink-0 sm:w-[150px]" face={lookOf(d, memberId)?.koban} />
         <div className="min-w-[180px] flex-1 space-y-3">
           <div>
             <div className="text-xs uppercase tracking-wider text-ink-soft">Balance</div>
@@ -86,7 +88,7 @@ export default async function Wallet({ params, searchParams }: { params: Promise
                     <span className="font-semibold">{h.name}</span>
                     <span className="num text-sm">{haya ? `${h.qty} block${h.qty === 1 ? "" : "s"} · ${fmtNum(h.qty * 10)} hayasuburi` : `× ${h.qty}`}</span>
                   </div>
-                  {!haya && <p className="text-xs text-ink-soft">{mod ? `Use it from Challenges once your opponent accepts${mod.kind === "nerf" ? " (it hits your opponent)" : ""}.` : h.category === "item" ? "Club gear: collect it from the EMB." : h.category === "bogu_rent" ? "Collect the bogu set from the EMB." : "Ask a recorder to apply it in your next shiai."}</p>}
+                  {!haya && <p className="text-xs text-ink-soft">{mod ? `Use it from Challenges once your opponent accepts${mod.kind === "nerf" ? " (it hits your opponent)" : ""}.` : h.category === "skin" ? <>A skin: wear it from your <Link className="underline" href={`/d/${dojo}/shop#skins`}>locker</Link>.</> : h.category === "item" ? "Club gear: collect it from the EMB." : h.category === "bogu_rent" ? "Collect the bogu set from the EMB." : "Ask a recorder to apply it in your next shiai."}</p>}
                   {haya && isMe && d.mode === "live" && <HayaUse dojo={dojo} item={{ key: h.itemId ?? h.name, name: h.name, category: h.category, qty: h.qty }} members={d.members.filter((x) => isListed(x) && x.id !== memberId && !x.isBank).map((x) => ({ id: x.id, name: x.name }))} />}
                 </li>
               );
