@@ -143,6 +143,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   members; custom SMTP needed for bulk mail.
 - PWA: `public/sw.js` caches only `/_next/static`, `/brand`, `/icons`; bump `VERSION` to purge.
   Fixed overlays must sit above z-30 (phone tab bar).
+  Pull to refresh (`components/PullToRefresh.tsx`) runs only in the installed app, at scroll top, never from
+  fixed layers, open dialogs, `data-no-pull` elements or `shiai/live`; it calls `router.refresh()`.
 
 ## Brand
 

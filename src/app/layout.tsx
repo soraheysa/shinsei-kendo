@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { RegisterSW } from "@/components/RegisterSW";
 import "./globals.css";
 
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-dvh antialiased">
         {children}
         <RegisterSW />
+        <PullToRefresh />
       </body>
     </html>
   );
