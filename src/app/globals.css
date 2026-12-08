@@ -345,3 +345,6 @@ body { -webkit-tap-highlight-color: transparent; }
 .gacha-reveal { animation: gacha-reveal .6s cubic-bezier(.2,.8,.3,1.2); }
 .gacha-rays { background: repeating-conic-gradient(from 0deg, #fff 0 10deg, transparent 10deg 30deg); animation: gacha-spin 14s linear infinite; scale: 2; }
 @media (prefers-reduced-motion: reduce) { .gacha-reveal, .gacha-rays { animation: none; } }
+/* Gacha banners use the club gradient in both themes (Sò, 2026-12-08: black felt solemn). */
+.gacha-banner { background: linear-gradient(135deg, #F2AF43, #EA4607); text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.gacha-banner-soft { background: linear-gradient(135deg, #EA4607, #B52025); text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
