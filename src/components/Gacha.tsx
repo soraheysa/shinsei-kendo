@@ -3,7 +3,43 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { pullGacha } from "@/app/d/[dojo]/quests/gacha/actions";
 
-type S = { error?: string; ok?: string; prize?: { key: string } };
+type Prize = { key: string; label: string; icon: string; net: number; payout: number; item?: string; kind: string };
+type S = { error?: string; ok?: string; prize?: Prize };
+
+/** Prize award pop-up after a pull (Sò, 2026-12-08): the capsule cracks open and shows what you won. */
+export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: string; currency: string; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const good = p.kind === "secret" || p.net > 0 || !!p.item;
+  const line = p.kind === "secret" ? "You hit the secret prize! Sò will contact you to hand it over."
+    : p.item ? `${p.item} is now in your inventory.`
+    : p.kind === "item" ? `Worth ${fmt(p.payout)} ${currency}, sent to your wallet.`
+    : p.payout > 0 ? `${fmt(p.payout)} ${currency} sent to your wallet.`
+    : p.payout < 0 ? `The curse takes ${fmt(-p.payout)} ${currency} more.`
+    : "No prize this time. Better luck tomorrow!";
+  return (
+    <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-prize-title" onClick={onClose}>
+      <div className="card gacha-pop relative w-full max-w-sm overflow-hidden text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <button onClick={onClose} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
+        <div className={`${good ? "brand-band" : "bg-ink"} relative overflow-hidden px-4 pb-6 pt-8 text-white`}>
+          {good && <div aria-hidden className="gacha-rays absolute inset-0 opacity-30" />}
+          <div className="gacha-reveal relative text-7xl leading-none" aria-hidden>{p.icon}</div>
+          <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : good ? "You won" : "Today's pull"}</div>
+          <h2 id="gacha-prize-title" className="h-display relative mt-1 text-3xl font-semibold">{p.label}</h2>
+        </div>
+        <div className="space-y-3 p-5">
+          <p className="text-base">{line}</p>
+          {p.kind !== "secret" && <p className={`num text-sm font-semibold ${p.net > 0 ? "text-ok" : p.net < 0 ? "text-shu" : "text-ink-soft"}`}>Net {p.net > 0 ? "+" : ""}{fmt(p.net)} {currency}</p>}
+          <Link href={`/d/${dojo}/quests?tab=gacha`} className="btn w-full justify-center" onClick={onClose}>See my gacha history</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** A gachapon capsule (Sò, 2026-12-08: replaces the wind chime): clear top with a prize inside, brand-orange
  *  bottom, a lip at the seam and a shine. */
@@ -34,6 +70,9 @@ export function GachaCard({ dojo, cost, currency, canPull, why, pulled, admin }:
   const [shaking, setShaking] = useState(false);
   useEffect(() => { if (pending) setShaking(true); else { const t = setTimeout(() => setShaking(false), 650); return () => clearTimeout(t); } }, [pending]);
   const done = pulled || !!state.prize;
+  // Show the award once the drum stops shaking.
+  const [award, setAward] = useState<Prize | null>(null);
+  useEffect(() => { if (state.prize && !pending) { const t = setTimeout(() => setAward(state.prize!), 650); return () => clearTimeout(t); } }, [state.prize, pending]);
   return (
     <section id="gacha" className="card overflow-hidden">
       <div className="brand-band flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white">
@@ -61,6 +100,7 @@ export function GachaCard({ dojo, cost, currency, canPull, why, pulled, admin }:
             </>
           )}
           {state.error && <p className="text-sm text-shu">{state.error}</p>}
+          {award && <PrizePopup p={award} dojo={dojo} currency={currency} onClose={() => setAward(null)} />}
         </div>
       </div>
     </section>

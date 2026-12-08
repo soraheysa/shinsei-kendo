@@ -15,7 +15,7 @@ import { clubToday } from "@/lib/engine/semester";
 import { rulesOf } from "@/lib/gachaData";
 import { supabaseService } from "@/lib/supabase/server";
 
-type S = { error?: string; ok?: string; prize?: { key: string; label: string; icon: string; net: number; payout: number; item?: string } };
+type S = { error?: string; ok?: string; prize?: { key: string; label: string; icon: string; net: number; payout: number; item?: string; kind: string } };
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 export async function pullGacha(_: unknown, f: FormData): Promise<S> {
@@ -82,7 +82,7 @@ export async function pullGacha(_: unknown, f: FormData): Promise<S> {
       : net > 0 ? `${prize.icon} ${prize.label}! +${fmtNum(payout)} ${cur} (net +${fmtNum(net)})`
       : net === 0 ? `${prize.icon} ${prize.label}: your ticket back.`
       : `${prize.icon} ${prize.label}: ${payout < 0 ? `${fmtNum(payout)} ${cur} more` : payout > 0 ? `${fmtNum(payout)} ${cur} back` : "nothing this time"} (net ${fmtNum(net)}).`;
-  return { ok, prize: { key: prize.key, label: prize.label, icon: prize.icon, net, payout, item: item?.name } };
+  return { ok, prize: { key: prize.key, label: prize.label, icon: prize.icon, net, payout, item: item?.name, kind: prize.kind } };
 }
 
 /** Owner/admin: edit the ticket price, the prize table, on/off and the launch window. Stored in dojos.rules.gacha. */

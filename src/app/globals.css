@@ -335,3 +335,8 @@ body { -webkit-tap-highlight-color: transparent; }
 @keyframes gacha-bob { 0%, 100% { transform: translateY(0) rotate(-6deg) } 50% { transform: translateY(-6px) rotate(6deg) } }
 .gacha-bob { animation: gacha-bob 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .gacha-bob { animation: none; } }
+@keyframes gacha-reveal { 0% { transform: scale(.2) rotate(-25deg); opacity: 0 } 60% { transform: scale(1.25) rotate(8deg); opacity: 1 } 100% { transform: scale(1) rotate(0) } }
+@keyframes gacha-spin { to { transform: rotate(360deg) } }
+.gacha-reveal { animation: gacha-reveal .6s cubic-bezier(.2,.8,.3,1.2); }
+.gacha-rays { background: repeating-conic-gradient(from 0deg, #fff 0 10deg, transparent 10deg 30deg); animation: gacha-spin 14s linear infinite; scale: 2; }
+@media (prefers-reduced-motion: reduce) { .gacha-reveal, .gacha-rays { animation: none; } }
