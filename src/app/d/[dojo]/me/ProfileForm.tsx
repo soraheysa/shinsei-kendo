@@ -44,7 +44,7 @@ export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: Pro
               <b>{gradeLabel(v.grade || null)}</b>
               {v.grade && <span className={`ml-2 text-xs ${v.gradeVerified ? "text-ok" : "text-ink-soft"}`}>{v.gradeVerified ? "✓ verified by the board" : "self-declared: counts as no grade until verified"}</span>}
             </div>
-            <span className="mt-1 block text-xs text-ink-soft">{admin ? "Grades are set on the Admin desk (Grades), by the Board of Training and above." : "Grades are given by the Board of Training. Already 2 kyu or above? Send your certificate below."}</span>
+            <span className="mt-1 block text-xs text-ink-soft">{admin ? "Grades are set in the Admin panel (Grades), by the Board of Training and above." : "Grades are given by the Board of Training. Already 2 kyu or above? Send your certificate below."}</span>
           </div>
           <F label="VKF member number (optional)" hint="Vietnam Kendo Federation, so the board can update VKF records."><input className="input" name="vkf_number" defaultValue={v.vkfNumber} maxLength={40} /></F>
           <F label="Style"><select className="input" name="style" defaultValue={v.style}><option value="">Ittō (one sword)</option><option value="nito">Nitō (two swords)</option><option value="jodan">Jōdan</option></select></F>

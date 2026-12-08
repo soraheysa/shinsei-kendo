@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import { deleteSemester, saveSemester } from "../actions";
 
-export function SemesterRow({ dojo, s, current }: { dojo: string; s?: { id: string; name: string; startsOn: string; endsOn: string }; current?: boolean }) {
+export function SemesterRow({ dojo, s, current, season }: { dojo: string; s?: { id: string; name: string; startsOn: string; endsOn: string }; current?: boolean; season?: { href: string; label: string } }) {
   const [saved, action, pending] = useActionState(saveSemester, {} as { error?: string; ok?: string });
   const [removed, removeAction, removing] = useActionState(deleteSemester, {} as { error?: string; ok?: string });
   const state = removed.error || removed.ok ? removed : saved;
@@ -19,6 +19,7 @@ export function SemesterRow({ dojo, s, current }: { dojo: string; s?: { id: stri
         <button className="btn btn-primary py-1 text-xs" disabled={pending} aria-busy={pending}>{s ? "Save" : "Add"}</button>
         {s && <button formAction={removeAction} formNoValidate className="btn py-1 text-xs" disabled={pending || removing}
           onClick={(e) => { if (!confirm(`Remove ${s.name}?`)) e.preventDefault(); }}>Remove</button>}
+        {season && <a className="btn py-1 text-xs" href={season.href}>{season.label}</a>}
       </div>
       {state.error && <p className="text-xs text-shu sm:col-span-4">{state.error}</p>}
       {state.ok && <p className="text-xs text-ok sm:col-span-4">{state.ok}</p>}

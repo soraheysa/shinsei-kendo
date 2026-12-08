@@ -53,7 +53,9 @@ Keep Next.js on a patched version (Vercel blocks CVE-2025-66478 builds).
 src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   actions.ts               ALL server actions (grep, don't read whole)
   layout.tsx               desktop nav (`nav` array) + phone tab bar
-  admin/                   desk, members/[id], market, modifiers, ranks, season, bogu
+  admin/                   panel (section jump bar), members = Membership (add + approve, directory with
+                           Access/Edit profile/Remove per row), members/[id], transactions (+ /export CSV),
+                           market, modifiers, ranks, season, bogu
   challenges/ (MatchMaker) quests/ wallet/ shop/ guild/ boards/ inbox/ achievements/
   training/                special training: vote grid, confirm slot, check-in, BoT review (own actions.ts)
   shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
@@ -160,6 +162,10 @@ Gradient amber `#F2AF43` → orange `#EA4607`, stamp red `#B52025`. Tokens in
 Figma "Main hub" `758qn6o8rAii1B2ttrpkKn`; SHC koban file `kx8UUI3IwMZSpBUQf8pq30`.
 figma.com asset URLs are blocked from the cloud container (use exports/screenshots via the
 Figma connector).
+
+- **Admin panel (Sò 2026-12-08):** Membership page = Add member + Approve members side by side, then one
+  member list (access editor folds open per row). Semesters & Season Reset is one section. Transaction history
+  (`lib/transactionsData.ts`) = whole ledger with filters + CSV, for owner/admin/EMB (`isEmb`).
 
 ## Not built / waiting on Sò
 

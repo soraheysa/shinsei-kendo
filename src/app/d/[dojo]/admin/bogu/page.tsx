@@ -17,7 +17,7 @@ export default async function BoguAdmin({ params, searchParams }: { params: Prom
   return (
     <div className="space-y-4">
       <div>
-        <Link className="text-sm underline text-ink-soft" href={`/d/${dojo}/admin`}>← Admin desk</Link>
+        <Link className="text-sm underline text-ink-soft" href={`/d/${dojo}/admin`}>← Admin panel</Link>
         <h1 className="h-display text-4xl font-semibold">Bogu status</h1>
         <p className="text-ink-soft">
           Who fights in bogu. Bogu members can challenge, be challenged and get semester income. Turning bogu on for a non-shiaisha makes them shiaisha, and off makes a shiaisha non-shiaisha; board, admin and owner keep their level.

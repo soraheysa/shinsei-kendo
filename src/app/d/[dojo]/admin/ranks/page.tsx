@@ -25,7 +25,7 @@ export default async function RanksEditor({ params }: { params: Promise<{ dojo: 
     return (
       <div className="space-y-6">
         <div>
-          <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin desk</Link>
+          <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin panel</Link>
           <h1 className="h-display text-4xl font-semibold">Title icons</h1>
           <p className="text-ink-soft">Tiers, titles and achievements are edited by the owner and admins; board members can set title icons.</p>
         </div>
@@ -43,7 +43,7 @@ export default async function RanksEditor({ params }: { params: Promise<{ dojo: 
   return (
     <div className="space-y-6">
       <div>
-        <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin desk</Link>
+        <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin panel</Link>
         <h1 className="h-display text-4xl font-semibold">Tiers &amp; achievements</h1>
         <p className="text-ink-soft">Owner and admins only. Changes apply to the whole site right away; nothing is lost, everything is recalculated from bouts.</p>
       </div>
