@@ -9,6 +9,9 @@ import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { clubToday } from "@/lib/engine/semester";
 import { AssignQuest, FinishQuest, PickQuest, QuestEditor } from "./forms";
+import { GachaCard } from "@/components/Gacha";
+import { loadGacha } from "@/lib/gachaData";
+import { worstCase } from "@/lib/engine/gacha";
 
 /** The plate a quest sits on: brand band with its type, the reward as a stamp. */
 function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: string; children?: React.ReactNode; tone?: "active" | "pending" | "off"; poster?: string | null; target?: React.ReactNode }) {
@@ -65,6 +68,11 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const removed = d.tasks.filter((t) => !t.active && t.approval !== "pending" && manages(t) && !(t.postedAs === "self" && t.escrow === 0 && t.approval === "approved" && d.taskClaims.some((c) => c.taskId === t.id && c.status === "approved")));
   const bal = balances(d);
   const st = standings(d);
+  // Daily gacha (Sò, 2026-12-08; SQL 29).
+  const g = me && live ? await loadGacha(d) : null;
+  const gachaNeed = g ? Math.max(g.rules.minBalance, worstCase(g.rules.table, g.rules.cost)) : 0;
+  const gachaWhy = !g ? null : !g.ready ? "The gacha opens once SQL 29 has run." : !g.rules.enabled ? "The gacha is switched off." : (bal.get(me!) ?? 0) < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} to pull (the ticket plus the worst curse).` : null;
+  const prizeIcon = (k: string) => g?.rules.table.find((p) => p.key === k)?.icon ?? "🎐";
   const awaiting = d.tasks.filter((t) => t.approval === "pending");
   const toApprove = live && me ? awaiting.filter(approves) : [];
   const myAwaiting = awaiting.filter((t) => t.posterMember === me && !toApprove.includes(t));
@@ -122,6 +130,12 @@ export default async function Quests({ params, searchParams }: { params: Promise
         </p>
       </div>
       {!live && <Notice>Preview: quests switch on once the database is connected.</Notice>}
+
+      {g && (g.rules.enabled || g.todayPull) && (
+        <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={!gachaWhy} why={gachaWhy}
+          today={g.todayPull ? { label: g.todayPull.prizeLabel, icon: prizeIcon(g.todayPull.prizeKey), net: g.todayPull.net, payout: g.todayPull.payout, item: g.todayPull.item?.name ?? null } : null}
+          history={g.mine.filter((p) => p.pulledOn !== g.today).slice(0, 7).map((p) => ({ on: p.pulledOn, icon: prizeIcon(p.prizeKey), label: p.prizeLabel, net: p.net, item: p.item?.name ?? null }))} />
+      )}
 
       {me && live && (
         <section className="space-y-3">

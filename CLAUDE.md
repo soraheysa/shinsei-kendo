@@ -66,7 +66,7 @@ src/lib/engine/            PURE TS rules, each with *.test.ts (elo, replay, stak
 src/lib/data.ts            loadDojo, can(), lastActive(), Supabase or demo data
 src/lib/*Data.ts           page data loaders;  supabase/server.ts, browser.ts
 src/components/            GuildPlate, Koban, MobileNav, AchievementDecree, Radar, ui.tsx
-supabase/migrations/       0001 ... 0027 (see numbering below)
+supabase/migrations/       0001 ... 0028 (see numbering below)
 public/brand, public/icons, public/sw.js, public/offline.html
 docs/ARCHITECTURE.md       design, data model, rules history
 ```
@@ -115,6 +115,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
   activity). Late = check-in >30 min after start. After the day ends BoT+ reviews, may excuse, approves:
   absent 10 / late 5 SHC × 1.2^(earlier consecutive misses), to the bank, capped at balance; on time
   resets the streak, excused skips it, walk-ins (no confirm) never fined. Defaults in `engine/training.ts`.
+- **Daily gacha** (SQL 29, `engine/gacha.ts`, rules.gacha, page quests/gacha): once per member per Vietnam day,
+  10 SHC ticket to the Central Bank, then a prize on top from -20 (net -30) to +150; scroll prizes = random market
+  buff/nerf for bogu members, SHC value for others; need 30 SHC; not decay activity. Launch pop-up once a day for
+  10 days from rules.gacha.launchOn. Owner/admin edit the table there.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
@@ -125,7 +129,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   (e.g. 0026_taikai_quests.sql = sql-setup/27).
 - Production has everything through **0026 / sql-setup 27** (applied 2026-12-05); 0027 special training
   (sql-setup/28) written 2026-12-08, see memory `shinsei-special-training` for whether it ran.
-- Next new migration: **0028_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/29_*.sql`.
+- 0028 daily gacha (sql-setup/29) written 2026-12-08, see memory `shinsei-daily-gacha` for whether it ran.
+- Next new migration: **0029_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/30_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment

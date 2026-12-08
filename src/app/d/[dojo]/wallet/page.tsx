@@ -9,7 +9,7 @@ import { buyBackLevel, decayOwed } from "@/lib/engine/shc";
 import { requestBuyBack } from "../actions";
 import { Notice, Stat } from "@/components/ui";
 
-const KIND: Record<string, string> = { opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant", buy_in: "Buy-back reward", refund: "Refund", adjustment: "Adjustment", transfer: "Transfer", income: "Semester income", referral: "Referral reward", decay: "Inactivity decay", expiry: "Expired", bet: "Spectator bet" };
+const KIND: Record<string, string> = { opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant", buy_in: "Buy-back reward", refund: "Refund", adjustment: "Adjustment", transfer: "Transfer", income: "Semester income", referral: "Referral reward", decay: "Inactivity decay", expiry: "Expired", bet: "Spectator bet", gacha: "Daily gacha" };
 
 export default async function Wallet({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ m?: string }> }) {
   const { dojo } = await params;
