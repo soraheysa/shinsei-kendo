@@ -14,7 +14,7 @@ export default async function ModifiersPage({ params }: { params: Promise<{ dojo
   return (
     <div className="space-y-6">
       <div>
-        <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin desk</Link>
+        <Link href={`/d/${dojo}/admin`} className="text-sm underline">← Admin panel</Link>
         <h1 className="h-display text-4xl font-semibold">Buffs &amp; nerfs</h1>
         <p className="max-w-3xl text-ink-soft">What each buff and nerf does in a bout, and which ones can be combined. The live recorder scores these rules automatically; notes are shown to the shinpan. Changes apply to new bouts; past bouts keep the rules they were played with.</p>
       </div>

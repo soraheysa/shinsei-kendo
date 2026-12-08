@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
-import { LEVELS, balances, can, isEmb, isOfficial, lastActive, levelLabel, loadDojo, standings, isListed, fmtNum, orderDeciders, isBoguRental } from "@/lib/data";
+import { balances, can, isEmb, isOfficial, lastActive, loadDojo, standings, isListed, fmtNum, orderDeciders, isBoguRental } from "@/lib/data";
 import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
 import { Notice } from "@/components/ui";
-import { fmtFee } from "../join/JoinForm";
-import { addMember, restoreMember, deleteMember, approveGradeClaim, rejectGradeClaim, approveAdjustment, rejectAdjustment, confirmRegistration, unpaidRegistration, rejectRegistration, decideGradeClaim, decideAdjustment, decideBuyBack, decideOrder, decideRegistration, grantShc, paySemesterIncome, runDecay } from "../actions";
-import { AccessRow, GameLinkForm } from "./AccessRow";
+import { approveGradeClaim, rejectGradeClaim, approveAdjustment, rejectAdjustment, decideGradeClaim, decideAdjustment, decideBuyBack, decideOrder, grantShc, paySemesterIncome, runDecay } from "../actions";
+import { GameLinkForm } from "./GameLinkForm";
+import { Registrations } from "./Registrations";
 import { SemesterRow } from "./SemesterForm";
 import { clubToday, currentSemester, incomeMemo, nextSemester, semesterDays, sortSemesters } from "@/lib/engine/semester";
 import { gradeLabel } from "@/lib/engine/access";
@@ -30,10 +30,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
     last: active.get(m.id) ?? null,
     owed: decayOwed(active.get(m.id) ?? d.ledger.find((l) => l.to === m.id)?.createdAt ?? null, d.ledger.filter((l) => l.kind === "decay" && l.from === m.id).map((l) => l.createdAt).sort().pop() ?? null, now, bal.get(m.id) ?? 0, d.rules.shc),
   })).filter((r) => r.owed.amount > 0);
-  const toConfirm = d.registrations.filter((r) => r.status === "payment_submitted").reverse();
-  const awaitingPayment = d.registrations.filter((r) => r.status === "pending_payment");
-  const reg = d.rules.registration;
-  const typeLabel = (k: string) => reg.memberTypes.find((t) => t.key === k)?.label ?? k;
+  const toConfirm = d.registrations.filter((r) => r.status === "payment_submitted");
   const today = clubToday();
   const sems = sortSemesters(d.rules.semesters ?? []);
   const curSem = currentSemester(sems, today);
@@ -51,67 +48,30 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="h-display text-4xl font-semibold">Admin desk</h1>
-        {(
-          <div className="flex flex-wrap gap-2">
-            {canShc && <a className="btn" href={`/d/${dojo}/admin/market`}>Market prices</a>}
-            <a className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</a>
-            <a className="btn" href={`/d/${dojo}/quests`}>Quests</a>
-            {isAdmin && <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Member directory (emails &amp; personal info)</a>}
-            {isAdmin && <a className="btn" href={`/d/${dojo}/admin/modifiers`}>Buffs &amp; nerfs</a>}
-            {isAdmin ? <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a> : <a className="btn" href={`/d/${dojo}/admin/ranks#title-icons`}>Title icons</a>}
-          </div>
-        )}
+      <div>
+        <h1 className="h-display text-4xl font-semibold">Admin panel</h1>
+        <nav aria-label="Admin sections" className="mt-3 flex flex-wrap gap-2 text-sm">
+          {[
+            ["#membership", isAdmin || emb ? `Membership${emb && toConfirm.length ? ` (${toConfirm.length})` : ""}` : null],
+            ["#grades", grader ? `Grades${claimsToCheck.length ? ` (${claimsToCheck.length})` : ""}` : null],
+            ["#orders", isAdmin || pendingOrders.length > 0 ? `Orders${pendingOrders.length ? ` (${pendingOrders.length})` : ""}` : null],
+            ["#semesters", "Semesters & Season Reset"],
+            ["#credits", canShc || canElo || isAdmin ? `${d.dojo.currency} & Elo` : null],
+            ["#tools", "Settings & tools"],
+          ].filter(([, l]) => l).map(([h, l]) => <a key={h} href={h!} className="rounded-full border border-line px-3 py-1 hover:bg-washi">{l}</a>)}
+          {(isAdmin || emb) && <a href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</a>}
+        </nav>
       </div>
-      <p className="text-ink-soft">Log bouts with the <a className="underline" href={`/d/${dojo}/shiai/live`}>live recorder</a>. Prices, roster, roles and rule numbers are edited in the Supabase dashboard for now.</p>
 
-      {emb && (
-        <section id="applications" className="card overflow-x-auto">
-          <h2 className="h-display px-4 pt-4 text-xl font-semibold">EMB: registrations to confirm ({toConfirm.length})</h2>
-          <p className="px-4 text-xs text-ink-soft">Check the person is a club member (and the transfer, if a fee applies), then confirm. Confirming gives a member number and referral code{reg.referralReward > 0 ? `, and pays the referrer ${reg.referralReward} ${d.dojo.currency}` : ""}.</p>
-          <div className="space-y-3 p-4">
-            {toConfirm.length === 0 && <p className="text-sm text-ink-soft">Nobody waiting.</p>}
-            {toConfirm.map((r) => {
-              const referrer = r.referredBy ? byId.get(r.referredBy) : undefined;
-              return (
-                <div key={r.id} className="rounded-xl border border-line p-4">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <b className="text-lg">{r.displayName}</b>{r.fullName && <span className="text-ink-soft">{r.fullName}</span>}
-                    <span className="rounded-full border border-line px-2 text-xs">{typeLabel(r.memberType)}</span>
-                    <span className="rounded-full border border-line px-2 text-xs text-ok">✓ email verified</span>
-                    {r.rmitEmail ? <span className="rounded-full border border-line px-2 text-xs text-ok">✓ RMIT email</span> : <span className="rounded-full border border-line px-2 text-xs text-ink-soft">personal email</span>}
-                    {referrer && <span className="rounded-full border border-line px-2 text-xs text-ai">referred by {referrer.name}</span>}
-                    {d.gradeClaims.filter((c) => c.registrationId === r.id && c.status === "pending").map((c) => <span key={c.id} className="rounded-full border border-line px-2 text-xs">claims {gradeLabel(c.grade)}, BoT verifies after you confirm</span>)}
-                    {r.declaredGrade && <span className="rounded-full border border-line px-2 text-xs text-ink-soft">says {gradeLabel(r.declaredGrade)}, no certificate yet (counts as ungraded until verified)</span>}
-                  </div>
-                  <div className="mt-2 text-sm">{r.email} · registered {r.createdAt.slice(0, 10)}</div>
-                  {r.feeDue > 0 && (
-                    <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-sm">Fee <b>{fmtFee(r.feeDue, reg.feeCurrency)}</b> · transfer ref <b className="num">{r.paymentReference}</b> · submitted {r.paymentSubmittedAt?.slice(0, 10)}</div>
-                  )}
-                  <form action={decideRegistration} className="mt-3 flex flex-wrap items-center gap-2">
-                    <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={r.id} />
-                    <span className="text-xs text-ink-soft">Joins as L5. Bogu (4 kyu+), shiaisha (3 kyu+) and entry Elo follow the grade once BoT verifies it.</span>
-                    <label className="text-sm">Welcome {d.dojo.currency} <input name="welcome" type="number" min={0} className="input inline w-24" defaultValue={d.rules.shc.semesterIncome} /></label>
-                    <input name="note" className="input max-w-xs" placeholder="Note to applicant (optional)" />
-                    <button formAction={confirmRegistration} className="btn btn-primary">{r.feeDue > 0 ? "Payment received: confirm" : "Confirm"}</button>
-                    {r.feeDue > 0 && <button formAction={unpaidRegistration} className="btn">Can&apos;t find payment</button>}
-                    <button formAction={rejectRegistration} className="btn">Reject</button>
-                  </form>
-                </div>
-              );
-            })}
-            {awaitingPayment.length > 0 && (
-              <details className="text-sm">
-                <summary className="cursor-pointer text-ink-soft">Applied, waiting for payment ({awaitingPayment.length})</summary>
-                <ul className="mt-2 space-y-1">
-                  {awaitingPayment.map((r) => <li key={r.id}>{r.displayName} · {typeLabel(r.memberType)} · {fmtFee(r.feeDue, reg.feeCurrency)} · applied {r.createdAt.slice(0, 10)}{r.adminNote && <span className="text-shu"> · {r.adminNote}</span>}</li>)}
-                </ul>
-              </details>
-            )}
+      {isAdmin ? (
+        <section id="membership" className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <h2 className="h-display text-xl font-semibold">Membership</h2>
+            <p className="text-sm text-ink-soft">{d.members.filter((m) => isListed(m)).length} members{emb ? <> · <b className={toConfirm.length ? "text-shu" : ""}>{toConfirm.length} waiting for approval</b></> : null}. Add and approve members, set access levels and board seats, edit profiles or remove members in one place.</p>
           </div>
+          <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Open Membership</a>
         </section>
-      )}
+      ) : emb ? <div id="membership"><Registrations d={d} dojo={dojo} /></div> : null}
 
       {grader && (
         <section id="grades" className="card space-y-4 p-4">
@@ -157,67 +117,6 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         </section>
       )}
 
-      {isAdmin && (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <section className="card overflow-x-auto">
-            <div className="flex items-baseline justify-between gap-2 px-4 pt-4">
-              <h2 className="h-display text-xl font-semibold">Members, access levels &amp; boards</h2>
-              <a className="text-sm underline" href={`/d/${dojo}/admin/members`}>Contact &amp; personal details →</a>
-            </div>
-            <p className="px-4 pb-2 text-xs text-ink-soft">
-              L1 Owner · L2 Admin · L3 Board (EMB: approves members, no Elo changes · BoA: discipline, no approvals or Elo · BoT: proposes Elo changes for Admin approval, no approvals or {d.dojo.currency} grants) · L4 Shiaisha: challenge and bet · L5 Non-shiaisha: bet.
-              Recorder lets anyone log shiai (the Shiai tab and live recorder) without other powers. Admins and board members need at least one board. EMB can&apos;t join another board. BoT and BoA can&apos;t be Head or Deputy of each other.
-            </p>
-            <div className="border-t border-line">
-              {d.members.filter((m) => isListed(m)).map((m) => (
-                <AccessRow key={m.id} dojo={dojo} canOwner={d.me!.role === "owner"}
-                  member={{ id: m.id, name: m.name, role: m.role, bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), no: m.membershipNo, grade: `${levelLabel(m.role)} · ${gradeLabel(m.grade)}`, self: m.id === d.me!.memberId }}
-                  levels={LEVELS.map(({ role, label, level }) => ({ role, label, level }))}
-                  seats={Object.fromEntries(d.boards.filter((b) => b.memberId === m.id).map((b) => [b.board, b.position]))} />
-              ))}
-            </div>
-            {d.members.some((m) => !m.isBank && m.active === false) && (
-              <details className="border-t border-line px-4 py-3 text-sm">
-                <summary className="cursor-pointer text-ink-soft">Removed members ({d.members.filter((m) => !m.isBank && m.active === false).length})</summary>
-                <ul className="mt-2 space-y-2">
-                  {d.members.filter((m) => !m.isBank && m.active === false).map((m) => {
-                    const history = [...d.matches, ...d.pending].some((x) => x.red === m.id || x.white === m.id) || d.ledger.some((l) => l.from === m.id || l.to === m.id);
-                    return (
-                      <li key={m.id} className="flex flex-wrap items-center gap-2">
-                        <span className="flex-1">{m.name}</span>
-                        <form action={restoreMember} className="flex gap-1">
-                          <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="member" value={m.id} />
-                          <button className="btn py-1 text-xs">Restore</button>
-                          {!history && <button formAction={deleteMember} className="btn py-1 text-xs" title="No bouts or credit history, so it can be deleted for good">Delete for good</button>}
-                        </form>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="mt-2 text-xs text-ink-soft">Restored members come back as Shiaisha or Non-shiaisha; set their level again if needed.</p>
-              </details>
-            )}
-          </section>
-          <div className="space-y-6">
-            <section className="card p-4">
-              <h2 className="h-display text-xl font-semibold">Add member directly</h2>
-              <form action={addMember} className="mt-2 space-y-2">
-                <input type="hidden" name="dojo" value={dojo} />
-                <input name="name" className="input" placeholder="Name on the ladder" required />
-                <input name="email" type="email" className="input" placeholder="Email (links on first sign-in)" />
-                <select name="level" className="input" defaultValue="shiaisha"><option value="shiaisha">L4 · Shiaisha (bogu)</option><option value="non_shiaisha">L5 · Non-shiaisha</option></select>
-                <button className="btn btn-primary">Add</button>
-              </form>
-            </section>
-            <section className="card p-4">
-              <h2 className="h-display text-xl font-semibold">Kendo Game link</h2>
-              <p className="text-xs text-ink-soft">Shown on the Kendo Game page.</p>
-              <GameLinkForm dojo={dojo} url={d.rules.extras?.kendoGameUrl ?? ""} note={d.rules.extras?.kendoGameNote ?? ""} />
-            </section>
-          </div>
-        </div>
-      )}
-
       {(isAdmin || pendingOrders.length > 0) && (
         <section id="orders" className="card overflow-x-auto">
           <h2 className="h-display px-4 pt-4 text-xl font-semibold">Item orders &amp; bogu rentals ({pendingOrders.length})</h2>
@@ -241,36 +140,34 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
         </section>
       )}
 
-      <section id="semesters" className="card p-4">
-        <h2 className="h-display text-xl font-semibold">Semesters</h2>
-        <p className="text-sm text-ink-soft">
-          Board members, admins and the owner set the dates. The current semester sets when semester income is due, how long without activity wipes a balance, and the buy-back window.
-          {curSem ? <> Now: <b>{curSem.name}</b> ({curSem.startsOn} to {curSem.endsOn}, {semesterDays(curSem)} days).</> : <> <b>No semester covers today</b>, so the default numbers apply ({d.rules.shc.decay?.wipeAfterDays ?? "∞"}-day wipe, {d.rules.shc.buyBack.windowDays}-day buy-back window).</>}
-          {nextSem && <> Next: <b>{nextSem.name}</b> from {nextSem.startsOn}.</>}
-        </p>
-        <div className="mt-2">
-          {sems.map((x) => <SemesterRow key={x.id + x.startsOn + x.endsOn + x.name} dojo={dojo} s={x} current={x.id === curSem?.id} />)}
-          <SemesterRow dojo={dojo} />
-        </div>
-      </section>
-
       {(() => {
         const closed = new Set(d.rules.closedSeasons ?? []);
         const toClose = sems.filter((x) => x.endsOn < today && !closed.has(x.id));
         return (
-          <section id="season-reset" className="card p-4">
+          <section id="semesters" className="card p-4">
+            <span id="season-reset" />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="h-display text-xl font-semibold">Season reset</h2>
-              <a className="btn" href={`/d/${dojo}/admin/season`}>Open season reset</a>
+              <h2 className="h-display text-xl font-semibold">Semesters &amp; Season Reset</h2>
+              <a className="btn" href={`/d/${dojo}/admin/season`}>Season reset &amp; history</a>
             </div>
-            <p className="text-sm text-ink-soft">Each season is one semester. Closing a season pays the rank bonus by end-of-season tier, gives the season titles, pays the next semester&apos;s income, and starts the seasonal achievements again. Elo carries over.</p>
-            {toClose.length > 0
-              ? <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Ready to close:</b> {toClose.map((x) => <a key={x.id} className="underline" href={`/d/${dojo}/admin/season?semester=${x.id}`}>{x.name}</a>).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, ", ", el] : [el]), [])}</p>
-              : <p className="mt-2 text-sm text-ink-soft">{curSem ? `${curSem.name} closes after ${curSem.endsOn}.` : "No finished season waiting."}</p>}
+            <p className="text-sm text-ink-soft">
+              Board members, admins and the owner set the dates. The current semester sets when semester income is due, how long without activity wipes a balance, and the buy-back window. Each season is one semester: closing it pays the rank bonus, gives the season titles and pays the next income. Elo carries over.
+              {curSem ? <> Now: <b>{curSem.name}</b> ({curSem.startsOn} to {curSem.endsOn}, {semesterDays(curSem)} days).</> : <> <b>No semester covers today</b>, so the default numbers apply ({d.rules.shc.decay?.wipeAfterDays ?? "∞"}-day wipe, {d.rules.shc.buyBack.windowDays}-day buy-back window).</>}
+              {nextSem && <> Next: <b>{nextSem.name}</b> from {nextSem.startsOn}.</>}
+            </p>
+            {toClose.length > 0 && <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Season ready to close:</b> {toClose.map((x) => <a key={x.id} className="underline" href={`/d/${dojo}/admin/season?semester=${x.id}`}>{x.name}</a>).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, ", ", el] : [el]), [])}</p>}
+            <div className="mt-2">
+              {sems.map((x) => (
+                <SemesterRow key={x.id + x.startsOn + x.endsOn + x.name} dojo={dojo} s={x} current={x.id === curSem?.id}
+                  season={{ href: `/d/${dojo}/admin/season?semester=${x.id}`, label: closed.has(x.id) ? "Season history" : x.endsOn < today ? "Close season" : "Season preview" }} />
+              ))}
+              <SemesterRow dojo={dojo} />
+            </div>
           </section>
         );
       })()}
 
+      <div id="credits" className="space-y-6">
       {canShc && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="card p-4">
@@ -371,6 +268,27 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
           </form>
         </section>
       )}
+      </div>
+
+      <section id="tools" className="card p-4">
+        <h2 className="h-display text-xl font-semibold">Settings &amp; tools</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(isAdmin || emb) && <a className="btn" href={`/d/${dojo}/admin/transactions`}>Transaction history</a>}
+          {canShc && <a className="btn" href={`/d/${dojo}/admin/market`}>Market prices</a>}
+          <a className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</a>
+          <a className="btn" href={`/d/${dojo}/quests`}>Quests</a>
+          {isAdmin && <a className="btn" href={`/d/${dojo}/admin/modifiers`}>Buffs &amp; nerfs</a>}
+          {isAdmin ? <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a> : <a className="btn" href={`/d/${dojo}/admin/ranks#title-icons`}>Title icons</a>}
+          <a className="btn" href={`/d/${dojo}/shiai/live`}>Live recorder</a>
+        </div>
+        {isAdmin && (
+          <div className="mt-4 border-t border-line pt-3">
+            <h3 className="text-sm font-semibold">Kendo Game link</h3>
+            <p className="text-xs text-ink-soft">Shown on the Kendo Game page.</p>
+            <GameLinkForm dojo={dojo} url={d.rules.extras?.kendoGameUrl ?? ""} note={d.rules.extras?.kendoGameNote ?? ""} />
+          </div>
+        )}
+      </section>
     </div>
   );
 }

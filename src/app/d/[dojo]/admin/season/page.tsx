@@ -21,8 +21,8 @@ export default async function SeasonReset({ params, searchParams }: { params: Pr
   const closed = new Set(d.rules.closedSeasons ?? []);
   const sem = sems.find((s) => s.id === semester) ?? sems.filter((s) => s.endsOn < today && !closed.has(s.id)).pop() ?? sems.filter((s) => s.startsOn <= today).pop();
   const cur = d.dojo.currency;
-  const back = <Link href={`/d/${dojo}/admin#season-reset`} className="text-sm underline">← Admin desk</Link>;
-  if (!sem) return <div className="space-y-4">{back}<h1 className="h-display text-4xl font-semibold">Season reset</h1><Notice>Set the semesters on the Admin desk first. Each season is one semester.</Notice></div>;
+  const back = <Link href={`/d/${dojo}/admin#semesters`} className="text-sm underline">← Semesters &amp; Season Reset</Link>;
+  if (!sem) return <div className="space-y-4">{back}<h1 className="h-display text-4xl font-semibold">Season reset</h1><Notice>Set the semesters in Admin panel, Semesters &amp; Season Reset, first. Each season is one semester.</Notice></div>;
 
   const st = standings(d);
   const listed = d.members.filter((m) => isListed(m));
@@ -58,7 +58,7 @@ export default async function SeasonReset({ params, searchParams }: { params: Pr
       <section className="card p-4">
         <h2 className="h-display text-xl font-semibold">What closing does</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-          <li><b>SHC granting:</b> {next ? (incomePaid ? <>{next.name} income was already paid.</> : <>{next.name} income, {fmtNum(incomeTotal)} {cur} to {pays.length} members: {d.rules.shc.semesterIncome} {cur} for each bogu member, plus a board seat bonus (member +{d.rules.shc.seatBonus?.member ?? 50}, deputy/CFO +{d.rules.shc.seatBonus?.deputy ?? 75}, head +{d.rules.shc.seatBonus?.head ?? 100}; highest seat only).</>) : <>no next semester is set up yet, so no income is paid. Add it on the Admin desk first if you want it paid now.</>}</li>
+          <li><b>SHC granting:</b> {next ? (incomePaid ? <>{next.name} income was already paid.</> : <>{next.name} income, {fmtNum(incomeTotal)} {cur} to {pays.length} members: {d.rules.shc.semesterIncome} {cur} for each bogu member, plus a board seat bonus (member +{d.rules.shc.seatBonus?.member ?? 50}, deputy/CFO +{d.rules.shc.seatBonus?.deputy ?? 75}, head +{d.rules.shc.seatBonus?.head ?? 100}; highest seat only).</>) : <>no next semester is set up yet, so no income is paid. Add it under Semesters &amp; Season Reset first if you want it paid now.</>}</li>
           <li><b>Rank bonus:</b> {bonusTotal} {cur} in total, by the tier each member finished the season in (members with at least one bout this season). Amounts are set per tier in <Link className="underline" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</Link>.</li>
           <li><b>Titles:</b> {titles.length} season titles (below).</li>
           <li><b>Achievements reset:</b> {seasonal.length ? seasonal.map((a) => a.name).join(", ") : "none"} start again from the next semester&apos;s start date. The others count the whole history. This happens by date, so it works even before you press the button.</li>
