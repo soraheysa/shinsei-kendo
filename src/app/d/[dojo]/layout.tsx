@@ -27,6 +27,7 @@ export default async function DojoLayout({ children, params }: { children: React
       { label: "Ladder", href: base, exact: true },
       { label: "Achievements", href: `${base}/achievements` },
       { label: "Quests", href: `${base}/quests` },
+      { label: "Special Training", href: `${base}/training` },
       { label: "Guild Hall", href: `${base}/guild` },
     ] },
     { label: "SHC Market & Wallet", items: [

@@ -363,6 +363,8 @@ export interface DojoData {
   taskClaims: TaskClaim[];
   /** Members waiting for an automatic match (SQL 23). */
   queue: QueueEntry[];
+  /** Special training check-ins (SQL 28): count as activity for decay. */
+  trainingCheckIns: { memberId: string; at: string }[];
   /** Board wallets (SQL 19): ledger accounts that pay a board's quests. */
   boardWallets: BoardWallet[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
@@ -435,7 +437,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [], queue: [],
+    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [], queue: [], trainingCheckIns: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -448,7 +450,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -476,6 +478,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("task_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(500),
     // Matchmaking queue (SQL 23); missing table = empty.
     sb.from("match_queue").select("*").eq("dojo_id", dojo.id).eq("status", "waiting").order("created_at"),
+    // Special training check-ins (SQL 28); missing table = none.
+    sb.from("training_attendance").select("member_id, checked_in_at").eq("dojo_id", dojo.id).not("checked_in_at", "is", null),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -562,6 +566,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       forMembers: t.for_members ?? [], eventOn: t.event_on ?? null })),
     taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0, units: c.units ?? null, paidUnits: c.paid_units ?? null })),
     queue: (queue.data ?? []).map((q) => ({ id: q.id, memberId: q.member_id, ranked: q.ranked !== false, format: q.format, teamSize: q.team_size ?? 1, vsSize: q.vs_size ?? q.team_size ?? 1, stake: q.stake ?? 0, pairing: q.pairing === "random" ? "random" : "elo", createdAt: q.created_at })),
+    trainingCheckIns: (checkIns.data ?? []).map((c) => ({ memberId: c.member_id, at: c.checked_in_at })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {
@@ -603,6 +608,7 @@ export function mergeRules(r: Partial<RuleSet> | null): RuleSet {
 /**
  * Each member's last activity date (YYYY-MM-DD) for inactivity decay (Sò, 2026-12-04): a recorded bout,
  * taking a quest, or completing one (reported done or confirmed). So non-bogu members stay active through quests.
+ * Special training check-ins count too (Sò, 2026-12-08).
  */
 export function lastActive(d: DojoData): Map<string, string> {
   const out = new Map<string, string>();
@@ -613,6 +619,7 @@ export function lastActive(d: DojoData): Map<string, string> {
     if (c.doneAt) see(c.memberId, c.doneAt);
     if (c.status === "approved") see(c.memberId, c.decidedAt);
   }
+  for (const c of d.trainingCheckIns ?? []) see(c.memberId, clubToday(new Date(c.at)));
   return out;
 }
 
