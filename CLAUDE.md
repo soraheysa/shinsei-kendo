@@ -55,17 +55,18 @@ src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   layout.tsx               desktop nav (`nav` array) + phone tab bar
   admin/                   desk, members/[id], market, modifiers, ranks, season, bogu
   challenges/ (MatchMaker) quests/ wallet/ shop/ guild/ boards/ inbox/ achievements/
+  training/                special training: vote grid, confirm slot, check-in, BoT review (own actions.ts)
   shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
   p/[slug]/                player profile;  me/ = my profile;  join/ = registration
 src/app/login, account/password, auth/confirm, auth/callback
 src/middleware.ts          auth cookie refresh, must_change_password, refuses magic-link sessions
 src/lib/engine/            PURE TS rules, each with *.test.ts (elo, replay, stake, betting,
                            forecast, teamForecast, modifiers, team, matchmaking, quests, shc,
-                           season, semester, achievements, unlocks, plates, access, payouts)
+                           season, semester, achievements, unlocks, plates, access, payouts, training)
 src/lib/data.ts            loadDojo, can(), lastActive(), Supabase or demo data
 src/lib/*Data.ts           page data loaders;  supabase/server.ts, browser.ts
 src/components/            GuildPlate, Koban, MobileNav, AchievementDecree, Radar, ui.tsx
-supabase/migrations/       0001 ... 0026 (see numbering below)
+supabase/migrations/       0001 ... 0027 (see numbering below)
 public/brand, public/icons, public/sw.js, public/offline.html
 docs/ARCHITECTURE.md       design, data model, rules history
 ```
@@ -105,6 +106,11 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - **Quests:** personal (escrow + 5% fee), board/club (paid from board wallets, Head approval
   unless L2+), bounty, donation per unit, weekly chores, taikai. Confirmed by the quest giver,
   never the doer.
+- **Special training** (SQL 28): bogu vote on Sat/Sun hour cells 9:00-22:00; BoT+ (`can(...,"grade")`)
+  confirms a slot; bogu confirm + check in (opens 60 min before, closes at end; check-in = decay
+  activity). Late = check-in >30 min after start. After the day ends BoT+ reviews, may excuse, approves:
+  absent 10 / late 5 SHC × 1.2^(earlier consecutive misses), to the bank, capped at balance; on time
+  resets the streak, excused skips it, walk-ins (no confirm) never fined. Defaults in `engine/training.ts`.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
@@ -113,8 +119,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
 
 - Repo file `supabase/migrations/00NN_*.sql` = project file `sql-setup/(NN+1)_*.sql`
   (e.g. 0026_taikai_quests.sql = sql-setup/27).
-- Production has everything through **0026 / sql-setup 27** (applied 2026-12-05).
-- Next new migration: **0027_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/28_*.sql`.
+- Production has everything through **0026 / sql-setup 27** (applied 2026-12-05); 0027 special training
+  (sql-setup/28) written 2026-12-08, see memory `shinsei-special-training` for whether it ran.
+- Next new migration: **0028_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/29_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment
@@ -136,7 +143,7 @@ Figma connector).
 
 ## Not built / waiting on Sò
 
-Phase 2 grading exams and discipline, check-in feature, homepage CMS (PRD draft), club gear
+Phase 2 grading exams and discipline, general (non-bogu) check-in, homepage CMS (PRD draft), club gear
 inventory "Kura" (PRD draft), market prices, buy-back ladder, referral reward amounts.
 
 ## Where to look deeper (only when needed)
@@ -150,6 +157,7 @@ inventory "Kura" (PRD draft), market prices, buy-back ladder, referral reward am
 | Ranked / matchmaking | memory `shinsei-ranked-matchmaking` |
 | Deployment, auth gotchas | memory `shinsei-deployment` |
 | Plates, PWA, inbox, brand | memory `shinsei-guild-plates`, `shinsei-pwa-mobile`, `shinsei-inbox-decisions`, `shinsei-brand` |
+| Special training, attendance fines | memory `shinsei-special-training` |
 | Unconfirmed placeholders, open rules | memory `shinsei-open-questions` |
 | Site copy rewrite sheet | memory `shinsei-site-copy` |
 | Homepage CMS / Kura PRDs | memory `shinsei-homepage-cms`, `shinsei-club-inventory` |
