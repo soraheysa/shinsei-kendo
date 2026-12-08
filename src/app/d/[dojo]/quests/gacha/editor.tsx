@@ -41,16 +41,16 @@ export function GachaEditor({ dojo, rules, shop }: { dojo: string; rules: GachaR
                 <td className="p-1"><input className="input w-14" value={p.icon} onChange={(e) => set(i, { icon: e.target.value })} /></td>
                 <td className="p-1"><input className="input w-36" value={p.label} onChange={(e) => set(i, { label: e.target.value })} /></td>
                 <td className="p-1">
-                  <select className="input" value={p.kind} onChange={(e) => set(i, e.target.value === "item" ? { kind: "item", items: p.items ?? [], qty: p.qty ?? 1, value: p.value ?? 0 } : { kind: "shc" })}>
-                    <option value="shc">SHC</option><option value="item">Item</option>
+                  <select className="input" value={p.kind} onChange={(e) => set(i, e.target.value === "item" ? { kind: "item", items: p.items ?? [], qty: p.qty ?? 1, value: p.value ?? 0 } : e.target.value === "secret" ? { kind: "secret", prize: 0 } : { kind: "shc" })}>
+                    <option value="shc">SHC</option><option value="item">Item</option><option value="secret">Secret (paid by hand)</option>
                   </select>
                 </td>
-                <td className="p-1"><input className="input w-20" type="number" step="0.1" min={0} value={p.weight} onChange={(e) => set(i, { weight: Number(e.target.value) })} /></td>
+                <td className="p-1"><input className="input w-28" type="number" step="any" min={0} value={p.weight} onChange={(e) => set(i, { weight: Number(e.target.value) })} /></td>
                 <td className="p-1">
-                  {p.kind === "shc"
+                  {p.kind === "secret" ? <span className="text-xs text-ink-soft">Handed over in person</span> : p.kind === "shc"
                     ? <input className="input w-24" type="number" step={1} value={p.prize} onChange={(e) => set(i, { prize: Number(e.target.value) })} />
                     : <input className="input w-24" type="number" step={1} min={0} value={p.value ?? 0} onChange={(e) => set(i, { value: Number(e.target.value) })} />}
-                  <div className="mt-1 text-xs text-ink-soft">net {(p.kind === "shc" ? p.prize : p.value ?? 0) - cost}</div>
+                  {p.kind !== "secret" && <div className="mt-1 text-xs text-ink-soft">net {(p.kind === "shc" ? p.prize : p.value ?? 0) - cost}</div>}
                 </td>
                 <td className="p-1">{p.kind === "item" && <textarea className="input h-20 w-64" defaultValue={itemsText(p)} onBlur={(e) => set(i, { items: parseItems(e.target.value) })} />}</td>
                 <td className="p-1"><button type="button" className="btn" onClick={() => setRows((r) => r.filter((_, j) => j !== i))} aria-label={`Remove ${p.label}`}>✕</button></td>

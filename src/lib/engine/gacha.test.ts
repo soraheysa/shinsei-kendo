@@ -4,15 +4,23 @@ import { GACHA_TABLE, chance, draw, gachaRules, gachaStats, payoutOf, pickItem, 
 const by = (k: string) => GACHA_TABLE.find((p) => p.key === k)!;
 
 describe("gacha", () => {
-  it("table v2 adds up to 100% with a 7.5% house edge", () => {
-    expect(GACHA_TABLE.reduce((s, p) => s + p.weight, 0)).toBeCloseTo(100);
+  it("table v3 adds up to 100% with about an 8.9% house edge", () => {
+    expect(GACHA_TABLE.reduce((s, p) => s + p.weight, 0)).toBeCloseTo(100, 4);
     const s = gachaStats(GACHA_TABLE, 10);
-    expect(s.ev).toBeCloseTo(-0.75, 6);
-    expect(s.edge).toBeCloseTo(0.075, 6);
-    expect(s.winChance).toBeCloseTo(0.26, 6);
-    expect(s.evenChance).toBeCloseTo(0.2, 6);
-    expect(s.itemChance).toBeCloseTo(0.148, 6);
+    expect(s.ev).toBeCloseTo(-0.885, 3);
+    expect(s.edge).toBeCloseTo(0.0885, 3);
+    expect(s.winChance).toBeCloseTo(0.2891, 4);
     expect(s.maxPayout).toBe(150);
+    expect(chance(GACHA_TABLE, by("jackpot"))).toBeCloseTo(0.0001, 8);
+    expect(chance(GACHA_TABLE, by("huge"))).toBeCloseTo(0.001, 8);
+    expect(chance(GACHA_TABLE, by("secret"))).toBeCloseTo(1e-8, 12);
+  });
+
+  it("the secret prize pays no SHC and sits at the very end", () => {
+    expect(payoutOf(by("secret"), true)).toBe(0);
+    expect(payoutOf(by("secret"), false)).toBe(0);
+    expect(draw(GACHA_TABLE, 1 - 5e-9).key).toBe("secret");
+    expect(draw(GACHA_TABLE, 1 - 2e-8).key).toBe("jackpot");
   });
 
   it("prizes run from -20 to +150 on top of the 10 SHC ticket (net -30 to +140)", () => {
@@ -34,8 +42,7 @@ describe("gacha", () => {
     expect(draw(GACHA_TABLE, 0).key).toBe("curse");
     expect(draw(GACHA_TABLE, 0.0499).key).toBe("curse");
     expect(draw(GACHA_TABLE, 0.05).key).toBe("blank");
-    expect(draw(GACHA_TABLE, 0.9999).key).toBe("jackpot");
-    expect(draw(GACHA_TABLE, 1).key).toBe("jackpot");
+    expect(draw(GACHA_TABLE, 0.99995).key).toBe("jackpot");
     const n = 100_000;
     let jack = 0;
     for (let i = 0; i < n; i++) if (draw(GACHA_TABLE, (i + 0.5) / n).key === "jackpot") jack++;

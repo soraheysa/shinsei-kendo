@@ -27,7 +27,8 @@ export default async function DojoLayout({ children, params }: { children: React
   const gacha = rulesOf(d);
   const today = clubToday();
   const gachaDay = me?.memberId && d.mode === "live" ? popupDay(gacha, today) : null;
-  const gachaPulled = gachaDay ? await pulledToday(d, today) : false;
+  // null = SQL 29 not run yet: no pop-up.
+  const gachaReady = gachaDay ? (await pulledToday(d, today)) !== null : false;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
   const nav: Entry[] = [
     ...(isRecorder(me) ? [{ label: "Shiai", href: `${base}/shiai` }] : []),
@@ -63,7 +64,7 @@ export default async function DojoLayout({ children, params }: { children: React
   return (
     <div className="flex min-h-dvh flex-col">
       {me?.memberId && d.mode === "live" && <AchievementDecree dojo={dojo} />}
-      {gachaDay && gachaPulled !== null && <GachaPopup dojo={dojo} today={today} day={gachaDay} days={gacha.popupDays} cost={gacha.cost} currency={d.dojo.currency} pulled={gachaPulled} />}
+      {gachaDay && gachaReady && <GachaPopup dojo={dojo} today={today} cost={gacha.cost} currency={d.dojo.currency} />}
       <header className="brand-band sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-[max(1rem,env(safe-area-inset-left))] py-2 md:py-3">
           <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>

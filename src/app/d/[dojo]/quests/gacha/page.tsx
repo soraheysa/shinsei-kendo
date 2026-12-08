@@ -13,21 +13,22 @@ const signed = (n: number) => (n > 0 ? `+${fmtNum(n)}` : fmtNum(n));
 export default async function GachaPage({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
   const d = await loadDojo(dojo);
-  if (!d) notFound();
+  // Rates are secret (Sò, 2026-12-08): owner and admins only.
+  if (!d || !isAdmin(d.me)) notFound();
   const g = await loadGacha(d);
   const r = g.ready ? g.rules : rulesOf(d);
   const cur = d.dojo.currency;
   const s = gachaStats(r.table, r.cost);
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const icon = (k: string) => r.table.find((p) => p.key === k)?.icon ?? "🎐";
-  const highlights = g.recent.filter((p) => p.net >= 40 || p.kind === "item").slice(0, 15);
+  const highlights = g.recent.filter((p) => p.net >= 40 || p.kind !== "shc").slice(0, 15);
   return (
     <div className="space-y-8">
       <div>
         <Link href={`/d/${dojo}/quests#gacha`} className="text-sm text-ink-soft hover:underline">← Quest board</Link>
-        <h1 className="h-display text-4xl font-semibold">🎐 Daily gacha</h1>
+        <h1 className="h-display text-4xl font-semibold">Daily gacha: rates <span className="align-middle text-sm font-normal text-ink-soft">(owner and admins only)</span></h1>
         <p className="mt-1 max-w-3xl text-ink-soft">
-          One pull per member per day, resetting at midnight Vietnam time. Each pull costs a {r.cost} {cur} ticket paid to the Central Bank, then pays the prize below on top. A curse takes more {cur}, so you need at least {fmtNum(Math.max(r.minBalance, worstCase(r.table, r.cost)))} {cur} to pull.
+          Keep this page secret: members only see the pull button and their own history. One pull per member per day, resetting at midnight Vietnam time. Each pull costs a {r.cost} {cur} ticket paid to the Central Bank, then pays the prize below on top. A curse takes more {cur}, so you need at least {fmtNum(Math.max(r.minBalance, worstCase(r.table, r.cost)))} {cur} to pull.
           Scrolls hold a random buff or nerf from the list for shiaisha (bogu members), which lands in your wallet inventory; other members get the scroll&apos;s {cur} value instead. Pulling doesn&apos;t count as activity for inactivity decay.
         </p>
       </div>
@@ -45,32 +46,18 @@ export default async function GachaPage({ params }: { params: Promise<{ dojo: st
                   <td className="p-3"><span className="mr-1" aria-hidden>{p.icon}</span><b>{p.label}</b>
                     {p.kind === "item" && <div className="text-xs text-ink-soft">One of: {(p.items ?? []).map((i) => i.name).join(", ")}{(p.qty ?? 1) > 1 ? ` (×${p.qty})` : ""}</div>}
                   </td>
-                  <td className="num p-3 text-right">{p.kind === "item" ? <>item <span className="text-ink-soft">(or {fmtNum(p.value ?? 0)})</span></> : signed(p.prize)}</td>
-                  <td className={`num p-3 text-right ${grossValue(p) - r.cost > 0 ? "text-ok" : grossValue(p) - r.cost < 0 ? "text-shu" : ""}`}>{signed(grossValue(p) - r.cost)}</td>
-                  <td className="num p-3 text-right">{pct(chance(r.table, p))}</td>
+                  <td className="num p-3 text-right">{p.kind === "secret" ? <>paid by Sò</> : p.kind === "item" ? <>item <span className="text-ink-soft">(or {fmtNum(p.value ?? 0)})</span></> : signed(p.prize)}</td>
+                  <td className={`num p-3 text-right ${grossValue(p) - r.cost > 0 ? "text-ok" : grossValue(p) - r.cost < 0 ? "text-shu" : ""}`}>{p.kind === "secret" ? "🌟" : signed(grossValue(p) - r.cost)}</td>
+                  <td className="num p-3 text-right">{p.kind === "secret" || chance(r.table, p) < 0.001 ? `${+(chance(r.table, p) * 100).toPrecision(2)}%` : pct(chance(r.table, p))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="text-sm text-ink-soft">
-          On average a pull returns <b className="num text-ink">{(r.cost + s.ev).toFixed(2)}</b> of every {r.cost} {cur} (house edge {(s.edge * 100).toFixed(1)}%). You come out ahead on {pct(s.winChance)} of pulls and win an item on {pct(s.itemChance)}. Items count at their Market price.
+          On average a pull returns <b className="num text-ink">{(r.cost + s.ev).toFixed(2)}</b> of every {r.cost} {cur} (house edge {(s.edge * 100).toFixed(1)}%). You come out ahead on {pct(s.winChance)} of pulls and win an item on {pct(s.itemChance)}. Items count at their Market price; the secret prize isn&apos;t in the bank&apos;s maths because Sò pays for it.
         </p>
       </section>
-
-      {d.me?.memberId && g.mine.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="h-display text-2xl font-semibold">My pulls <span className="num text-ink-soft">{signed(g.mine.reduce((a, p) => a + p.net, 0))} {cur}</span></h2>
-          <ul className="card divide-y divide-line text-sm">
-            {g.mine.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <span><span className="num text-ink-soft">{p.pulledOn}</span> · {icon(p.prizeKey)} {p.prizeLabel}{p.item ? ` · ${p.item.name}` : ""}</span>
-                <span className={`num font-semibold ${p.net > 0 ? "text-ok" : p.net < 0 ? "text-shu" : ""}`}>{signed(p.net)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {highlights.length > 0 && (
         <section className="space-y-3">
@@ -86,7 +73,7 @@ export default async function GachaPage({ params }: { params: Promise<{ dojo: st
         </section>
       )}
 
-      {isAdmin(d.me) && d.mode === "live" && (
+      {d.mode === "live" && (
         <section className="space-y-3">
           <h2 className="h-display text-2xl font-semibold">Gacha settings</h2>
           <p className="text-sm text-ink-soft">Owner and admins. Changes apply to the next pull.</p>

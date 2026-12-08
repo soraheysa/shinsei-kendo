@@ -115,10 +115,12 @@ docs/ARCHITECTURE.md       design, data model, rules history
   activity). Late = check-in >30 min after start. After the day ends BoT+ reviews, may excuse, approves:
   absent 10 / late 5 SHC × 1.2^(earlier consecutive misses), to the bank, capped at balance; on time
   resets the streak, excused skips it, walk-ins (no confirm) never fined. Defaults in `engine/training.ts`.
-- **Daily gacha** (SQL 29, `engine/gacha.ts`, rules.gacha, page quests/gacha): once per member per Vietnam day,
-  10 SHC ticket to the Central Bank, then a prize on top from -20 (net -30) to +150; scroll prizes = random market
-  buff/nerf for bogu members, SHC value for others; need 30 SHC; not decay activity. Launch pop-up once a day for
-  10 days from rules.gacha.launchOn. Owner/admin edit the table there.
+- **Daily gacha** (SQL 29, `engine/gacha.ts`, rules.gacha): once per member per Vietnam day, 10 SHC ticket to the
+  Central Bank, then a prize on top from -20 (net -30) to +150 (jackpot 0.01%); scroll prizes = random market
+  buff/nerf for bogu members, SHC value for others; SECRET prize (new shinai, 0.000001%, Sò pays). Rates are
+  SECRET: page quests/gacha is owner/admin only (also the table editor); members see only the pull button and
+  Quests ?tab=gacha history; gacha_pulls RLS = own rows + owner/admin. Need 30 SHC; not decay activity.
+  Launch pop-up once a day for 10 days from rules.gacha.launchOn.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).

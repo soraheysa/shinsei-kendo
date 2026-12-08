@@ -9,11 +9,14 @@
  *    the ones who can challenge and use them). One item is picked at random from the prize's options.
  *    Anyone else who lands on an item prize gets its SHC `value` instead, so the odds are the same for all.
  *  - A member needs at least `minBalance` SHC to pull, so the worst outcome is always payable.
+ *  - Secret prize (Sò, 2026-12-08): a new shinai at 0.000001%, paid for by Sò in person (no SHC, no item row).
+ *    Kept secret: only the owner/admin rates page names it; the launch teaser only hints at "an extremely
+ *    valuable prize". The winner and the owners are told when it lands.
  *  - Pulling is NOT activity for SHC decay (my reading: otherwise 10 SHC a day would switch decay off).
  *  - Launch pop-up: once per club day for each member, for `popupDays` days from `launchOn`.
  */
 
-export type GachaPrizeKind = "shc" | "item";
+export type GachaPrizeKind = "shc" | "item" | "secret";
 export interface GachaItem { name: string; category: string; shopItemId?: string | null }
 
 export interface GachaPrize {
@@ -48,21 +51,26 @@ export interface GachaRules {
 const buff = (name: string): GachaItem => ({ name, category: "buff" });
 const nerf = (name: string): GachaItem => ({ name, category: "nerf" });
 
-/** Table v2 proposed to Sò 2026-12-08: average -0.75 SHC per pull (7.5% house edge). Item values = market prices. */
+/**
+ * Table v3 (Sò, 2026-12-08: Jackpot 0.01%, Huge win 0.1%, secret shinai 0.000001%). The odds freed from the
+ * Jackpot and Huge win went to Small win, Good win and Big win, keeping the edge near the v2 level:
+ * average -0.885 SHC per pull (8.9% house edge). Item values = market prices.
+ */
 export const GACHA_TABLE: GachaPrize[] = [
   { key: "curse", label: "Curse", icon: "💀", kind: "shc", weight: 5, prize: -20 },
-  { key: "blank", label: "Blank", icon: "🍂", kind: "shc", weight: 30, prize: 0 },
+  { key: "blank", label: "Blank", icon: "🍂", kind: "shc", weight: 27.09, prize: 0 },
   { key: "refund", label: "Half back", icon: "🪙", kind: "shc", weight: 19, prize: 5 },
   { key: "even", label: "Ticket back", icon: "⚖️", kind: "shc", weight: 13, prize: 10 },
   { key: "item_s", label: "Small scroll", icon: "📜", kind: "item", weight: 7, prize: 0, qty: 1, value: 10, items: [buff("0.5 Ippon head start"), nerf("1 Hansoku"), nerf("No Tsuki count")] },
-  { key: "small", label: "Small win", icon: "🎋", kind: "shc", weight: 9, prize: 15 },
-  { key: "good", label: "Good win", icon: "🎏", kind: "shc", weight: 6, prize: 25 },
+  { key: "small", label: "Small win", icon: "🎋", kind: "shc", weight: 10, prize: 15 },
+  { key: "good", label: "Good win", icon: "🎏", kind: "shc", weight: 8, prize: 25 },
   { key: "item_m", label: "Scroll", icon: "📜", kind: "item", weight: 4.5, prize: 0, qty: 1, value: 20, items: [buff("1 Ippon head start"), buff("Extra Life"), nerf("1 Toriketsu")] },
   { key: "item_l", label: "Great scroll", icon: "🧧", kind: "item", weight: 2.5, prize: 0, qty: 1, value: 30, items: [nerf("2 Hansoku"), nerf("No Dou count"), nerf("No Hiki count")] },
-  { key: "big", label: "Big win", icon: "🏮", kind: "shc", weight: 2, prize: 50 },
+  { key: "big", label: "Big win", icon: "🏮", kind: "shc", weight: 3, prize: 50 },
   { key: "item_r", label: "Secret scroll", icon: "🐲", kind: "item", weight: 0.8, prize: 0, qty: 1, value: 50, items: [nerf("No Men count"), nerf("No Kote count")] },
-  { key: "huge", label: "Huge win", icon: "🐉", kind: "shc", weight: 0.8, prize: 100 },
-  { key: "jackpot", label: "Jackpot", icon: "🏆", kind: "shc", weight: 0.4, prize: 150 },
+  { key: "huge", label: "Huge win", icon: "🐉", kind: "shc", weight: 0.1, prize: 100 },
+  { key: "jackpot", label: "Jackpot", icon: "🏆", kind: "shc", weight: 0.01, prize: 150 },
+  { key: "secret", label: "A new shinai", icon: "🌟", kind: "secret", weight: 0.000001, prize: 0 },
 ];
 
 export const GACHA_DEFAULTS: GachaRules = { enabled: true, cost: 10, minBalance: 30, launchOn: "2026-12-08", popupDays: 10, table: GACHA_TABLE };
@@ -81,10 +89,11 @@ export const chance = (t: GachaPrize[], p: GachaPrize) => {
 };
 
 /** SHC paid after the ticket (negative = a curse). An item prize pays its value only to members who can't use it. */
-export const payoutOf = (p: GachaPrize, usesItems = true) => (p.kind === "shc" ? p.prize : usesItems ? 0 : (p.value ?? 0));
+export const payoutOf = (p: GachaPrize, usesItems = true) => (p.kind === "shc" ? p.prize : p.kind === "item" && !usesItems ? (p.value ?? 0) : 0);
 
 /** SHC worth of a prize before the ticket (items at their value). */
-export const grossValue = (p: GachaPrize) => (p.kind === "shc" ? p.prize : (p.value ?? 0));
+/** The secret prize is paid by the owner in person, so it counts 0 for the bank's maths. */
+export const grossValue = (p: GachaPrize) => (p.kind === "shc" ? p.prize : p.kind === "item" ? (p.value ?? 0) : 0);
 
 /** Net result after the ticket. */
 export const netValue = (p: GachaPrize, cost: number) => grossValue(p) - cost;
@@ -111,7 +120,7 @@ export interface GachaStats { ev: number; edge: number; winChance: number; evenC
 
 /** Expected net per pull, house edge (share of the ticket kept on average), chance to come out ahead. */
 export function gachaStats(t: GachaPrize[], cost: number): GachaStats {
-  const rows = t.map((p) => ({ c: chance(t, p), n: netValue(p, cost), g: grossValue(p), item: p.kind === "item" }));
+  const rows = t.filter((p) => p.kind !== "secret").map((p) => ({ c: chance(t, p), n: netValue(p, cost), g: grossValue(p), item: p.kind === "item" }));
   const ev = rows.reduce((s, r) => s + r.c * r.n, 0);
   const sd = Math.sqrt(rows.reduce((s, r) => s + r.c * (r.n - ev) ** 2, 0));
   const sum = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).reduce((s, r) => s + r.c, 0);

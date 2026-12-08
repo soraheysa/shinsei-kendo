@@ -43,9 +43,9 @@ function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: strin
   );
 }
 
-export default async function Quests({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ type?: string }> }) {
+export default async function Quests({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ type?: string; tab?: string }> }) {
   const { dojo } = await params;
-  const { type } = await searchParams;
+  const { type, tab } = await searchParams;
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const live = d.mode === "live";
@@ -71,8 +71,43 @@ export default async function Quests({ params, searchParams }: { params: Promise
   // Daily gacha (Sò, 2026-12-08; SQL 29).
   const g = me && live ? await loadGacha(d) : null;
   const gachaNeed = g ? Math.max(g.rules.minBalance, worstCase(g.rules.table, g.rules.cost)) : 0;
-  const gachaWhy = !g ? null : !g.ready ? "The gacha opens once SQL 29 has run." : !g.rules.enabled ? "The gacha is switched off." : (bal.get(me!) ?? 0) < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} to pull (the ticket plus the worst curse).` : null;
-  const prizeIcon = (k: string) => g?.rules.table.find((p) => p.key === k)?.icon ?? "🎐";
+  const gachaWhy = !g ? null : !g.ready ? "The gacha opens soon." : !g.rules.enabled ? "The gacha is switched off." : (bal.get(me!) ?? 0) < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} in your wallet to pull.` : null;
+  const prizeIcon = (k: string) => g?.rules.table.find((p) => p.key === k)?.icon ?? "🎁";
+  // Side tabs (Sò, 2026-12-08): the quest board and the member's own gacha history.
+  const tabs = me && live ? (
+    <nav className="flex gap-1 border-b border-line text-sm" aria-label="Quest page sections">
+      {[{ key: "", label: "Quest board", href: `/d/${dojo}/quests` }, { key: "gacha", label: "Gacha history", href: `/d/${dojo}/quests?tab=gacha` }].map((x) => (
+        <Link key={x.key} href={x.href} aria-current={(tab ?? "") === x.key ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 font-semibold ${(tab ?? "") === x.key ? "border-brand text-ink" : "border-transparent text-ink-soft hover:text-ink"}`}>{x.label}</Link>
+      ))}
+    </nav>
+  ) : null;
+  if (tab === "gacha" && g) {
+    const sign = (n: number) => (n > 0 ? `+${fmtNum(n)}` : fmtNum(n));
+    const total = g.mine.reduce((a, p) => a + p.net, 0);
+    return (
+      <div className="space-y-6">
+        <h1 className="h-display text-4xl font-semibold">Quest board</h1>
+        {tabs}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="h-display text-2xl font-semibold">Gacha history</h2>
+            {g.mine.length > 0 && <span className="text-sm text-ink-soft">Last {g.mine.length} pulls: <b className={`num ${total > 0 ? "text-ok" : total < 0 ? "text-shu" : "text-ink"}`}>{sign(total)} {cur}</b></span>}
+          </div>
+          {g.mine.length === 0 ? <p className="text-sm text-ink-soft">No pulls yet. <Link href={`/d/${dojo}/quests#gacha`} className="underline">Pull today&apos;s gacha</Link>.</p> : (
+            <ul className="card divide-y divide-line text-sm">
+              {g.mine.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                  <span><span className="num text-ink-soft">{p.pulledOn}</span> · <span aria-hidden>{prizeIcon(p.prizeKey)}</span> {p.prizeLabel}{p.item ? ` · ${p.item.name} (in your inventory)` : ""}{p.kind === "secret" ? " · Sò will hand it over" : ""}</span>
+                  <span className={`num font-semibold ${p.net > 0 ? "text-ok" : p.net < 0 ? "text-shu" : ""}`}>{p.kind === "secret" ? "🌟" : `${sign(p.net)} ${cur}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-ink-soft">Net = what your balance changed by, including the {g.rules.cost} {cur} ticket. {cur} prizes are already in your <Link href={`/d/${dojo}/wallet`} className="underline">wallet</Link>.</p>
+        </section>
+      </div>
+    );
+  }
   const awaiting = d.tasks.filter((t) => t.approval === "pending");
   const toApprove = live && me ? awaiting.filter(approves) : [];
   const myAwaiting = awaiting.filter((t) => t.posterMember === me && !toApprove.includes(t));
@@ -131,10 +166,9 @@ export default async function Quests({ params, searchParams }: { params: Promise
       </div>
       {!live && <Notice>Preview: quests switch on once the database is connected.</Notice>}
 
+      {tabs}
       {g && (g.rules.enabled || g.todayPull) && (
-        <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={!gachaWhy} why={gachaWhy}
-          today={g.todayPull ? { label: g.todayPull.prizeLabel, icon: prizeIcon(g.todayPull.prizeKey), net: g.todayPull.net, payout: g.todayPull.payout, item: g.todayPull.item?.name ?? null } : null}
-          history={g.mine.filter((p) => p.pulledOn !== g.today).slice(0, 7).map((p) => ({ on: p.pulledOn, icon: prizeIcon(p.prizeKey), label: p.prizeLabel, net: p.net, item: p.item?.name ?? null }))} />
+        <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={!gachaWhy} why={gachaWhy} pulled={!!g.todayPull} admin={admin} />
       )}
 
       {me && live && (

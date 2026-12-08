@@ -4,14 +4,14 @@ import { gachaRules, type GachaRules } from "./engine/gacha";
 import { clubToday } from "./engine/semester";
 import type { DojoData } from "./data";
 
-export interface GachaPull { id: string; memberId: string; pulledOn: string; prizeKey: string; prizeLabel: string; kind: "shc" | "item"; cost: number; net: number; payout: number; item: { name: string; qty: number } | null; createdAt: string }
+export interface GachaPull { id: string; memberId: string; pulledOn: string; prizeKey: string; prizeLabel: string; kind: "shc" | "item" | "secret"; cost: number; net: number; payout: number; item: { name: string; qty: number } | null; createdAt: string }
 export interface GachaData { rules: GachaRules; ready: boolean; today: string; mine: GachaPull[]; todayPull: GachaPull | null; recent: GachaPull[] }
 
 export const rulesOf = (d: DojoData) => gachaRules((d.rules as { gacha?: Partial<GachaRules> }).gacha);
 
 const toPull = (x: Record<string, unknown>): GachaPull => ({
   id: x.id as string, memberId: x.member_id as string, pulledOn: x.pulled_on as string, prizeKey: x.prize_key as string, prizeLabel: x.prize_label as string,
-  kind: (x.kind as "shc" | "item") ?? "shc", cost: (x.cost as number) ?? 0, net: (x.net as number) ?? 0, payout: (x.payout as number) ?? 0,
+  kind: (x.kind as GachaPull["kind"]) ?? "shc", cost: (x.cost as number) ?? 0, net: (x.net as number) ?? 0, payout: (x.payout as number) ?? 0,
   item: (x.item as GachaPull["item"]) ?? null, createdAt: x.created_at as string,
 });
 
