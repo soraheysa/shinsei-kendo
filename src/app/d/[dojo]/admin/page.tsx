@@ -91,9 +91,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
                   )}
                   <form action={decideRegistration} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={r.id} />
-                    <select name="level" className="input w-auto" defaultValue="non_shiaisha" aria-label="Level">
-                      <option value="shiaisha">L4 · Shiaisha (bogu)</option><option value="non_shiaisha">L5 · Non-shiaisha</option>
-                    </select>
+                    <span className="text-xs text-ink-soft">Joins as L5. Bogu (4 kyu+), shiaisha (3 kyu+) and entry Elo follow the grade once BoT verifies it.</span>
                     <label className="text-sm">Welcome {d.dojo.currency} <input name="welcome" type="number" min={0} className="input inline w-24" defaultValue={d.rules.shc.semesterIncome} /></label>
                     <input name="note" className="input max-w-xs" placeholder="Note to applicant (optional)" />
                     <button formAction={confirmRegistration} className="btn btn-primary">{r.feeDue > 0 ? "Payment received: confirm" : "Confirm"}</button>

@@ -1,3 +1,4 @@
+import { DEFAULT_ENTRY } from "./entry";
 import type { RuleSet } from "./types";
 
 /**
@@ -104,6 +105,8 @@ export const SHINSEI_RULES: RuleSet = {
     bank: null,
     referralReward: 50,
     newcomerBonus: 0,
+    // Sò, 2026-12-08: 4 kyu+ bogu, 3 kyu+ shiaisha, absolute entry Elo by grade (no 1200 baseline).
+    entry: DEFAULT_ENTRY,
   },
   // Spectator betting against the house at fair odds from the win estimate;
   // 16% tax on winnings (Sò 2026-12-03). Stake limits and odds cap are placeholders.

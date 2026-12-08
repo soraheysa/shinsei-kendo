@@ -91,6 +91,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
   time factor (Tmax 90 s). Start 1200 + 2 × legacy Rank Points. Tiers: Challenger ≥1560,
   Diamond ≥1480, Platinum ≥1400, Gold ≥1320, Silver ≥1240, Bronze. Buffs/nerfs shift the
   expectation. Hansoku ▲: two = ippon to opponent. Legacy Rank Points kept as archive only.
+- **New members (Sò 2026-12-08, `engine/entry.ts`, rules.registration.entry):** join as L5 with start rating 0
+  (= "no entry yet"). When BoT verifies their grade: 4 kyu+ = bogu, 3 kyu+ = shiaisha, Elo starts at an
+  ABSOLUTE value (3k 100, 2k 200, 1k 400, 1d 700, 2d 1000, 3d 1400, 4d 1700, 5d+ 2000), set once. No 1200
+  baseline for new members; existing members untouched. 4 kyu+ can be declared at sign-up.
 - **Access levels:** L1 owner, L2 admin, L3 board (EMB / BoA / BoT seats head, deputy, member,
   EMB CFO), L4 shiaisha (bogu: challenge + bet), L5 non-shiaisha (bet only). `can()` perms:
   manage, approve_members, grant_shc, adjust_elo, propose_elo, discipline, grade. Grades are set

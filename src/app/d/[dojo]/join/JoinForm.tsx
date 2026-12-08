@@ -67,8 +67,8 @@ export function JoinForm({ dojo, email, reg, referral, disabled }: { dojo: strin
           <BankDetails reg={reg} fee={fee} />
         </div>
         <details className="rounded-xl border border-line p-4">
-          <summary className="cursor-pointer text-sm font-semibold">I already hold 2 kyu or above</summary>
-          <p className="mt-2 text-xs text-ink-soft">Pick your grade. The certificate, date and place are optional now, but until the Board of Training verifies a certificate your grade counts as none (no grade on your plate). You can send it from your profile later. Lower kyu are given by the board after a club exam.</p>
+          <summary className="cursor-pointer text-sm font-semibold">I already hold 4 kyu or above</summary>
+          <p className="mt-2 text-xs text-ink-soft">Pick your grade. Once the Board of Training verifies it, 4 kyu and above get bogu status, 3 kyu and above can fight as shiaisha, and your starting Elo is set by your grade (3 kyu 100, 2 kyu 200, 1 kyu 400, Shodan 700, 2 dan 1,000, 3 dan 1,400, 4 dan 1,700, 5 dan+ 2,000). For 2 kyu and above, the certificate, date and place are optional now, but until a certificate is verified your grade counts as none. You can send it from your profile later. Lower kyu are given by the board after a club exam.</p>
           <div className="mt-3"><ClaimFields optional /></div>
         </details>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required className="mt-1" /> I agree to the Shinsei Challengers rules and to the club storing my details to run the program.</label>

@@ -1,4 +1,5 @@
 import { fmtElo } from "@/lib/format";
+import { NO_ENTRY_RATING } from "@/lib/engine/entry";
 import { GuildPlate } from "@/components/GuildPlate";
 import { plateFor } from "@/lib/plateData";
 import { notFound } from "next/navigation";
@@ -97,6 +98,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
             </div>
           ))}
           {!claims.length && member.grade && !member.gradeVerified && <p className="text-sm text-ink-soft">{gradeLabel(member.grade)} is self-declared and not verified yet. Saving it below verifies it.</p>}
+          {member.startRating === NO_ENTRY_RATING && <p className="text-sm text-ink-soft">New member: verifying a grade gives bogu (4 kyu+), shiaisha (3 kyu+) and the entry Elo for that grade, once.</p>}
           <QuickGrade dojo={dojo} member={member.id} grade={member.grade ?? null} verified={!!member.gradeVerified} />
           <p className="text-xs text-ink-soft">Only the Board of Training, admins and the owner see this.</p>
         </section>
