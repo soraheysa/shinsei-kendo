@@ -3,6 +3,7 @@ import { TitleIcon } from "./TitleIcon";
 import { PlateHover } from "./PlateHover";
 import type { Material } from "@/lib/engine/plates";
 import Link from "next/link";
+import { nameGradient } from "@/lib/engine/skins";
 import type { Tier } from "@/lib/engine/types";
 
 export const TIER_COLORS = ["challenger", "diamond", "platinum", "gold", "silver", "bronze"] as const;
@@ -33,12 +34,16 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
   );
 }
 
-export function PlayerLink({ dojo, slug, name, title, badge, plate }: { dojo: string; slug: string; name: string; title?: { name: string; icon: string | null } | null; badge?: Material | null; plate?: PlateData | null }) {
-  const link = <Link href={`/d/${dojo}/p/${slug}`} className="font-medium hover:text-ai hover:underline">{name}</Link>;
+export function PlayerLink({ dojo, slug, name, title, badge, plate, look }: { dojo: string; slug: string; name: string; title?: { name: string; icon: string | null } | null; badge?: Material | null; plate?: PlateData | null; look?: { badge?: string; nameColors?: string[] } | null }) {
+  // Name colour skin (Sò, 2026-12-08): a gradient on the name.
+  const colored = look?.nameColors ? { backgroundImage: nameGradient(look.nameColors), WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" } as React.CSSProperties : undefined;
+  const link = <Link href={`/d/${dojo}/p/${slug}`} className="font-medium hover:text-ai hover:underline" style={colored}>{name}</Link>;
   return (
     <span>
       {plate ? <PlateHover plate={plate}>{link}</PlateHover> : link}
       {badge && <MaterialBadge material={badge} />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {look?.badge && <img src={look.badge} alt="" aria-hidden className="ml-1 inline h-4 w-4 object-contain align-[-3px]" />}
       {title && <TitleTag title={title} />}
     </span>
   );

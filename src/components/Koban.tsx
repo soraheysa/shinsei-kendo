@@ -5,13 +5,13 @@
  * public/brand/koban.webp with the printed "1" removed; the amount is set in its place in the same glossy script.
  * `Koban` is the wallet coin; `KobanIcon` is the inline mark for SHC amounts.
  */
-export function Koban({ amount, currency = "SHC", className = "" }: { amount: string; currency?: string; className?: string }) {
+export function Koban({ amount, currency = "SHC", className = "", face }: { amount: string; currency?: string; className?: string; face?: string | null }) {
   const n = amount.length;
   const size = n <= 2 ? 40 : n <= 3 ? 32 : n <= 5 ? 24 : n <= 7 ? 18 : 14;
   return (
     <div className={`koban relative inline-block aspect-[8/15] [container-type:inline-size] ${className}`} role="img" aria-label={`${amount} ${currency}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/koban.webp" alt="" className="absolute inset-0 h-full w-full drop-shadow-[0_8px_18px_rgba(150,90,0,.35)]" />
+      <img src={face || "/brand/koban.webp"} alt="" className="absolute inset-0 h-full w-full drop-shadow-[0_8px_18px_rgba(150,90,0,.35)]" />
       <div className="absolute inset-x-0 top-[46.5%] flex -translate-y-1/2 flex-col items-center">
         <span className="koban-amount num" style={{ fontSize: `${size}cqw` }}>{amount}</span>
         <span className="koban-cur" style={{ fontSize: "7cqw" }}>{currency}</span>

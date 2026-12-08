@@ -2,6 +2,7 @@ import { countedGrade, frameOf, standings, titleOf, type DojoData } from "./data
 import { gradeLabel } from "./engine/access";
 import { materialFor } from "./engine/plates";
 import type { PlateData } from "@/components/GuildPlate";
+import { lookOf } from "./skinData";
 
 /** Everything a member's guild plate shows. */
 export function plateFor(d: DojoData, memberId: string, st = standings(d)): PlateData | null {
@@ -12,5 +13,6 @@ export function plateFor(d: DojoData, memberId: string, st = standings(d)): Plat
   return {
     name: m.name, slug: m.slug, pronouns: m.pronouns, avatarUrl: m.avatarUrl, grade: g.grade ? gradeLabel(g.grade) : m.grade ? "Unverified" : "Ungraded",
     elo: st.get(m.id)?.rating ?? null, zodiac: m.zodiac, material: materialFor(g.grade, g.dan), frame: frameOf(d, m.id), title: titleOf(d, m.id),
+    look: lookOf(d, m.id),
   };
 }

@@ -104,6 +104,8 @@ export interface Member {
   grade?: string | null;
   /** false = entered by the member before grades were board-assigned. */
   gradeVerified?: boolean;
+  /** Equipped skins by slot: { plate: shop_item_id, … } (SQL 30). */
+  equipped?: Record<string, string>;
 }
 
 /** A 2 kyu+ grade claimed with a certificate, waiting for BoT and above. */
@@ -157,6 +159,22 @@ export interface ShopItem {
   description: string | null;
   price: number | null;
   unit: string | null;
+}
+
+/** A skin product (shop_items.category = "skin", SQL 30), hidden ones included so owned skins keep working. */
+export interface SkinItem {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  skinType: string;
+  /** Public URL of the art, if the skin has a file. */
+  assetUrl: string | null;
+  meta: Record<string, unknown>;
+  creatorId: string | null;
+  creatorShare: number | null;
+  active: boolean;
+  createdAt: string | null;
 }
 
 export interface OrderRow {
@@ -335,6 +353,8 @@ export interface DojoData {
   pending: PendingMatch[];
   ledger: LedgerRow[];
   shop: ShopItem[];
+  /** Skin products, hidden ones included. */
+  skins: SkinItem[];
   orders: OrderRow[];
   assessments: Assessment[];
   bodyMetrics: BodyMetric[];
@@ -426,6 +446,7 @@ function demoData(slug: string): DojoData | null {
     pending: [],
     ledger,
     shop: DEFAULT_SHOP.map((s, i) => ({ ...s, id: `item-${i}` })),
+    skins: [],
     orders: [],
     assessments: [],
     bodyMetrics: [],
@@ -454,7 +475,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
-    sb.from("shop_items").select("*").eq("dojo_id", dojo.id).eq("active", true).order("sort"),
+    sb.from("shop_items").select("*").eq("dojo_id", dojo.id).order("sort"),
     sb.from("orders").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
     sb.from("seasons").select("id, season_entries(member_id, start_rating)").eq("dojo_id", dojo.id).eq("is_active", true).maybeSingle(),
     sb.from("assessments").select("*").eq("dojo_id", dojo.id).order("assessed_on"),
@@ -507,6 +528,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     membershipNo: m.membership_no ?? null, referralCode: m.referral_code ?? null, referredBy: m.referred_by ?? null,
     bogu: Boolean(m.bogu), recorder: Boolean(m.recorder), openForChallenge: Boolean(m.open_for_challenge), openForNormal: Boolean(m.open_for_normal), boguSince: m.bogu_since ?? null, pronouns: m.pronouns ?? null, zodiac: m.zodiac ?? null,
     avatarUrl: m.avatar_path ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${m.avatar_path}` : null, grade: m.grade ?? null, gradeVerified: Boolean(m.grade_verified), active: m.active !== false,
+    equipped: (m.equipped as Record<string, string> | null) ?? {},
   }));
   const meRow = auth.user ? (members.data ?? []).find((m) => m.profile_id === auth.user!.id && m.active !== false) : undefined;
   return {
@@ -518,7 +540,13 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     matches: allMatches.filter((m) => m.status === "confirmed"),
     pending: allMatches.filter((m) => m.status !== "confirmed"),
     ledger: (ledger.data ?? []).map((l) => ({ id: l.id, from: l.from_member, to: l.to_member, amount: l.amount, kind: l.kind, memo: l.memo, createdAt: l.created_at })),
-    shop: (shop.data ?? []).map((s) => ({ id: s.id, category: s.category, name: s.name, description: s.description, price: s.price, unit: s.unit })),
+    // Products other than skins (and card packs later) are the classic market; hidden items stay out of it.
+    shop: (shop.data ?? []).filter((s) => s.active && s.category !== "skin" && s.category !== "card_pack").map((s) => ({ id: s.id, category: s.category, name: s.name, description: s.description, price: s.price, unit: s.unit })),
+    skins: (shop.data ?? []).filter((s) => s.category === "skin").map((s) => ({
+      id: s.id, name: s.name, description: s.description, price: s.price, skinType: s.skin_type ?? "", meta: (s.meta as Record<string, unknown>) ?? {},
+      assetUrl: s.asset_path ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/skins/${s.asset_path}` : null,
+      creatorId: s.creator_member_id ?? null, creatorShare: s.creator_share != null ? Number(s.creator_share) : null, active: s.active !== false, createdAt: s.created_at ?? null,
+    })),
     orders: (orders.data ?? []).map((o) => ({ id: o.id, memberId: o.member_id, targetId: o.target_member_id, lines: o.lines, total: o.total, status: o.status, note: o.note, createdAt: o.created_at, stage: o.stage ?? null })),
     assessments: (assessments.data ?? []).map((a) => ({ id: a.id, memberId: a.member_id, coachId: a.coach_id, assessedOn: a.assessed_on, scores: a.scores ?? {}, remark: a.remark, visibleToMember: a.visible_to_member })),
     bodyMetrics: (bodyMetrics.data ?? []).map((b) => ({ id: b.id, memberId: b.member_id, measuredOn: b.measured_on, metrics: b.metrics ?? {} })),

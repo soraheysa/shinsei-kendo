@@ -52,7 +52,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
       <fieldset className="space-y-1 sm:col-span-2">
         <legend>Type</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {QUEST_TYPES.filter((t) => (!quest || ((t.key === "bounty") === (quest.category === "bounty") && (t.key === "taikai") === (quest.category === "taikai"))) && (t.key !== "taikai" || !!quest || boardAs.length > 0)).map((t) => (
+          {QUEST_TYPES.filter((t) => t.key !== "creative" && (!quest || ((t.key === "bounty") === (quest.category === "bounty") && (t.key === "taikai") === (quest.category === "taikai"))) && (t.key !== "taikai" || !!quest || boardAs.length > 0)).map((t) => (
             <Tile key={t.key} name="category" value={t.key} checked={cat === t.key} onChange={() => { setCat(t.key); setSub(t.subtypes[0]?.key ?? ""); }} icon={t.icon} label={t.label} color={t.color} />
           ))}
         </div>
