@@ -1,7 +1,7 @@
 import { fmtElo } from "@/lib/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { balances, fmtNum, holdings, isRecorder, loadDojo, standings, type Challenge, isListed, challengeFighters, challengeSides } from "@/lib/data";
+import { balances, can, fmtNum, holdings, isRecorder, loadDojo, standings, type Challenge, isListed, challengeFighters, challengeSides } from "@/lib/data";
 import { expectedScore } from "@/lib/engine/elo";
 import { forecast } from "@/lib/engine/forecast";
 import { modifierCatalog, modifierForItem, resolveRules } from "@/lib/engine/modifiers";
@@ -16,6 +16,7 @@ import { WinBar } from "../shiai/live/shared";
 import { leaveQueue, removeChallengeModifier, respondChallenge, setOpenForChallenge, startChallenge } from "../actions";
 import { BetForm, ModifierForm } from "./forms";
 import { MatchMaker } from "./MatchMaker";
+import { BoutNote } from "../shiai/BoutNote";
 
 export default async function Challenges({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -32,6 +33,8 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
   const stakeCfg = { flat: usesFlatStake(d.rules.shc, new Date().toISOString().slice(0, 10)), winTax: d.rules.shc.winTax ?? 0 };
   const estimate = (a: string, b: string) => forecast({ eloExpected: expectedScore(rating(a), rating(b), est.scale), rules: resolveRules([]), secondsLeft: est.regulationSec });
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
+  // BoT and above add coach notes to finished bouts (Sò 2026-12-11).
+  const coachNotes = d.mode === "live" && can(d.me, "grade");
   const rating = (id: string) => t.get(id)?.rating ?? d.rules.elo.defaultRating;
   // A fighter's guild plate (Sò, 2026-12-04: plates show up where you meet another member).
   const plate = (id: string) => { const p = plateFor(d, id, t); return p ? <GuildPlate p={p} dojo={dojo} size="sm" /> : null; };
@@ -255,7 +258,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
                 <tr key={c.id}>
                   <td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: CHALLENGE_KINDS[kindOf(c)].color }} title={CHALLENGE_KINDS[kindOf(c)].label} />{vs(c)}</td>
                   <td className="text-ink-soft">{c.status === "done" ? (m ? (m.outcome === "draw" ? "Draw" : `${name(m.outcome === "white" ? m.white : m.red)} won`) : "Done") : c.status === "pending" ? "Waiting for answer" : c.status[0].toUpperCase() + c.status.slice(1)}</td>
-                  <td className="text-right">{c.matchId && <Link className="underline" href={`/d/${dojo}/shiai`}>Bout</Link>}</td>
+                  <td className="whitespace-nowrap text-right">{c.matchId && <Link className="underline" href={`/d/${dojo}/shiai`}>Bout</Link>}{m && coachNotes && <span className="ml-3"><BoutNote dojo={dojo} matchId={m.id} red={name(m.red)} white={name(m.white)} label={`${name(m.red)} vs ${name(m.white)} · ${m.playedOn}`} /></span>}</td>
                 </tr>
               );
             })}
