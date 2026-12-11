@@ -56,10 +56,11 @@ src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   admin/                   panel (section jump bar), members = Membership (add + approve, directory with
                            Access/Edit profile/Remove per row), members/[id], transactions (+ /export CSV),
                            market, modifiers, ranks, season, bogu
-  challenges/ (MatchMaker) quests/ wallet/ shop/ guild/ boards/ inbox/ achievements/
+  challenges/ (MatchMaker) quests/ (+ gacha/ admin rate table) wallet/ shop/ guild/ boards/ inbox/
+                           achievements/ creative/ (+ spec, template/[type]) game/ research/  (tasks/ → quests)
   training/                special training: vote grid, confirm slot, check-in, BoT review (own actions.ts)
   shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
-  p/[slug]/                player profile;  me/ = my profile;  join/ = registration
+  p/[slug]/                player profile (+ assessment area: rating, Remarks.tsx, stats);  me/;  join/
 src/app/login, account/password, auth/confirm, auth/callback
 src/middleware.ts          auth cookie refresh, must_change_password, refuses magic-link sessions
 src/lib/engine/            PURE TS rules, each with *.test.ts (elo, replay, stake, betting,
@@ -68,7 +69,7 @@ src/lib/engine/            PURE TS rules, each with *.test.ts (elo, replay, stak
 src/lib/data.ts            loadDojo, can(), lastActive(), Supabase or demo data
 src/lib/*Data.ts           page data loaders;  supabase/server.ts, browser.ts
 src/components/            GuildPlate, Koban, MobileNav, AchievementDecree, Radar, ui.tsx
-supabase/migrations/       0001 ... 0028 (see numbering below)
+supabase/migrations/       0001 ... 0030 (see numbering below)
 public/brand, public/icons, public/sw.js, public/offline.html
 docs/ARCHITECTURE.md       design, data model, rules history
 ```
@@ -142,11 +143,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
 
 - Repo file `supabase/migrations/00NN_*.sql` = project file `sql-setup/(NN+1)_*.sql`
   (e.g. 0026_taikai_quests.sql = sql-setup/27).
-- Production has everything through **0026 / sql-setup 27** (applied 2026-12-05); 0027 special training
-  (sql-setup/28) written 2026-12-08, see memory `shinsei-special-training` for whether it ran.
-- 0028 daily gacha (sql-setup/29) written 2026-12-08, see memory `shinsei-daily-gacha` for whether it ran.
-- 0029 skins + creative quests (sql-setup/30) written 2026-12-08, see memory `shinsei-skins-creative`.
-- 0030 coach remarks (sql-setup/31) written 2026-12-11, see memory `shinsei-coach-remarks`.
+- Production has everything through **0029 / sql-setup 30** (tables checked 2026-12-11).
+- 0030 coach remarks (sql-setup/31) written 2026-12-11, see memory `shinsei-coach-remarks` for whether it ran.
 - Next new migration: **0031_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/32_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
