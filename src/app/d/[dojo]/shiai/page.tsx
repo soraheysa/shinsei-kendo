@@ -1,10 +1,11 @@
 import { lookOf } from "@/lib/skinData";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isRecorder, loadDojo, standings, titleOf, materialOf } from "@/lib/data";
+import { can, isRecorder, loadDojo, standings, titleOf, materialOf } from "@/lib/data";
 import { countIppons, decideOutcome } from "@/lib/engine/ippon";
 import { Delta, Marks, PlayerLink } from "@/components/ui";
 import { confirmMatch, voidMatch } from "../actions";
+import { BoutNote } from "./BoutNote";
 
 export default async function ShiaiLog({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -17,6 +18,8 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
   const name = (id: string) => byId.get(id)?.name ?? id;
   const slug = (id: string) => byId.get(id)?.slug ?? id;
   const isOfficial = isRecorder(d.me);
+  // BoT and above add coach notes (remarks, SQL 31) to a bout from here (Sò 2026-12-11).
+  const coachNotes = d.mode === "live" && can(d.me, "grade");
   const days = new Map<string, typeof d.matches>();
   for (const m of [...d.matches].reverse()) {
     const list = days.get(m.playedOn) ?? [];
@@ -99,6 +102,7 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
                     <td className="w-1/4 text-right"><span className={o === "white" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.white)} name={name(m.white)} title={titleOf(d, m.white)} badge={materialOf(d, m.white)} look={lookOf(d, m.white)} /></span></td>
                     <td className="num text-right text-ink-soft">{m.durationSec != null ? `${m.durationSec}s${m.encho ? " E" : ""}` : ""}</td>
                     <td className="text-right text-xs">red <Delta v={dr} /></td>
+                    {coachNotes && <td className="text-right"><BoutNote dojo={dojo} matchId={m.id} red={name(m.red)} white={name(m.white)} label={`${name(m.red)} vs ${name(m.white)} · ${day}`} /></td>}
                   </tr>
                 );
               })}

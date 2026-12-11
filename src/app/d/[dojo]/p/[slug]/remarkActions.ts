@@ -4,7 +4,7 @@
  * Writes go through the signed-in client, so RLS enforces the same rule; the member is told in the inbox.
  */
 import { revalidatePath } from "next/cache";
-import { loadDojo } from "@/lib/data";
+import { loadDojo, type DojoData } from "@/lib/data";
 import { canEditRemark, parseRemarkLink, remarkProblem, type Remark } from "@/lib/engine/remarks";
 import { remarkViewer } from "@/lib/remarksData";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
@@ -21,16 +21,12 @@ async function botPlus(dojo: string) {
   return { d, v } as const;
 }
 
-export async function addRemark(_: unknown, f: FormData): Promise<S> {
-  const dojo = str(f, "dojo"), memberId = str(f, "member"), body = str(f, "body");
-  const who = await botPlus(dojo);
-  if ("error" in who) return { error: who.error };
-  const { d } = who;
+
+/** Validate and save one remark about one member, then tell the member. Returns the member's name. */
+async function saveRemark(d: DojoData, dojo: string, memberId: string, body: string, linkRaw: string, visible: boolean): Promise<{ error: string } | { name: string }> {
   const member = d.members.find((m) => m.id === memberId && !m.isBank);
   if (!member) return { error: "Member not found." };
-  const problem = remarkProblem(body);
-  if (problem) return { error: problem };
-  const link = parseRemarkLink(str(f, "link"));
+  const link = parseRemarkLink(linkRaw);
   if (!link) return { error: "Pick what the remark is about." };
   let about = "";
   if (link.matchId) {
@@ -45,7 +41,6 @@ export async function addRemark(_: unknown, f: FormData): Promise<S> {
     if (!s) return { error: "Training session not found." };
     about = ` on ${s.title} (${dayLabel(s.held_on)})`;
   }
-  const visible = f.get("private") !== "on";
   const { error } = await sb.from("coach_remarks").insert({
     dojo_id: d.dojo.id, member_id: memberId, author_id: d.me!.memberId, match_id: link.matchId, session_id: link.sessionId,
     body, visible_to_member: visible, created_by: d.me!.profileId,
@@ -59,7 +54,41 @@ export async function addRemark(_: unknown, f: FormData): Promise<S> {
     });
   }
   revalidatePath(`/d/${dojo}/p/${member.slug}`);
-  return { ok: visible ? `Remark saved. ${member.name} was notified.` : "Remark saved (BoT only)." };
+  return { name: member.name };
+}
+
+export async function addRemark(_: unknown, f: FormData): Promise<S> {
+  const dojo = str(f, "dojo"), body = str(f, "body");
+  const who = await botPlus(dojo);
+  if ("error" in who) return { error: who.error };
+  const problem = remarkProblem(body);
+  if (problem) return { error: problem };
+  const visible = f.get("private") !== "on";
+  const r = await saveRemark(who.d, dojo, str(f, "member"), body, str(f, "link"), visible);
+  if ("error" in r) return { error: r.error };
+  return { ok: visible ? `Remark saved. ${r.name} was notified.` : "Remark saved (BoT only)." };
+}
+
+/** From the Shiai list: one remark about a bout for the red fighter, the white fighter, or both (a copy each). */
+export async function addBoutRemark(_: unknown, f: FormData): Promise<S> {
+  const dojo = str(f, "dojo"), body = str(f, "body"), matchId = str(f, "match"), who_ = str(f, "fighter");
+  const who = await botPlus(dojo);
+  if ("error" in who) return { error: who.error };
+  const problem = remarkProblem(body);
+  if (problem) return { error: problem };
+  const m = who.d.matches.find((x) => x.id === matchId);
+  if (!m) return { error: "Bout not found." };
+  const ids = who_ === "red" ? [m.red] : who_ === "white" ? [m.white] : who_ === "both" ? [m.red, m.white] : [];
+  if (!ids.length) return { error: "Pick who the note is for." };
+  const visible = f.get("private") !== "on";
+  const names: string[] = [];
+  for (const id of ids) {
+    const r = await saveRemark(who.d, dojo, id, body, `bout:${matchId}`, visible);
+    if ("error" in r) return { error: names.length ? `Saved for ${names.join(" and ")}, then: ${r.error}` : r.error };
+    names.push(r.name);
+  }
+  revalidatePath(`/d/${dojo}/shiai`);
+  return { ok: `Note saved for ${names.join(" and ")}${visible ? " and sent to their inbox" : " (BoT only)"}.` };
 }
 
 async function ownRemark(dojo: string, id: string) {

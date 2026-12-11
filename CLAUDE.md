@@ -131,7 +131,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   are file-checked against SKIN_SPECS, reviewed by owner/admin (approve pays reward from bank), then published with a price.
   Sale: buyer pays bank, bank pays creator rules.skins.creatorShare (default 30%, per-skin override) as ledger kind "royalty".
 - **Coach remarks** (SQL 31, `engine/remarks.ts`, `lib/remarksData.ts`, profile `Remarks.tsx`): BoT+ (`can(...,"grade")`)
-  write remarks on a member's profile: general, or tied to one bout (Remark link in bout history) or one special
+  write remarks on a member's profile: general, or tied to one bout (Remark link in bout history, or "Add note"
+  on the Shiai list for red, white or both) or one special
   training session. Read by the member (unless "BoT only") and BoT+; member gets an inbox note. Author or L1/L2
   edit/delete. Part of the member assessment area with the radar "Dimension rating" (rating also BoT+ now;
   dimensions are placeholders until Sò defines them) and physical stats. Records still to come.
