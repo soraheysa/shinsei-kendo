@@ -19,8 +19,9 @@ import { AchievementGrid } from "@/components/Achievements";
 import { achievementsFor } from "@/lib/achievementsData";
 import { medalPoints } from "@/lib/engine/achievements";
 
-export default async function Profile({ params }: { params: Promise<{ dojo: string; slug: string }> }) {
+export default async function Profile({ params, searchParams }: { params: Promise<{ dojo: string; slug: string }>; searchParams: Promise<{ remark?: string }> }) {
   const { dojo, slug } = await params;
+  const { remark: remarkPreset } = await searchParams;
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const member = d.members.find((m) => m.slug === slug);
@@ -179,13 +180,13 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
           ]} />
         </div>
       ) : (
-        (isCoach(d.me) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} />
+        (isCoach(d.me) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} preset={grader ? remarkPreset : undefined} />
       )}
 
       <section className="card overflow-x-auto">
         <h2 className="h-display px-4 pt-4 text-xl font-semibold">Bout history</h2>
         <table className="tbl mt-2">
-          <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th className="text-right">Score</th><th className="text-right">Win chance</th><th className="text-right">K × M</th><th className="text-right">Elo</th></tr></thead>
+          <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th className="text-right">Score</th><th className="text-right">Win chance</th><th className="text-right">K × M</th><th className="text-right">Elo</th>{grader && <th />}</tr></thead>
           <tbody>
             {[...s.history].reverse().map((h) => (
               <tr key={h.matchId}>
@@ -196,6 +197,7 @@ export default async function Profile({ params }: { params: Promise<{ dojo: stri
                 <td className="num text-right">{Math.round(h.expected * 100)}%</td>
                 <td className="num text-right text-ink-soft">{h.k.toFixed(1)} × {h.multiplier.toFixed(2)}</td>
                 <td className="text-right"><Delta v={h.ratingAfter - h.ratingBefore} /> <span className="num text-ink-soft">→ {fmtElo(h.ratingAfter)}</span></td>
+                {grader && <td className="text-right"><a className="text-xs text-ai hover:underline" href={`?remark=bout:${h.matchId}#remarks`}>Remark</a></td>}
               </tr>
             ))}
           </tbody>

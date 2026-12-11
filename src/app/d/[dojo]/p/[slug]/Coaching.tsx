@@ -1,12 +1,15 @@
 import type { Assessment, BodyMetric, DojoData } from "@/lib/data";
-import { isCoach } from "@/lib/data";
+import { can, isCoach } from "@/lib/data";
 import { Radar } from "@/components/Radar";
 import { addAssessment, addBodyMetrics } from "../../actions";
+import { Remarks } from "./Remarks";
 
-/** Coach assessments (radar + remarks) and physical stats. Private to the
- *  member and to coaches/admins. */
-export function Coaching({ d, memberId, dojo }: { d: DojoData; memberId: string; dojo: string }) {
+/** Member assessment area: dimension rating (radar), coach remarks (SQL 31) and physical stats.
+ *  Private to the member and to coaches/admins; remarks to the member and BoT and above. */
+export function Coaching({ d, memberId, dojo, preset }: { d: DojoData; memberId: string; dojo: string; preset?: string }) {
   const coach = isCoach(d.me);
+  // Ratings, like remarks, are written by BoT and above (Sò 2026-12-11).
+  const rater = can(d.me, "grade");
   const self = d.me?.memberId === memberId;
   if (!coach && !self) return null;
   const dims = d.rules.coaching.dimensions;
@@ -23,14 +26,13 @@ export function Coaching({ d, memberId, dojo }: { d: DojoData; memberId: string;
   const body: BodyMetric[] = d.bodyMetrics.filter((b) => b.memberId === memberId);
   const latestMetric = (key: string) => [...body].reverse().find((b) => b.metrics[key] != null);
   const firstMetric = (key: string) => body.find((b) => b.metrics[key] != null);
-  const byId = new Map(d.members.map((m) => [m.id, m.name]));
 
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card p-4">
-          <h2 className="h-display text-xl font-semibold">Coach assessment</h2>
-          <p className="text-xs text-ink-soft">Visible to you and the coaching team only.</p>
+          <h2 className="h-display text-xl font-semibold">Dimension rating</h2>
+          <p className="text-xs text-ink-soft">Visible to you and the coaching team only. Dimensions are placeholders until the club confirms them.</p>
           {latest ? (
             <Radar axes={dims} series={[
               ...(Object.keys(dojoAvg).length > 1 ? [{ label: "Dojo average", values: dojoAvg, color: "var(--ink-soft)", dashed: true }] : []),
@@ -41,18 +43,7 @@ export function Coaching({ d, memberId, dojo }: { d: DojoData; memberId: string;
             <p className="mt-4 text-sm text-ink-soft">No assessment yet.</p>
           )}
         </section>
-        <section className="card p-4">
-          <h2 className="h-display text-xl font-semibold">Coach remarks</h2>
-          <div className="mt-3 space-y-3">
-            {[...mine].reverse().filter((a) => a.remark).map((a) => (
-              <blockquote key={a.id} className="border-l-2 border-ai pl-3 text-sm">
-                <p className="whitespace-pre-wrap">{a.remark}</p>
-                <footer className="mt-1 text-xs text-ink-soft">{a.coachId ? byId.get(a.coachId) : "Coach"} · {a.assessedOn}{!a.visibleToMember && " · coaches only"}</footer>
-              </blockquote>
-            ))}
-            {!mine.some((a) => a.remark) && <p className="text-sm text-ink-soft">No remarks yet.</p>}
-          </div>
-        </section>
+        <Remarks d={d} memberId={memberId} dojo={dojo} preset={preset} />
       </div>
 
       <section className="card overflow-x-auto">
@@ -79,9 +70,9 @@ export function Coaching({ d, memberId, dojo }: { d: DojoData; memberId: string;
 
       {d.mode === "live" && (
         <div className="grid gap-6 lg:grid-cols-2">
-          {coach && (
+          {rater && (
             <details className="card p-4">
-              <summary className="cursor-pointer font-semibold">New assessment</summary>
+              <summary className="cursor-pointer font-semibold">New rating</summary>
               <form action={addAssessment} className="mt-3 space-y-3">
                 <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="member" value={memberId} />
                 <div className="grid grid-cols-2 gap-2">
@@ -89,11 +80,10 @@ export function Coaching({ d, memberId, dojo }: { d: DojoData; memberId: string;
                     <label key={dim} className="text-sm">{dim}<input className="input mt-1" type="number" name={`score:${dim}`} min={1} max={10} step={0.5} defaultValue={latest?.scores[dim] ?? ""} /></label>
                   ))}
                 </div>
-                <label className="block text-sm">Remark<textarea name="remark" className="input mt-1" rows={3} placeholder="Strengths, what to work on, next focus" /></label>
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <input className="input max-w-44" type="date" name="assessedOn" defaultValue={new Date().toISOString().slice(0, 10)} />
                   <label className="flex items-center gap-2"><input type="checkbox" name="private" /> Coaches only</label>
-                  <button className="btn btn-primary ml-auto">Save assessment</button>
+                  <button className="btn btn-primary ml-auto">Save rating</button>
                 </div>
               </form>
             </details>

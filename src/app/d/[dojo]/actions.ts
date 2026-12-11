@@ -524,7 +524,8 @@ export async function grantShc(f: FormData) {
 export async function addAssessment(f: FormData) {
   const dojo = str(f, "dojo");
   const d = await loadDojo(dojo);
-  if (!d?.me || !isCoach(d.me)) throw new Error("Coaches only");
+  // Dimension ratings are written by BoT and above, like coach remarks (Sò 2026-12-11).
+  if (!d?.me || !can(d.me, "grade")) throw new Error("The Board of Training, the owner and admins rate members");
   const scores: Record<string, number> = {};
   for (const dim of d.rules.coaching.dimensions) {
     const v = Number(f.get(`score:${dim}`));
