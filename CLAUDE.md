@@ -168,6 +168,7 @@ Figma "Main hub" `758qn6o8rAii1B2ttrpkKn`; SHC koban file `kx8UUI3IwMZSpBUQf8pq3
 figma.com asset URLs are blocked from the cloud container (use exports/screenshots via the
 Figma connector).
 
+- **Nav (Sò 2026-12-11):** Live Recorder is a red button in the header (desktop nav end, phone header beside the menu), recorders only; Shiai Log sits in the Shinsei Challengers group (recorders only); back-fill is a button on the Shiai log page.
 - **Admin panel (Sò 2026-12-08):** Membership page = Add member + Approve members side by side, then one
   member list (access editor folds open per row). Semesters & Season Reset is one section. Transaction history
   (`lib/transactionsData.ts`) = whole ledger with filters + CSV, for owner/admin/EMB (`isEmb`).

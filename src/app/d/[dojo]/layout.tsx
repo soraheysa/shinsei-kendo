@@ -35,10 +35,12 @@ export default async function DojoLayout({ children, params }: { children: React
   const theme = me?.memberId ? lookOf(d, me.memberId)?.theme : undefined;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
   const nav: Entry[] = [
-    ...(isRecorder(me) ? [{ label: "Shiai", href: `${base}/shiai` }] : []),
     { label: "Shinsei Challengers", items: [
       { label: "Challenges & Bet", href: `${base}/challenges`, badge: pendingChallenges },
       { label: "Ladder", href: base, exact: true },
+      // Shiai log moved here from its own nav link (Sò 2026-12-11); still shown only to those who record.
+      // Back-filling a past bout stays a button on the Shiai log page.
+      ...(isRecorder(me) ? [{ label: "Shiai Log", href: `${base}/shiai`, exact: true }] : []),
       { label: "Achievements", href: `${base}/achievements` },
       { label: "Quests", href: `${base}/quests` },
       { label: "Special Training", href: `${base}/training` },
@@ -58,6 +60,13 @@ export default async function DojoLayout({ children, params }: { children: React
     ...(me && d.mode === "live" ? [{ label: "Inbox", href: `${base}/inbox`, badge: unread }] : []),
     ...(official ? [{ label: "Admin Panel", href: `${base}/admin`, badge: toConfirm }] : []),
   ];
+  // Live Recorder is its own button in the header (Sò 2026-12-11), for recorders only, as before.
+  const recorder = isRecorder(me) ? (
+    <Link href={`${base}/shiai/live`} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-shu px-2.5 py-1.5 text-xs font-semibold md:px-3 md:text-sm text-white shadow-sm hover:brightness-110 active:translate-y-px">
+      <span aria-hidden className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/70" /><span className="relative inline-flex h-2 w-2 rounded-full bg-white" /></span>
+      Live Recorder
+    </Link>
+  ) : null;
   // Phones get a bottom tab bar for the pages opened most, and a menu sheet for everything else.
   const tabs = [
     { label: "Ladder", href: base, exact: true, icon: "ladder" as const },
@@ -79,6 +88,7 @@ export default async function DojoLayout({ children, params }: { children: React
           </Link>
           <div className="ml-auto flex items-center gap-2 md:hidden">
             {d.mode === "demo" && <span className="rounded-full border border-white/20 px-2.5 py-1 text-xs text-band-ink-soft">Demo</span>}
+            {recorder}
             {d.mode !== "demo" && !me && <Link href={`/login?next=/d/${dojo}`} className="btn btn-primary">Sign in</Link>}
             <MobileMenu entries={nav} email={me?.email} demo={d.mode === "demo"} signOut={me ? signOut : undefined}
               signInHref={`/login?next=/d/${dojo}`} joinHref={`/login?mode=join&next=/d/${dojo}/join`} />
@@ -90,6 +100,7 @@ export default async function DojoLayout({ children, params }: { children: React
                 {e.badge ? <span className="ml-1 rounded-full bg-shu px-1.5 text-[11px] font-semibold text-white" aria-label={`${e.badge} waiting`}>{e.badge}</span> : null}
               </NavLink>
             ))}
+            {recorder && <span className="ml-2">{recorder}</span>}
           </nav>
           <div className="ml-auto hidden text-sm md:block">
             {d.mode === "demo" ? (
