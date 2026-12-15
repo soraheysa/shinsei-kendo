@@ -13,8 +13,9 @@ import {
   fullActivities, goingOrWaitlist, promotable, typeOf, validateTypes, type EventTypeDef, type ActivityKind, type EventKind,
 } from "@/lib/engine/events";
 import { clubToday } from "@/lib/engine/semester";
+import { cleanScores, needsVenue, parseSheet, sheetFor, type GradingRules, type SheetKey } from "@/lib/engine/grading";
 import {
-  approverIds, canApprove, canCreateType, canManage, canRecordResults, canSee, canTrackPay, canWriteReport, examApproverIds, isExamApprover,
+  approverIds, canApprove, canDelete, eligibleExaminers, isExaminer, canCreateType, canManage, canRecordResults, canSee, canTrackPay, canWriteReport, examApproverIds, isExamApprover,
   hostableBoards, isPublisher, kindOf, loadEvents, publishesDirectly, rulesOf, typeDefOf, type ClubEvent, type EventDetails, type HostBoard,
 } from "@/lib/eventsData";
 import { grantBogu, setGrade } from "@/lib/gradeWrite";
@@ -120,6 +121,18 @@ function eventRow(d: DojoData, f: FormData, existing: ClubEvent | null): { row: 
     details.grades = list(f, "grades").filter((g) => EXAM_TARGETS.includes(g)).sort((a, b) => EXAM_TARGETS.indexOf(a) - EXAM_TARGETS.indexOf(b));
     details.fee = num(f, "fee") ?? undefined;
     if (!details.grades.length) return { error: "Pick the grades this exam tests." };
+    // Panel for the grading sheet (Sò, 2026-12-15): verified 3 dan+, chosen by BoT and above.
+    const before = existing?.details.examinerIds ?? [];
+    const picked = list(f, "examiner_ids");
+    if (canRecordResults(d)) {
+      const ok = new Set(eligibleExaminers(d).map((m) => m.id));
+      details.examinerIds = picked.filter((x) => ok.has(x) || before.includes(x)).slice(0, 12);
+    } else details.examinerIds = before;
+    const place = text("venue_place", 200), address = text("venue_address", 300), rawMaps = str(f, "venue_maps");
+    const mapsUrl = rawMaps ? cleanMapsUrl(rawMaps) : null;
+    if (mapsUrl === "bad") return { error: "The venue map link must be a Google Maps link." };
+    if (place || address || mapsUrl) details.venue = { place, address, mapsUrl: mapsUrl ?? undefined };
+    if (needsVenue(details.grades) && !(place || address || mapsUrl)) return { error: "1 kyu and above can't be held at the club. Add the exam venue." };
   }
   if (kind === "taikai") {
     details.divisions = text("divisions", 300); details.lineup = text("lineup", 1000); details.entryFee = num(f, "entry_fee") ?? undefined;
@@ -246,6 +259,27 @@ export async function cancelEvent(_: unknown, f: FormData): Promise<S> {
   }
   revalidatePath(base(dojo));
   return { ok: "Event cancelled." };
+}
+
+/** Delete an event and everything under it (activities, RSVPs, polls, grading sheets). Can't be undone. */
+export async function deleteEvent(_: unknown, f: FormData): Promise<S> {
+  const dojo = str(f, "dojo"), id = str(f, "id");
+  const ctx = await live(dojo);
+  if ("error" in ctx) return ctx;
+  const { d } = ctx;
+  const got = await oneEvent(d, id);
+  if (!got) return { error: "Event not found." };
+  if (!canDelete(d, got.e)) return { error: got.e.resultsStatus === "approved" ? "Only the owner and admins delete an exam whose results are approved." : "Only the host, co-hosts and approvers delete this event." };
+  if (str(f, "confirm").toLowerCase() !== "delete") return { error: "Type DELETE to confirm." };
+  const svc = supabaseService();
+  const { error } = await svc.from("events").delete().eq("id", id).eq("dojo_id", d.dojo.id);
+  if (error) return { error: error.message };
+  await closeRefs(d.dojo.id, "event", id);
+  await closeRefs(d.dojo.id, "exam_results", id);
+  const upcoming = got.e.status === "published" && (!got.e.endsOn || got.e.endsOn >= clubToday());
+  if (upcoming) await notifyMembers(d.dojo.id, goingIds(got.data.rsvps, id).filter((x) => x !== d.me!.memberId), `Removed: ${got.e.title}`, "This event was deleted by its organisers.", base(dojo));
+  revalidatePath(base(dojo));
+  redirect(`${base(dojo)}?deleted=1`);
 }
 
 // ---------- Activities ----------
@@ -645,4 +679,74 @@ export async function saveEventTypes(_: unknown, f: FormData): Promise<S> {
   if (error) return { error: error.message };
   revalidatePath(`/d/${dojo}`, "layout");
   return { ok: `Saved ${types.length} event types and ${kinds.length} activity types.` };
+}
+
+// ---------- Exam grading sheets (Sò, 2026-12-15; SQL 33) ----------
+
+/** A panel examiner scores one candidate 1-10 per sheet item, plus a comment. Editable until the results are approved. */
+export async function saveScores(_: unknown, f: FormData): Promise<S> {
+  const dojo = str(f, "dojo"), id = str(f, "event"), candidate = str(f, "candidate");
+  const ctx = await live(dojo);
+  if ("error" in ctx) return ctx;
+  const { d } = ctx;
+  const got = await oneEvent(d, id);
+  if (!got || kindOf(d, got.e) !== "exam") return { error: "Exam not found." };
+  if (!isExaminer(d, got.e)) return { error: "Only examiners on this exam's panel score candidates." };
+  if (got.e.resultsStatus === "approved") return { error: "The results are approved; scores are closed." };
+  if (!got.e.startsOn || got.e.startsOn > clubToday()) return { error: "Scoring opens on the exam day." };
+  if (candidate === d.me!.memberId) return { error: "You can't score yourself." };
+  const reg = got.data.rsvps.find((r) => r.memberId === candidate && r.status === "going");
+  const sheetKey = sheetFor(reg?.examTarget);
+  if (!reg || !sheetKey) return { error: "This candidate has no grading sheet." };
+  const sheet = rulesOf(d).grading.sheets[sheetKey];
+  const raw: Record<string, unknown> = {};
+  for (const c of sheet) raw[c.key] = str(f, `s_${c.key}`);
+  const clean = cleanScores(sheet, raw);
+  if ("error" in clean) return clean;
+  const { error } = await supabaseService().from("event_scores").upsert({
+    dojo_id: d.dojo.id, event_id: id, candidate, examiner: d.me!.memberId, scores: clean.scores,
+    comment: str(f, "comment").slice(0, 1000) || null, updated_at: new Date().toISOString(),
+  }, { onConflict: "event_id,candidate,examiner" });
+  if (error) return { error: error.message.includes("event_scores") ? "Grading isn't set up yet (SQL 33 not run)." : error.message };
+  revalidatePath(`${pageOf(dojo, id)}/grade`);
+  return { ok: "Saved." };
+}
+
+/** Grading sheet items and score → result bands. Head of BoT, owner and admins. */
+export async function saveGrading(_: unknown, f: FormData): Promise<S> {
+  const dojo = str(f, "dojo");
+  const ctx = await live(dojo);
+  if ("error" in ctx) return ctx;
+  const { d } = ctx;
+  if (!isExamApprover(d)) return { error: "The Head of BoT, the owner and admins edit grading sheets." };
+  const cur = rulesOf(d).grading;
+  const sheets = {} as Record<SheetKey, GradingRules["sheets"][SheetKey]>;
+  for (const k of ["kyu", "2kyu"] as SheetKey[]) {
+    const got = parseSheet(str(f, `sheet_${k}`), cur.sheets[k]);
+    if (typeof got === "string") return { error: `${k === "kyu" ? "Bogu & kyu" : "2 kyu"} sheet: ${got}` };
+    sheets[k] = got;
+  }
+  const score = (k: string) => { const v = Number(str(f, k)); return Number.isFinite(v) && v >= 1 && v <= 10 ? Math.round(v * 10) / 10 : null; };
+  const boguFrom = score("bogu_from"), pass2 = score("pass_2kyu");
+  if (boguFrom === null || pass2 === null) return { error: "Thresholds are averages from 1 to 10." };
+  const kyuBands: GradingRules["kyuBands"] = [];
+  for (const g of KYU_AWARDS) {
+    if (!str(f, `band_${g}`)) continue;
+    const v = score(`band_${g}`);
+    if (v === null) return { error: `${examTargetLabel(g)}: use an average from 1 to 10, or leave it blank.` };
+    kyuBands.push({ grade: g, min: v });
+  }
+  kyuBands.sort((a, b) => b.min - a.min);
+  // Better kyu must need a higher average.
+  for (let i = 1; i < kyuBands.length; i++) if (GRADES.indexOf(kyuBands[i].grade) > GRADES.indexOf(kyuBands[i - 1].grade)) return { error: "A higher kyu needs a higher average." };
+  const examinerFrom = GRADES.includes(str(f, "examiner_from")) ? str(f, "examiner_from") : cur.examinerFrom;
+  const svc = supabaseService();
+  const { data: row } = await svc.from("dojos").select("rules").eq("id", d.dojo.id).single();
+  const raw = (row?.rules ?? {}) as Record<string, unknown>;
+  const ev = (raw.events as Record<string, unknown>) ?? {};
+  const grading: GradingRules = { sheets, examinerFrom, boguFrom, kyuBands, passFrom: { ...cur.passFrom, "2kyu": pass2 } };
+  const { error } = await svc.from("dojos").update({ rules: { ...raw, events: { ...ev, grading } } }).eq("id", d.dojo.id);
+  if (error) return { error: error.message };
+  revalidatePath(`/d/${dojo}`, "layout");
+  return { ok: "Grading sheets saved." };
 }

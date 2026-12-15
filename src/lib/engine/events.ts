@@ -6,6 +6,7 @@
  * (day 1, day 2 …) with a start and end time, so a date poll can move the whole event without touching them.
  */
 import { GRADES } from "./access";
+import { gradingRules, type GradingRules } from "./grading";
 
 /** What an event type does beyond the basics: extra fields and rules. */
 export type EventKind = "social" | "trip" | "camp" | "exam" | "taikai" | "meeting" | "service";
@@ -57,12 +58,15 @@ export interface EventRules {
   activityKinds: ActivityKind[];
   /** Check-in opens this many minutes before the first activity. */
   checkInOpensMin: number;
+  /** Exam grading sheets and score → result suggestions. */
+  grading: GradingRules;
 }
 export function eventRules(raw?: Partial<EventRules> | null): EventRules {
   return {
     types: raw?.types?.length ? raw.types : DEFAULT_EVENT_TYPES,
     activityKinds: raw?.activityKinds?.length ? raw.activityKinds : DEFAULT_ACTIVITY_KINDS,
     checkInOpensMin: raw?.checkInOpensMin ?? 60,
+    grading: gradingRules(raw?.grading),
   };
 }
 export const typeOf = (r: EventRules, key: string): EventTypeDef =>

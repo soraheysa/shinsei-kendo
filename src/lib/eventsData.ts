@@ -4,6 +4,7 @@
  */
 import { can, isAdmin, isLevel3, type DojoData } from "./data";
 import { eventRules, typeOf, type CostMode, type EventKind, type KyuResult, type EventRules, type EventTypeDef, type RsvpLite } from "./engine/events";
+import { canExamine, type ScoreSheet } from "./engine/grading";
 import { supabaseConfigured, supabaseService } from "./supabase/server";
 
 export interface ClubEvent {
@@ -21,6 +22,10 @@ export interface ClubEvent {
 export interface EventDetails {
   // exam
   examiners?: string; grades?: string[]; fee?: number;
+  /** Examiners who score on the grading sheet (Sò, 2026-12-15): verified 3 dan+, picked by BoT. */
+  examinerIds?: string[];
+  /** Outside venue: 1 kyu and above can't be hosted by the club. */
+  venue?: { place?: string; address?: string; mapsUrl?: string };
   /** Bogu & kyu test results by member: bogu allowed, kyu given. */
   kyuResults?: Record<string, KyuResult>;
   // taikai
@@ -147,6 +152,8 @@ export function canSee(d: DojoData, e: ClubEvent): boolean {
 }
 /** Edit details and activities, cancel, pick the date, mark attendance: host, co-hosts, publishers (and exam approvers for exams). */
 export const canManage = (d: DojoData, e: ClubEvent) => isHost(d, e) || canApprove(d, e) || isPublisher(d);
+/** Delete for good (Sò, 2026-12-15): whoever manages it; an exam whose results are approved only owner/admin (it changed grades). */
+export const canDelete = (d: DojoData, e: ClubEvent) => (e.resultsStatus === "approved" ? isAdmin(d.me) : canManage(d, e));
 /** Mark who paid: managers and the EMB CFO. */
 export const canTrackPay = (d: DojoData, e: ClubEvent) => canManage(d, e) || mySeats(d).some((s) => s.board === "emb" && s.position === "cfo");
 /** Write the after-event report: host, co-hosts, EMB and up. */
@@ -157,6 +164,24 @@ export const canReadReport = (d: DojoData, e: ClubEvent) => isHost(d, e) || isLe
 export const canSeeEmergency = (d: DojoData, e: ClubEvent) => isHost(d, e) || isPublisher(d);
 /** Record exam results: BoT and above. */
 export const canRecordResults = (d: DojoData) => can(d.me, "grade");
+/** Members who may sit on an exam panel: verified grade at or above rules.events.grading.examinerFrom (3 dan). */
+export const eligibleExaminers = (d: DojoData) => {
+  const from = rulesOf(d).grading.examinerFrom;
+  return d.members.filter((m) => !m.isBank && m.active !== false && canExamine(m.grade, Boolean(m.gradeVerified), from));
+};
+/** On this exam's panel. */
+export const isExaminer = (d: DojoData, e: ClubEvent) => !!d.me?.memberId && (e.details.examinerIds ?? []).includes(d.me.memberId);
+/** Open the grading sheet: panel examiners score; BoT and above read every sheet. */
+export const canOpenSheet = (d: DojoData, e: ClubEvent) => isExaminer(d, e) || canRecordResults(d);
+
+/** Grading sheets of one exam, by candidate. Service key; callers filter who sees what. */
+export async function loadScores(d: DojoData, eventId: string): Promise<Record<string, ScoreSheet[]>> {
+  if (d.mode !== "live" || !supabaseConfigured()) return {};
+  const { data } = await supabaseService().from("event_scores").select("candidate, examiner, scores, comment, updated_at").eq("dojo_id", d.dojo.id).eq("event_id", eventId);
+  const out: Record<string, ScoreSheet[]> = {};
+  for (const x of data ?? []) (out[x.candidate] ??= []).push({ examiner: x.examiner, scores: x.scores ?? {}, comment: x.comment, updatedAt: x.updated_at });
+  return out;
+}
 
 /** Events that need this viewer's decision (for the inbox). */
 export function pendingForMe(d: DojoData, data: EventsData) {

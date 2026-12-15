@@ -6,14 +6,15 @@ import {
   googleCalendarUrl, KYU_GROUP, kyuResultLabel, myEstimate, placeUrl, vietQrUrl, vnd,
 } from "@/lib/engine/events";
 import { questType } from "@/lib/engine/quests";
+import { sheetFor, suggest, tally } from "@/lib/engine/grading";
 import { clubToday } from "@/lib/engine/semester";
 import {
-  canApprove, canManage, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, hostBoardLabel, isExamApprover, kindOf, loadEvents, typeDefOf,
+  canApprove, canDelete, canManage, canOpenSheet, loadScores, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, hostBoardLabel, isExamApprover, kindOf, loadEvents, typeDefOf,
 } from "@/lib/eventsData";
 import { Notice, Stat } from "@/components/ui";
 import { deleteActivity, markAttendance, pickDates, toggleDateVote } from "../actions";
 import {
-  ActivityForm, CancelForm, CheckInButton, DecideForm, EditActivity, LinkQuestForm, PaidCell, ProposeDates, ReportForm, ResultsForm, RsvpForm,
+  ActivityForm, CancelForm, DeleteForm, CheckInButton, DecideForm, EditActivity, LinkQuestForm, PaidCell, ProposeDates, ReportForm, ResultsForm, RsvpForm,
 } from "../forms";
 import { dateRange, dayLabel } from "../util";
 
@@ -61,6 +62,17 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const qr = e.payment.bank && e.payment.account ? vietQrUrl({ bank: e.payment.bank, account: e.payment.account, name: e.payment.name, amount: e.deposit || mineEst || null, memo: e.payment.note || `${me?.name ?? ""} ${e.title}`.trim() }) : null;
   const linked = e.linkedTask ? d.tasks.find((t) => t.id === e.linkedTask) : null;
   const examRegs = going.filter((x) => x.examTarget);
+  // Grading sheets (SQL 33): BoT+ see all for the suggestion; a candidate sees their own once results are approved.
+  const myReg = examRegs.find((x) => x.memberId === myId);
+  const needScores = kind === "exam" && ((canRecordResults(d) && !e.resultsStatus) || (e.resultsStatus === "approved" && !!sheetFor(myReg?.examTarget)));
+  const scores = needScores ? await loadScores(d, e.id) : {};
+  const mySheet = (() => {
+    const sk = e.resultsStatus === "approved" ? sheetFor(myReg?.examTarget) : null;
+    const mine = myId ? scores[myId] ?? [] : [];
+    if (!sk || !mine.length || myReg?.examResult === "absent") return null;
+    const sheet = r.grading.sheets[sk];
+    return { sheet, t: tally(sheet, mine), comments: mine.filter((x) => x.comment) };
+  })();
   const resultText = (x: (typeof rs)[number]) => x.examResult === "absent" ? "Absent"
     : x.examTarget === KYU_GROUP ? kyuResultLabel(e.details.kyuResults?.[x.memberId]) : x.examResult === "pass" ? "Pass" : x.examResult === "fail" ? "Fail" : "—";
 
@@ -88,10 +100,13 @@ export default async function EventPage({ params, searchParams }: { params: Prom
           <div className="text-sm">{dateRange(e)}{days > 1 && e.startsOn ? ` · ${days} days` : ""}</div>
           <div className="text-sm">{hostBoardLabel(e.details.hostBoard) ? <>Hosted by <b>{hostBoardLabel(e.details.hostBoard)}</b> · in charge {who(e.hostMember)}</> : <>Host {who(e.hostMember)}</>}{e.coHosts.length ? <> · Co-hosts {e.coHosts.map((c, i) => <span key={c}>{i ? ", " : ""}{who(c)}</span>)}</> : null}</div>
           {e.description && <p className="whitespace-pre-line text-sm">{e.description}</p>}
-          {manager && e.status !== "cancelled" && e.status !== "rejected" && (
+          {(manager || canDelete(d, e)) && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Link href={`/d/${dojo}/events/${e.id}/edit`} className="btn text-xs">Edit event</Link>
-              <CancelForm dojo={dojo} id={e.id} />
+              {manager && e.status !== "cancelled" && e.status !== "rejected" && <>
+                <Link href={`/d/${dojo}/events/${e.id}/edit`} className="btn text-xs">Edit event</Link>
+                <CancelForm dojo={dojo} id={e.id} />
+              </>}
+              {canDelete(d, e) && <DeleteForm dojo={dojo} id={e.id} />}
             </div>
           )}
         </div>
@@ -154,7 +169,15 @@ export default async function EventPage({ params, searchParams }: { params: Prom
           <H>{def.emoji} Details</H>
           {kind === "exam" && (<>
             <div><b>Grades tested:</b> {(e.details.grades ?? []).map(examTargetLabel).join(", ") || "—"}</div>
-            {e.details.examiners && <div><b>Examiners:</b> {e.details.examiners}</div>}
+            {(e.details.examinerIds?.length || e.details.examiners) ? <div><b>Examiners:</b> {[...(e.details.examinerIds ?? []).map(name), ...(e.details.examiners ? [e.details.examiners] : [])].join(", ")}</div> : null}
+            {e.details.venue && (e.details.venue.place || e.details.venue.address || e.details.venue.mapsUrl) && (() => {
+              const v = { name: e.details.venue.place, address: e.details.venue.address, mapsUrl: e.details.venue.mapsUrl };
+              const dir = directionsUrl(v);
+              return <div><b>Venue:</b> {[v.name, v.address].filter(Boolean).join(", ") || "see map"} {dir && <a className="btn btn-primary ml-1 px-3 py-1 text-xs" href={dir} target="_blank" rel="noreferrer">🧭 Directions</a>}</div>;
+            })()}
+            {e.status === "published" && canOpenSheet(d, e) && examRegs.some((x) => sheetFor(x.examTarget)) && (
+              <div className="pt-1"><Link href={`/d/${dojo}/events/${e.id}/grade`} className="btn btn-primary text-xs">📝 Grading sheet →</Link></div>
+            )}
             {e.details.fee ? <div><b>Exam fee:</b> {vnd(e.details.fee)}</div> : null}
             <div className="text-xs text-ink-soft">Anyone may take the bogu &amp; kyu test; its result says whether you may wear bogu and which kyu (9 to 3) you get. 2 kyu and up need the verified grade directly below. Results update grades and bogu once the Head of BoT approves them.</div>
           </>)}
@@ -315,7 +338,23 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             </div>
           ) : examRegs.length === 0 ? <p className="text-sm text-ink-soft">No one has registered yet.</p>
             : !e.startsOn || e.startsOn > clubToday() ? <p className="text-sm text-ink-soft">{examRegs.length} registered. Record results on the exam day.</p>
-            : <ResultsForm dojo={dojo} eventId={e.id} rows={examRegs.map((x) => ({ memberId: x.memberId, name: name(x.memberId), target: x.examTarget!, result: x.examResult, kyu: e.details.kyuResults?.[x.memberId] }))} />}
+            : <ResultsForm dojo={dojo} eventId={e.id} rows={examRegs.map((x) => {
+              const sk = sheetFor(x.examTarget);
+              const t = sk ? tally(r.grading.sheets[sk], scores[x.memberId] ?? []) : null;
+              return { memberId: x.memberId, name: name(x.memberId), target: x.examTarget!, result: x.examResult, kyu: e.details.kyuResults?.[x.memberId],
+                average: t?.average ?? null, examiners: t?.examiners ?? 0, suggestion: t && x.examTarget ? suggest(r.grading, x.examTarget, t.average) : null };
+            })} />}
+        </section>
+      )}
+
+      {mySheet && (
+        <section className="card space-y-2 p-4 text-sm">
+          <H>Your grading sheet</H>
+          <p className="text-xs text-ink-soft">Average of {mySheet.t.examiners} examiner{mySheet.t.examiners === 1 ? "" : "s"}, from 1 to 10. Overall <b>{mySheet.t.average ?? "—"}</b>.</p>
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {mySheet.sheet.map((c) => <li key={c.key} className="flex justify-between gap-2 border-b border-line py-0.5"><span>{c.group ? `${c.group}: ` : ""}{c.label}</span><b>{mySheet.t.byItem[c.key] ?? "—"}</b></li>)}
+          </ul>
+          {mySheet.comments.map((c, i) => <p key={i} className="whitespace-pre-line rounded-md bg-washi p-2"><b>{name(c.examiner)}:</b> {c.comment}</p>)}
         </section>
       )}
 
