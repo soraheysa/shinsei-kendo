@@ -5,11 +5,11 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { gradeLabel } from "@/lib/engine/access";
+import { GRADES, gradeLabel } from "@/lib/engine/access";
 import { isListed, loadDojo, type DojoData } from "@/lib/data";
 import { refLink } from "@/lib/engine/refs";
 import {
-  EXAM_TARGETS, checkInState, cleanMapsUrl, daysBetween, eventSpan, examProblem, examTargetLabel,
+  EXAM_TARGETS, KYU_AWARDS, KYU_GROUP, kyuOutcome, kyuResultLabel, type KyuResult, checkInState, cleanMapsUrl, daysBetween, eventSpan, examProblem, examTargetLabel,
   fullActivities, goingOrWaitlist, promotable, typeOf, validateTypes, type EventTypeDef, type ActivityKind, type EventKind,
 } from "@/lib/engine/events";
 import { clubToday } from "@/lib/engine/semester";
@@ -530,17 +530,32 @@ export async function saveResults(_: unknown, f: FormData): Promise<S> {
   if (!got.e.startsOn || got.e.startsOn > clubToday()) return { error: "Record results on or after the exam day." };
   const regs = got.data.rsvps.filter((r) => r.status === "going" && r.examTarget);
   const svc = supabaseService();
-  let n = 0;
+  let n = 0, passed = 0;
+  // Bogu & kyu test (Sò, 2026-12-15): bogu yes/no plus the kyu given, kept in details.kyuResults.
+  const kyuResults: Record<string, KyuResult> = { ...(got.e.details.kyuResults ?? {}) };
   for (const r of regs) {
-    const v = str(f, `result_${r.memberId}`);
-    const result = ["pass", "fail", "absent"].includes(v) ? v : null;
+    let result: string | null;
+    if (r.examTarget === KYU_GROUP) {
+      const k = str(f, `kyu_${r.memberId}`);
+      if (k === "absent") result = "absent";
+      else if (k === "none" || KYU_AWARDS.includes(k)) {
+        const res = { bogu: str(f, `bogu_${r.memberId}`) === "yes", grade: k === "none" ? null : k };
+        kyuResults[r.memberId] = res;
+        result = kyuOutcome(res);
+      } else result = null;
+    } else {
+      const v = str(f, `result_${r.memberId}`);
+      result = ["pass", "fail", "absent"].includes(v) ? v : null;
+    }
     if (result) n++;
+    if (result === "pass") passed++;
     await svc.from("event_rsvps").update({ exam_result: result }).eq("id", r.id);
   }
+  await svc.from("events").update({ details: { ...got.e.details, kyuResults } }).eq("id", id);
   if (n < regs.length) return { error: `Saved ${n} of ${regs.length}. Give every candidate a result, then submit.` };
   await svc.from("events").update({ results_status: "pending", results_by: d.me!.profileId }).eq("id", id);
   await notifyMembers(d.dojo.id, examApproverIds(d).filter((x) => x !== d.me!.memberId), `Exam results to approve: ${got.e.title}`,
-    `${regs.filter((r) => str(f, `result_${r.memberId}`) === "pass").length} pass out of ${regs.length}. Approving updates their grades.`,
+    `${passed} passed (bogu or a grade) out of ${regs.length}. Approving updates their grades and bogu.`,
     refLink(pageOf(dojo, id), "exam_results", id));
   revalidatePath(pageOf(dojo, id));
   return { ok: "Results sent to the Head of BoT for approval." };
@@ -569,6 +584,19 @@ export async function decideResults(f: FormData) {
   const problems: string[] = [];
   for (const r of regs) {
     const name = d.members.find((m) => m.id === r.memberId)?.name ?? "?";
+    if (r.examTarget === KYU_GROUP) {
+      const res = got.e.details.kyuResults?.[r.memberId];
+      if (r.examResult !== "absent" && res) {
+        // Never lower a grade someone already holds.
+        const cur = d.members.find((m) => m.id === r.memberId);
+        const higher = !cur?.grade || !cur.gradeVerified || GRADES.indexOf(res.grade ?? "") > GRADES.indexOf(cur.grade);
+        if (res.grade && higher) { const err = await setGrade(d, r.memberId, res.grade, "assigned", null, `Bogu & kyu test: ${got.e.title}`); if (err) problems.push(`${name}: ${err}`); }
+        if (res.bogu) { const err = await grantBogu(d, r.memberId); if (err) problems.push(`${name}: ${err}`); }
+      }
+      await notifyMembers(d.dojo.id, [r.memberId], `Bogu & kyu test result${res && kyuOutcome(res) === "pass" ? " 🎉" : ""}`,
+        r.examResult === "absent" ? "Marked absent." : `${kyuResultLabel(res)}. ${res && kyuOutcome(res) === "pass" ? "Your profile is updated." : "Keep training!"}`, pageOf(dojo, id));
+      continue;
+    }
     if (r.examResult === "pass") {
       const err = r.examTarget === "bogu" ? await grantBogu(d, r.memberId) : await setGrade(d, r.memberId, r.examTarget!, "assigned", null, `Passed: ${got.e.title}`);
       if (err) problems.push(`${name}: ${err}`);

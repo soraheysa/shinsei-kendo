@@ -3,7 +3,7 @@
  * read goes through here and is filtered by visibility before it reaches a page.
  */
 import { can, isAdmin, isLevel3, type DojoData } from "./data";
-import { eventRules, typeOf, type CostMode, type EventKind, type EventRules, type EventTypeDef, type RsvpLite } from "./engine/events";
+import { eventRules, typeOf, type CostMode, type EventKind, type KyuResult, type EventRules, type EventTypeDef, type RsvpLite } from "./engine/events";
 import { supabaseConfigured, supabaseService } from "./supabase/server";
 
 export interface ClubEvent {
@@ -21,6 +21,8 @@ export interface ClubEvent {
 export interface EventDetails {
   // exam
   examiners?: string; grades?: string[]; fee?: number;
+  /** Bogu & kyu test results by member: bogu allowed, kyu given. */
+  kyuResults?: Record<string, KyuResult>;
   // taikai
   divisions?: string; lineup?: string; entryFee?: number; organiserUrl?: string;
   // trip / camp

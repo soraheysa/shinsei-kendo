@@ -4,7 +4,7 @@ import {
   cancelEvent, checkIn, createEvent, decideEventForm, decideResultsForm, linkQuest, markPaid, proposeDates, rsvp, saveActivity,
   saveEventTypes, saveReport, saveResults, updateEvent,
 } from "./actions";
-import { EVENT_KINDS, EXAM_TARGETS, examTargetLabel, type ActivityKind, type EventKind, type EventTypeDef } from "@/lib/engine/events";
+import { EVENT_KINDS, EXAM_TARGETS, KYU_AWARDS, KYU_GROUP, examTargetLabel, type KyuResult, type ActivityKind, type EventKind, type EventTypeDef } from "@/lib/engine/events";
 import type { ClubEvent, EventActivity } from "@/lib/eventsData";
 
 type S = { error?: string; ok?: string };
@@ -149,7 +149,7 @@ export function EventForm({ dojo, types, people, canPickHost, me, event, default
         <section className="card space-y-3 p-4">
           <div className="h-display text-lg font-semibold">{def?.emoji} {def?.label} details</div>
           {kind === "exam" && (<>
-            <div><span className="mb-1 block text-xs text-ink-soft">Grades tested (anyone may register for 9 to 3 kyu and the bogu test; 2 kyu and up need the verified grade below)</span>
+            <div><span className="mb-1 block text-xs text-ink-soft">Grades tested. The bogu &amp; kyu test is one group anyone can take; its result says whether they may wear bogu and which kyu (9 to 3) they get. 2 kyu and up need the verified grade below.</span>
               <div className="flex flex-wrap gap-2">
                 {EXAM_TARGETS.map((g) => (
                   <label key={g} className="flex items-center gap-1 rounded-md border border-line px-2 py-1"><input type="checkbox" name="grades" value={g} defaultChecked={det.grades?.includes(g)} />{examTargetLabel(g)}</label>
@@ -401,7 +401,7 @@ export function LinkQuestForm({ dojo, eventId, quests, linked }: { dojo: string;
   );
 }
 
-export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: string; rows: { memberId: string; name: string; target: string; result: string | null }[] }) {
+export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: string; rows: { memberId: string; name: string; target: string; result: string | null; kyu?: KyuResult }[] }) {
   const [state, action, pending] = useActionState(saveResults, {} as S);
   return (
     <form action={action} className="space-y-2 text-sm">
@@ -413,9 +413,22 @@ export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: st
             <tr key={r.memberId}>
               <td className="py-1.5">{r.name}</td><td>{examTargetLabel(r.target)}</td>
               <td className="text-right">
-                <select name={`result_${r.memberId}`} className="input py-1" defaultValue={r.result ?? ""}>
-                  <option value="">—</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="absent">Absent</option>
-                </select>
+                {r.target === KYU_GROUP ? (
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <select name={`bogu_${r.memberId}`} className="input py-1" defaultValue={r.kyu?.bogu ? "yes" : "no"} aria-label="Bogu">
+                      <option value="no">No bogu</option><option value="yes">Bogu allowed</option>
+                    </select>
+                    <select name={`kyu_${r.memberId}`} className="input py-1" defaultValue={r.result === "absent" ? "absent" : r.kyu ? r.kyu.grade ?? "none" : ""} aria-label="Kyu assigned">
+                      <option value="">Kyu…</option><option value="none">No kyu</option>
+                      {KYU_AWARDS.map((g) => <option key={g} value={g}>{examTargetLabel(g)}</option>)}
+                      <option value="absent">Absent</option>
+                    </select>
+                  </div>
+                ) : (
+                  <select name={`result_${r.memberId}`} className="input py-1" defaultValue={r.result ?? ""}>
+                    <option value="">—</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="absent">Absent</option>
+                  </select>
+                )}
               </td>
             </tr>
           ))}

@@ -158,17 +158,26 @@ export function promotable(capacity: number | null, rsvps: (RsvpLite & { created
 
 // ---------- Examination ----------
 
-/** Exam targets: "bogu" (bogu test) or a grade key ("3kyu", "1dan" …). */
-export const EXAM_TARGETS = ["bogu", ...GRADES];
-export const examTargetLabel = (t: string) => (t === "bogu" ? "Bogu test" : t.endsWith("kyu") ? `${t.replace("kyu", "")} kyu` : t === "1dan" ? "Shodan" : `${t.replace("dan", "")} dan`);
-/** Open grades (Sò, 2026-12-15): anyone may register for 9 to 3 kyu and the bogu test. */
-export const isOpenTarget = (t: string) => t === "bogu" || (t.endsWith("kyu") && Number(t.replace("kyu", "")) >= 3);
 /**
- * Whether a member may register for a target. Open targets: anyone. 2 kyu and up (my reading): a verified grade
- * exactly one step below, e.g. 3 kyu → 2 kyu, 1 kyu → Shodan.
+ * Exam targets (Sò, 2026-12-15): "kyu" = the bogu & kyu test (9 to 3 kyu, one group; the result says whether the
+ * candidate may wear bogu and which kyu they get), then 2 kyu, 1 kyu and the dan grades, each pass or fail.
+ * "bogu" and single kyu keys from the first release are still understood.
  */
+export const KYU_GROUP = "kyu";
+/** Kyu the bogu & kyu test can award. */
+export const KYU_AWARDS = GRADES.filter((g) => g.endsWith("kyu") && Number(g.replace("kyu", "")) >= 3);
+const LEGACY_TARGETS = ["bogu", ...KYU_AWARDS];
+export const EXAM_TARGETS = [KYU_GROUP, ...GRADES.filter((g) => !KYU_AWARDS.includes(g))];
+export const examTargetLabel = (t: string) => (t === KYU_GROUP ? "Bogu & kyu test (9–3 kyu)" : t === "bogu" ? "Bogu test" : t.endsWith("kyu") ? `${t.replace("kyu", "")} kyu` : t === "1dan" ? "Shodan" : `${t.replace("dan", "")} dan`);
+/** Open targets (Sò, 2026-12-15): anyone may take the bogu & kyu test. */
+export const isOpenTarget = (t: string) => t === KYU_GROUP || LEGACY_TARGETS.includes(t);
+/** Bogu & kyu test result: bogu allowed or not, and the kyu assigned (none = no kyu this time). */
+export interface KyuResult { bogu: boolean; grade: string | null }
+/** pass = bogu allowed or a kyu given. */
+export const kyuOutcome = (r: KyuResult): "pass" | "fail" => (r.bogu || r.grade ? "pass" : "fail");
+export const kyuResultLabel = (r: KyuResult | undefined) => (!r ? "—" : [r.bogu ? "Bogu ✓" : "No bogu", r.grade ? examTargetLabel(r.grade) : "no kyu"].join(" · "));
 export function examProblem(target: string, offered: string[], grade: string | null, verified: boolean): string | null {
-  if (!EXAM_TARGETS.includes(target)) return "Pick a grade.";
+  if (!EXAM_TARGETS.includes(target) && !LEGACY_TARGETS.includes(target)) return "Pick a grade.";
   if (!offered.includes(target)) return "This exam doesn't test that grade.";
   if (isOpenTarget(target)) return null;
   const i = GRADES.indexOf(target);
