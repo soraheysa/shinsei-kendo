@@ -67,7 +67,14 @@ export function eventRules(raw?: Partial<EventRules> | null): EventRules {
 }
 export const typeOf = (r: EventRules, key: string): EventTypeDef =>
   r.types.find((t) => t.key === key) ?? { key, label: key, emoji: "📅", kind: "social", countsActivity: true, countsAchievement: false };
-export const activityKindOf = (r: EventRules, key: string): ActivityKind => r.activityKinds.find((k) => k.key === key) ?? { key, label: key, emoji: "📍" };
+const oneKind = (r: EventRules, key: string): ActivityKind => r.activityKinds.find((k) => k.key === key) ?? { key, label: key, emoji: "📍" };
+/** An activity can have several types at once (Sò, 2026-12-15: food + drink + karaoke), stored comma-separated. */
+export const activityKeys = (kind: string) => [...new Set(kind.split(",").map((k) => k.trim()).filter(Boolean))];
+export const activityKindOf = (r: EventRules, kind: string): ActivityKind => {
+  const all = activityKeys(kind).map((k) => oneKind(r, k));
+  if (all.length <= 1) return all[0] ?? oneKind(r, "other");
+  return { key: kind, label: all.map((k) => k.label).join(" · "), emoji: all.map((k) => k.emoji).join("") };
+};
 
 /** Checks an edited type list. */
 export function validateTypes(list: EventTypeDef[]): string | null {

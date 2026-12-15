@@ -204,8 +204,8 @@ export function ActivityForm({ dojo, eventId, kinds, days, activity, onDone }: {
   return (
     <form action={action} className="grid gap-2 rounded-lg border border-line p-3 text-sm sm:grid-cols-6">
       <Hidden v={{ dojo, event: eventId, ...(a ? { activity: a.id } : {}) }} />
-      <Field label="Type" className="sm:col-span-2"><select name="kind" className="input w-full" defaultValue={a?.kind ?? "food"}>{kinds.map((k) => <option key={k.key} value={k.key}>{k.emoji} {k.label}</option>)}</select></Field>
-      <Field label="Name" className="sm:col-span-4"><input name="title" className="input w-full" required maxLength={100} defaultValue={a?.title} placeholder="Hotpot dinner" /></Field>
+      <KindPicker kinds={kinds} initial={a ? a.kind.split(",") : ["food"]} />
+      <Field label="Name" className="sm:col-span-6"><input name="title" className="input w-full" required maxLength={100} defaultValue={a?.title} placeholder="Hotpot dinner" /></Field>
       <Field label="Day"><select name="day_no" className="input w-full" defaultValue={a?.dayNo ?? 1}>{Array.from({ length: Math.max(1, days) }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></Field>
       <Field label="Start"><input type="time" name="starts_at" className="input w-full" defaultValue={a?.startsAt ?? ""} /></Field>
       <Field label="End"><input type="time" name="ends_at" className="input w-full" defaultValue={a?.endsAt ?? ""} /></Field>
@@ -221,6 +221,24 @@ export function ActivityForm({ dojo, eventId, kinds, days, activity, onDone }: {
         <Msg s={state} />
       </div>
     </form>
+  );
+}
+
+/** Pick one or more activity types (food + drink + karaoke can happen at once). */
+function KindPicker({ kinds, initial }: { kinds: ActivityKind[]; initial: string[] }) {
+  const [sel, setSel] = useState(new Set(initial));
+  const toggle = (k: string) => setSel((p) => { const n = new Set(p); if (n.has(k)) { if (n.size > 1) n.delete(k); } else n.add(k); return n; });
+  return (
+    <div className="space-y-1 sm:col-span-6">
+      <span className="block text-xs text-ink-soft">Type (pick one or more)</span>
+      <div className="flex flex-wrap gap-1.5">
+        {kinds.map((k) => (
+          <label key={k.key} className={`cursor-pointer rounded-full border px-2.5 py-1 ${sel.has(k.key) ? "border-[var(--brand)] bg-[color-mix(in_srgb,var(--brand-amber)_18%,transparent)] font-semibold" : "border-line"}`}>
+            <input type="checkbox" name="kind" value={k.key} checked={sel.has(k.key)} onChange={() => toggle(k.key)} className="sr-only" />{k.emoji} {k.label}
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 

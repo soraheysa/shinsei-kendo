@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  activitySpan, checkInState, cleanMapsUrl, directionsUrl, eventBudget, eventRules, eventSpan, examProblem, fullActivities,
+  activityKindOf, activitySpan, checkInState, cleanMapsUrl, directionsUrl, eventBudget, eventRules, eventSpan, examProblem, fullActivities,
   goingOrWaitlist, googleCalendarUrl, icsFile, myEstimate, perPerson, promotable, validateTypes, vietQrUrl, DEFAULT_EVENT_TYPES, type RsvpLite,
 } from "./events";
 
@@ -110,6 +110,14 @@ describe("links", () => {
     expect(vietQrUrl({ bank: "MB", account: "0123 456 789", amount: 200000, memo: "Trip deposit" }))
       .toBe("https://img.vietqr.io/image/MB-0123456789-compact2.png?amount=200000&addInfo=Trip+deposit");
     expect(vietQrUrl({ bank: "M B", account: "1" })).toBeNull();
+  });
+});
+
+describe("activity types", () => {
+  it("combines several types on one activity", () => {
+    const r = eventRules(null);
+    expect(activityKindOf(r, "food,drink,karaoke")).toEqual({ key: "food,drink,karaoke", label: "Food · Drink · Karaoke", emoji: "🍜🍺🎤" });
+    expect(activityKindOf(r, "movie").label).toBe("Movie");
   });
 });
 
