@@ -1,9 +1,11 @@
 "use client";
 import { useActionState, useState } from "react";
 import {
-  cancelEvent, checkIn, createEvent, decideEventForm, decideResultsForm, linkQuest, markPaid, proposeDates, rsvp, saveActivity,
-  saveEventTypes, saveReport, saveResults, updateEvent,
+  cancelEvent, checkIn, deleteEvent, createEvent, decideEventForm, decideResultsForm, linkQuest, markPaid, proposeDates, rsvp, saveActivity,
+  saveEventTypes, saveGrading, saveReport, saveResults, saveScores, updateEvent,
 } from "./actions";
+import { SCORE_MAX, SCORE_MIN, SHEET_LABEL, sheetText, type Criterion, type GradingRules, type SheetKey, type Suggestion } from "@/lib/engine/grading";
+import { GRADES } from "@/lib/engine/access";
 import { EVENT_KINDS, EXAM_TARGETS, KYU_AWARDS, KYU_GROUP, examTargetLabel, type KyuResult, type ActivityKind, type EventKind, type EventTypeDef } from "@/lib/engine/events";
 import type { ClubEvent, EventActivity } from "@/lib/eventsData";
 
@@ -41,8 +43,10 @@ function PeoplePicker({ name, people, picked, onChange }: { name: string; people
 
 const local = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(0, 16) : "");
 
-export function EventForm({ dojo, types, people, canPickHost, me, event, defaultType, boards = [] }: {
+export function EventForm({ dojo, types, people, canPickHost, me, event, defaultType, boards = [], examiners }: {
   dojo: string; types: EventTypeDef[]; people: Person[]; canPickHost: boolean; me: string; event?: ClubEvent | null; defaultType?: string;
+  /** Members who may sit on the grading panel (verified 3 dan+); only passed to BoT and above. */
+  examiners?: Person[];
   /** Boards this member may host as. */
   boards?: { key: string; label: string }[];
 }) {
@@ -157,8 +161,20 @@ export function EventForm({ dojo, types, people, canPickHost, me, event, default
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Examiners"><input name="examiners" className="input w-full" maxLength={300} defaultValue={det.examiners ?? ""} placeholder="Names of the panel" /></Field>
+              <Field label="Examiners from outside the club (names, optional)"><input name="examiners" className="input w-full" maxLength={300} defaultValue={det.examiners ?? ""} placeholder="Names of the panel" /></Field>
               <Field label="Exam fee (VND, optional)"><input name="fee" inputMode="numeric" className="input w-40" defaultValue={det.fee ?? ""} /></Field>
+            </div>
+            {examiners ? (
+              <div><span className="mb-1 block text-xs text-ink-soft">Grading panel: examiners who score candidates on the grading sheet (verified 3 dan and above).</span>
+                {examiners.length ? <PeoplePicker name="examiner_ids" people={examiners} picked={det.examinerIds ?? []} /> : <p className="text-sm text-ink-soft">No member has a verified 3 dan or above yet.</p>}
+              </div>
+            ) : (det.examinerIds ?? []).map((x) => <input key={x} type="hidden" name="examiner_ids" value={x} />)}
+            <div><span className="mb-1 block text-xs text-ink-soft">Exam venue. Needed for 1 kyu and above, which the club can&apos;t host.</span>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Venue"><input name="venue_place" className="input w-full" maxLength={200} defaultValue={det.venue?.place ?? ""} placeholder="e.g. VKF dojo" /></Field>
+                <Field label="Address"><input name="venue_address" className="input w-full" maxLength={300} defaultValue={det.venue?.address ?? ""} /></Field>
+                <Field label="Google Maps link (optional)"><input name="venue_maps" className="input w-full" defaultValue={det.venue?.mapsUrl ?? ""} /></Field>
+              </div>
             </div>
             <p className="text-xs text-ink-soft">The RSVP deadline above is the registration cut-off.</p>
           </>)}
@@ -401,7 +417,8 @@ export function LinkQuestForm({ dojo, eventId, quests, linked }: { dojo: string;
   );
 }
 
-export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: string; rows: { memberId: string; name: string; target: string; result: string | null; kyu?: KyuResult }[] }) {
+const suggestionText = (s: Suggestion) => (s.kind === "kyu" ? `${s.bogu ? "Bogu ✓" : "No bogu"} · ${s.grade ? examTargetLabel(s.grade) : "no kyu"}` : s.pass ? "Pass" : "Fail");
+export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: string; rows: { memberId: string; name: string; target: string; result: string | null; kyu?: KyuResult; average?: number | null; examiners?: number; suggestion?: Suggestion | null }[] }) {
   const [state, action, pending] = useActionState(saveResults, {} as S);
   return (
     <form action={action} className="space-y-2 text-sm">
@@ -411,21 +428,23 @@ export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: st
         <tbody className="divide-y divide-line">
           {rows.map((r) => (
             <tr key={r.memberId}>
-              <td className="py-1.5">{r.name}</td><td>{examTargetLabel(r.target)}</td>
+              <td className="py-1.5">{r.name}
+                {r.suggestion && <span className="block text-xs text-ink-soft">Sheet: {r.average} avg ({r.examiners} examiner{r.examiners === 1 ? "" : "s"}) → {suggestionText(r.suggestion)}</span>}
+              </td><td>{examTargetLabel(r.target)}</td>
               <td className="text-right">
                 {r.target === KYU_GROUP ? (
                   <div className="flex flex-wrap justify-end gap-1">
-                    <select name={`bogu_${r.memberId}`} className="input py-1" defaultValue={r.kyu?.bogu ? "yes" : "no"} aria-label="Bogu">
+                    <select name={`bogu_${r.memberId}`} className="input py-1" defaultValue={(r.kyu ? r.kyu.bogu : r.suggestion?.kind === "kyu" && r.suggestion.bogu) ? "yes" : "no"} aria-label="Bogu">
                       <option value="no">No bogu</option><option value="yes">Bogu allowed</option>
                     </select>
-                    <select name={`kyu_${r.memberId}`} className="input py-1" defaultValue={r.result === "absent" ? "absent" : r.kyu ? r.kyu.grade ?? "none" : ""} aria-label="Kyu assigned">
+                    <select name={`kyu_${r.memberId}`} className="input py-1" defaultValue={r.result === "absent" ? "absent" : r.kyu ? r.kyu.grade ?? "none" : r.suggestion?.kind === "kyu" ? r.suggestion.grade ?? "none" : ""} aria-label="Kyu assigned">
                       <option value="">Kyu…</option><option value="none">No kyu</option>
                       {KYU_AWARDS.map((g) => <option key={g} value={g}>{examTargetLabel(g)}</option>)}
                       <option value="absent">Absent</option>
                     </select>
                   </div>
                 ) : (
-                  <select name={`result_${r.memberId}`} className="input py-1" defaultValue={r.result ?? ""}>
+                  <select name={`result_${r.memberId}`} className="input py-1" defaultValue={r.result ?? (r.suggestion?.kind === "pass" ? (r.suggestion.pass ? "pass" : "fail") : "")}>
                     <option value="">—</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="absent">Absent</option>
                   </select>
                 )}
@@ -469,6 +488,22 @@ export function CancelForm({ dojo, id }: { dojo: string; id: string }) {
   );
 }
 
+export function DeleteForm({ dojo, id }: { dojo: string; id: string }) {
+  const [state, action, pending] = useActionState(deleteEvent, {} as S);
+  const [open, setOpen] = useState(false);
+  if (!open) return <button type="button" className="btn text-xs text-shu" onClick={() => setOpen(true)}>Delete event</button>;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2 text-sm">
+      <Hidden v={{ dojo, id }} />
+      <span className="text-shu">Deletes the event, its activities, RSVPs and payments record for good.</span>
+      <input name="confirm" className="input w-28" placeholder="Type DELETE" autoComplete="off" />
+      <button className="btn text-shu" disabled={pending}>Delete for good</button>
+      <button type="button" className="text-xs underline" onClick={() => setOpen(false)}>Keep it</button>
+      <Msg s={state} />
+    </form>
+  );
+}
+
 export function TypesEditor({ dojo, types, kinds }: { dojo: string; types: EventTypeDef[]; kinds: ActivityKind[] }) {
   const [state, action, pending] = useActionState(saveEventTypes, {} as S);
   const [rows, setRows] = useState(types.map((t, i) => ({ ...t, uid: i })));
@@ -499,6 +534,80 @@ export function TypesEditor({ dojo, types, kinds }: { dojo: string; types: Event
         <textarea name="activity_kinds" className="input min-h-40 w-full font-mono" defaultValue={kinds.map((k) => `${k.emoji} ${k.label}`).join("\n")} />
       </Field>
       <div className="flex flex-wrap items-center gap-2"><button className="btn btn-primary" disabled={pending}>Save</button><Msg s={state} /></div>
+    </form>
+  );
+}
+
+// ---------- Exam grading sheet (Sò, 2026-12-15) ----------
+
+/** One candidate's sheet for one examiner: tap 1-10 per item, plus a comment. */
+export function ScoreForm({ dojo, eventId, candidate, sheet, mine, locked }: {
+  dojo: string; eventId: string; candidate: string; sheet: Criterion[]; mine?: { scores: Record<string, number>; comment: string | null }; locked?: boolean;
+}) {
+  const [state, action, pending] = useActionState(saveScores, {} as S);
+  const [vals, setVals] = useState<Record<string, number>>(mine?.scores ?? {});
+  const done = sheet.filter((c) => vals[c.key]).length;
+  let lastGroup: string | undefined;
+  return (
+    <form action={action} className="space-y-2 text-sm">
+      <Hidden v={{ dojo, event: eventId, candidate }} />
+      {sheet.map((c) => {
+        const head = c.group && c.group !== lastGroup ? c.group : null;
+        lastGroup = c.group;
+        return (
+          <div key={c.key}>
+            {head && <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{head}</div>}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="w-44 shrink-0">{c.label}{c.throughout && <span className="block text-xs text-ink-soft">throughout the test</span>}</span>
+              <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={c.label}>
+                {Array.from({ length: SCORE_MAX - SCORE_MIN + 1 }, (_, i) => SCORE_MIN + i).map((n) => (
+                  <label key={n} className={`${chip(vals[c.key] === n)} w-9 px-0 py-1 text-center`}>
+                    <input type="radio" className="sr-only" name={`s_${c.key}`} value={n} checked={vals[c.key] === n} disabled={locked}
+                      onChange={() => setVals((v) => ({ ...v, [c.key]: n }))} />{n}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <textarea name="comment" className="input min-h-16 w-full" maxLength={1000} defaultValue={mine?.comment ?? ""} placeholder="Comment for the candidate (optional)" disabled={locked} />
+      {!locked && <div className="flex flex-wrap items-center gap-2">
+        <button className="btn btn-primary" disabled={pending || done < sheet.length}>{mine ? "Update scores" : "Submit scores"}</button>
+        <span className="text-xs text-ink-soft">{done}/{sheet.length} scored</span><Msg s={state} />
+      </div>}
+    </form>
+  );
+}
+
+/** Admin: grading sheet items and the score → result suggestion. */
+export function GradingEditor({ dojo, grading }: { dojo: string; grading: GradingRules }) {
+  const [state, action, pending] = useActionState(saveGrading, {} as S);
+  const band = (g: string) => grading.kyuBands.find((b) => b.grade === g)?.min ?? "";
+  return (
+    <form action={action} className="space-y-3 text-sm">
+      <Hidden v={{ dojo }} />
+      <p className="text-ink-soft">One item per line. Start a line with <code>*</code> for items assessed throughout the test, and write <code>Group: Item</code> to group items (e.g. <code>Waza: Dou</code>). Examiners score each item {SCORE_MIN} to {SCORE_MAX}.</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {(["kyu", "2kyu"] as SheetKey[]).map((k) => (
+          <Field key={k} label={`${SHEET_LABEL[k]} sheet`}><textarea name={`sheet_${k}`} className="input min-h-56 w-full font-mono text-xs" defaultValue={sheetText(grading.sheets[k])} /></Field>
+        ))}
+      </div>
+      <div className="h-display text-base font-semibold">Suggested result from the average score</div>
+      <p className="text-ink-soft">BoT still picks the final result. Leave a kyu blank to never suggest it.</p>
+      <div className="flex flex-wrap gap-3">
+        <Field label="Bogu allowed from"><input name="bogu_from" inputMode="decimal" className="input w-24" defaultValue={grading.boguFrom} /></Field>
+        {KYU_AWARDS.slice().reverse().map((g) => (
+          <Field key={g} label={`${examTargetLabel(g)} from`}><input name={`band_${g}`} inputMode="decimal" className="input w-20" defaultValue={band(g)} /></Field>
+        ))}
+        <Field label="2 kyu pass from"><input name="pass_2kyu" inputMode="decimal" className="input w-24" defaultValue={grading.passFrom["2kyu"] ?? 6} /></Field>
+        <Field label="Examiners need at least">
+          <select name="examiner_from" className="input" defaultValue={grading.examinerFrom}>
+            {GRADES.filter((g) => g.endsWith("dan")).map((g) => <option key={g} value={g}>{examTargetLabel(g)}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-2"><button className="btn btn-primary" disabled={pending}>Save grading</button><Msg s={state} /></div>
     </form>
   );
 }

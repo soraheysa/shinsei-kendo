@@ -9,7 +9,8 @@ import { dateRange } from "./util";
 export const dynamic = "force-dynamic";
 
 
-export default async function Events({ params }: { params: Promise<{ dojo: string }> }) {
+export default async function Events({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams;
   const { dojo } = await params;
   const d = await loadDojo(dojo);
   if (!d) notFound();
@@ -68,6 +69,7 @@ export default async function Events({ params }: { params: Promise<{ dojo: strin
         </div>
         {data.ready && d.me?.memberId && <Link href={`/d/${dojo}/events/new`} className="btn btn-primary">+ New event</Link>}
       </div>
+      {deleted && <Notice>Event deleted.</Notice>}
       {!data.ready && <Notice>{d.mode === "demo" || !d.me ? "Events need the live club database. Sign in on the live site." : "Events aren't set up in the database yet (SQL 32)."}</Notice>}
       {pending.length > 0 && (
         <section className="space-y-3">

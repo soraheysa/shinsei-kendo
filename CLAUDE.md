@@ -145,7 +145,12 @@ docs/ARCHITECTURE.md       design, data model, rules history
   budget/pax = sum. RSVP going/maybe/declined, whole or picked activities, +1 guests, capacity + waitlist auto-promote,
   deadline. Real-money paid tracking (host/co-host/approvers/EMB CFO), VietQR, Google Calendar + .ics, Directions =
   Google Maps URLs (no key). Check-in counts as decay activity / Event-goer achievement per type toggle. Report: host,
-  co-hosts, EMB+ write; L3+ read. Types editable at admin/events. Host can be a board (details.hostBoard emb/boa/bot/club):
+  co-hosts, EMB+ write; L3+ read. Types editable at admin/events. Delete event (Sò 2026-12-15): managers, type DELETE; an exam
+  with approved results only L1/L2. **Exam grading sheet** (SQL 33, `engine/grading.ts`, events/[id]/grade, rules.events.grading,
+  editor at admin/events for Head of BoT/L1/L2): panel = details.examinerIds (verified 3 dan+, picked by BoT+); each scores 1-10 per
+  item + comment (table event_scores), sees others after submitting; sheets "kyu" (4 throughout + Kirikaeshi + 5 waza) and "2kyu"
+  (waza out, Kihon Waza Keiko Ho + Jigeiko in); 1 kyu+ = no sheet, outside venue required (details.venue). Average suggests the
+  result (bands are placeholders) and prefills ResultsForm; candidate sees own averages + comments after approval. Host can be a board (details.hostBoard emb/boa/bot/club):
   every seat of that board (club = L1/L2) manages it; hostMember = person in charge. Activity kind can be several (comma list).
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
@@ -157,8 +162,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   (e.g. 0026_taikai_quests.sql = sql-setup/27).
 - Production has everything through **0029 / sql-setup 30** (tables checked 2026-12-11).
 - 0030 coach remarks (sql-setup/31) written 2026-12-11, see memory `shinsei-coach-remarks` for whether it ran.
-- 0031 events (sql-setup/32) written 2026-12-15, see memory `shinsei-events` for whether it ran.
-- Next new migration: **0032_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/33_*.sql`.
+- 0031 events (sql-setup/32) written and run 2026-12-15.
+- 0032 exam grading scores (sql-setup/33) written 2026-12-15, see memory `shinsei-events` for whether it ran.
+- Next new migration: **0033_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/34_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment
