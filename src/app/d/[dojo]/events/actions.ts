@@ -258,7 +258,8 @@ export async function saveActivity(_: unknown, f: FormData): Promise<S> {
   const r = rulesOf(d);
   const title = str(f, "title").slice(0, 100);
   if (!title) return { error: "Name the activity." };
-  const kind = r.activityKinds.some((k) => k.key === str(f, "kind")) ? str(f, "kind") : "other";
+  // Several types at once are fine (food + drink + karaoke).
+  const kind = list(f, "kind").filter((k) => r.activityKinds.some((x) => x.key === k)).slice(0, 6).join(",") || "other";
   const dayNo = Math.max(1, Math.min(31, Number(str(f, "day_no")) || 1));
   const days = got.e.startsOn && got.e.endsOn ? daysBetween(got.e.startsOn, got.e.endsOn) + 1 : 31;
   if (dayNo > days) return { error: `This event has ${days} day(s).` };
