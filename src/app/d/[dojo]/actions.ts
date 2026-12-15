@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { LEVELS, boardWallet, isBoguRental, orderDeciders, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
-import { NO_ENTRY_RATING, declarableGrades, entryFor } from "@/lib/engine/entry";
+import { NO_ENTRY_RATING, declarableGrades } from "@/lib/engine/entry";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
@@ -34,6 +34,8 @@ import { questApprovers, refLink, refOf } from "@/lib/pendingData";
 import { SHC_DEFAULT_KEYS } from "@/lib/engine/shcStats";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 import { isAlreadyRegistered, orphanedLoginId } from "@/lib/orphanLogin";
+import { setGrade } from "@/lib/gradeWrite";
+import { decideEvent, decideResults } from "./events/actions";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -950,46 +952,6 @@ export async function withdrawGradeClaim(f: FormData) {
 }
 
 /** Writes a member's new grade and its history row. Caller has checked can(…, "grade"). */
-async function setGrade(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, grade: string | null, source: "claim" | "assigned", claimId: string | null, note: string | null) {
-  const svc = supabaseService();
-  const before = d.members.find((m) => m.id === memberId)?.grade ?? null;
-  const { error } = await svc.from("members").update({ grade, dan: danOf(grade), grade_verified: grade != null }).eq("id", memberId).eq("dojo_id", d.dojo.id);
-  if (error) return error.message;
-  const { error: he } = await svc.from("grade_events").insert({
-    dojo_id: d.dojo.id, member_id: memberId, from_grade: before, to_grade: grade, source, claim_id: claimId, note, created_by: d.me!.profileId,
-  });
-  if (he) return he.message;
-  return grade ? applyEntry(d, memberId, grade) : null;
-}
-
-/**
- * New members only (Sò, 2026-12-08): a verified grade makes 4 kyu+ bogu, 3 kyu+ shiaisha, and sets the
- * absolute entry Elo once. A new member is marked by a start rating of NO_ENTRY_RATING (written at approval);
- * existing members (null or a legacy seed) are never touched, and the entry Elo is set only once.
- */
-async function applyEntry(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, memberId: string, grade: string): Promise<string | null> {
-  const m = d.members.find((x) => x.id === memberId);
-  if (!m || m.startRating !== NO_ENTRY_RATING) return null;
-  const e = entryFor(grade, d.rules.registration.entry);
-  const svc = supabaseService();
-  const patch: Record<string, unknown> = {};
-  if (e.bogu && !m.bogu) { patch.bogu = true; patch.bogu_since = clubToday(); }
-  if (e.shiaisha && m.role === "non_shiaisha") patch.role = "shiaisha";
-  if (Object.keys(patch).length) {
-    let { error } = await svc.from("members").update(patch).eq("id", memberId).eq("dojo_id", d.dojo.id);
-    if (error?.message.includes("bogu_since")) { delete patch.bogu_since; ({ error } = await svc.from("members").update(patch).eq("id", memberId).eq("dojo_id", d.dojo.id)); }
-    if (error) return error.message;
-  }
-  if (e.rating != null) {
-    const { data: season } = await svc.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
-    if (season) {
-      const { error } = await svc.from("season_entries").update({ start_rating: e.rating }).eq("season_id", season.id).eq("member_id", memberId);
-      if (error) return error.message;
-    }
-  }
-  return null;
-}
-
 /** BoT and above: confirm or reject a claimed grade. */
 export async function approveGradeClaim(f: FormData) { await withDecision(decideGradeClaim, "approve")(f); }
 export async function rejectGradeClaim(f: FormData) { await withDecision(decideGradeClaim, "reject")(f); }
@@ -1074,6 +1036,8 @@ export async function inboxDecide(_: unknown, f: FormData): Promise<{ error?: st
     else if (ref.kind === "reg") { if (approve) { g.set("level", "non_shiaisha"); g.set("welcome", String(d.rules.shc.semesterIncome)); } await decideRegistration(g); }
     else if (ref.kind === "quest_post") await decideQuestPost(g, approve);
     else if (ref.kind === "quest_claim") await decideTask(g, approve);
+    else if (ref.kind === "event") await decideEvent(g);
+    else if (ref.kind === "exam_results") await decideResults(g);
     else if (ref.kind === "elo") for (const id of ref.id.split(".").filter((x) => d.pendingAdjustments.some((a) => a.id === x))) { g.set("id", id); await decideAdjustment(g); }
   } catch (e) {
     error = e instanceof Error ? e.message : "Couldn't do that.";

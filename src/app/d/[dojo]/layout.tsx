@@ -52,6 +52,8 @@ export default async function DojoLayout({ children, params }: { children: React
       { label: "Creative Studio", href: `${base}/creative` },
       ...(d.mode === "live" && (["emb", "boa", "bot"] as const).some((b) => seesBoardWallet(d, b)) ? [{ label: "Board Wallets", href: `${base}/boards` }] : []),
     ] },
+    // Events tab (Sò 2026-12-15): top-level on desktop, in the phone menu; the tab bar stays as it is.
+    { label: "Events", href: `${base}/events` },
     { label: "More", items: [
       { label: "Kendo Game", href: `${base}/game` },
       { label: "Research", href: `${base}/research` },

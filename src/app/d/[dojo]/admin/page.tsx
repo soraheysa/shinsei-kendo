@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isPublisher } from "@/lib/eventsData";
 import { balances, can, isEmb, isOfficial, lastActive, loadDojo, standings, isListed, fmtNum, orderDeciders, isBoguRental } from "@/lib/data";
 import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
@@ -59,6 +60,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             ["#credits", canShc || canElo || isAdmin ? `${d.dojo.currency} & Elo` : null],
             ["#tools", "Settings & tools"],
           ].filter(([, l]) => l).map(([h, l]) => <a key={h} href={h!} className="rounded-full border border-line px-3 py-1 hover:bg-washi">{l}</a>)}
+          {isPublisher(d) && <a href={`/d/${dojo}/admin/events`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Event types →</a>}
           {(isAdmin || emb) && <a href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</a>}
         </nav>
       </div>
