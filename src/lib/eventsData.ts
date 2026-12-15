@@ -27,7 +27,14 @@ export interface EventDetails {
   accommodation?: string; transport?: string; meetingPoint?: string; packing?: string;
   // anything else
   dressCode?: string;
+  /** A board (or the whole club) hosts the event (Sò, 2026-12-15); hostMember is then the person in charge. */
+  hostBoard?: HostBoard;
 }
+export type HostBoard = "emb" | "boa" | "bot" | "club";
+export const HOST_BOARDS: { key: HostBoard; label: string }[] = [
+  { key: "emb", label: "EMB" }, { key: "boa", label: "BoA" }, { key: "bot", label: "BoT" }, { key: "club", label: "Shinsei Kendo Club" },
+];
+export const hostBoardLabel = (b: HostBoard | undefined) => HOST_BOARDS.find((x) => x.key === b)?.label ?? null;
 export interface EventActivity {
   id: string; eventId: string; title: string; kind: string; dayNo: number; startsAt: string | null; endsAt: string | null;
   place: string | null; address: string | null; mapsUrl: string | null; cost: number; costMode: CostMode; capacity: number | null; note: string | null;
@@ -109,7 +116,15 @@ const isEmbSeat = (d: DojoData) => mySeats(d).some((s) => s.board === "emb");
 
 export const kindOf = (d: DojoData, e: Pick<ClubEvent, "type">): EventKind => typeOf(rulesOf(d), e.type).kind;
 export const typeDefOf = (d: DojoData, e: Pick<ClubEvent, "type">): EventTypeDef => typeOf(rulesOf(d), e.type);
-const isHost = (d: DojoData, e: ClubEvent) => !!d.me?.memberId && (e.hostMember === d.me.memberId || e.coHosts.includes(d.me.memberId));
+/** Host side: the person in charge, co-hosts, and every seat of the hosting board (a club-hosted event: owner and admins). */
+const isHost = (d: DojoData, e: ClubEvent) => !!d.me?.memberId && (e.hostMember === d.me.memberId || e.coHosts.includes(d.me.memberId)
+  || (!!e.details.hostBoard && (e.details.hostBoard === "club" ? isAdmin(d.me) : mySeats(d).some((s) => s.board === e.details.hostBoard))));
+/** Boards this member may host as: their own boards; publishers any board; owner/admin the whole club. */
+export const hostableBoards = (d: DojoData): HostBoard[] => {
+  if (isAdmin(d.me)) return ["emb", "boa", "bot", "club"];
+  const own = [...new Set(mySeats(d).map((s) => s.board as HostBoard))];
+  return isPublisher(d) ? [...new Set<HostBoard>([...own, "emb", "boa", "bot"])] : own;
+};
 
 /** Who approves this event: exam approvers for an exam, publishers otherwise. */
 export const approverIds = (d: DojoData, e: Pick<ClubEvent, "type">) => (kindOf(d, e) === "exam" ? examApproverIds(d) : publisherIds(d));

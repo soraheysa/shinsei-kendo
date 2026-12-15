@@ -145,7 +145,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   budget/pax = sum. RSVP going/maybe/declined, whole or picked activities, +1 guests, capacity + waitlist auto-promote,
   deadline. Real-money paid tracking (host/co-host/approvers/EMB CFO), VietQR, Google Calendar + .ics, Directions =
   Google Maps URLs (no key). Check-in counts as decay activity / Event-goer achievement per type toggle. Report: host,
-  co-hosts, EMB+ write; L3+ read. Types editable at admin/events.
+  co-hosts, EMB+ write; L3+ read. Types editable at admin/events. Host can be a board (details.hostBoard emb/boa/bot/club):
+  every seat of that board (club = L1/L2) manages it; hostMember = person in charge. Activity kind can be several (comma list).
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).

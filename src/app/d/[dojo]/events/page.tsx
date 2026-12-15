@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import { eventBudget, eventHeads, eventSpan, vnd } from "@/lib/engine/events";
-import { loadEvents, typeDefOf, type ClubEvent } from "@/lib/eventsData";
+import { hostBoardLabel, loadEvents, typeDefOf, type ClubEvent } from "@/lib/eventsData";
 import { Notice } from "@/components/ui";
 import { dateRange } from "./util";
 
@@ -44,7 +44,7 @@ export default async function Events({ params }: { params: Promise<{ dojo: strin
             {e.mandatory && <span className="font-medium text-shu">Mandatory</span>}
           </div>
           <div className="h-display text-xl font-semibold">{e.title}</div>
-          <div className="text-sm">{dateRange(e)} · Host {name(e.hostMember)}</div>
+          <div className="text-sm">{dateRange(e)} · Host {hostBoardLabel(e.details.hostBoard) ?? name(e.hostMember)}</div>
           <div className="flex flex-wrap gap-x-4 text-xs text-ink-soft">
             <span>{acts.length} activit{acts.length === 1 ? "y" : "ies"}</span>
             {budget.perPax > 0 && <span>≈ {vnd(budget.perPax)} / pax</span>}
