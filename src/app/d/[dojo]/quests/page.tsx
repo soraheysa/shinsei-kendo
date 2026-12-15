@@ -10,6 +10,9 @@ import { plateFor } from "@/lib/plateData";
 import { clubToday } from "@/lib/engine/semester";
 import { AssignQuest, FinishQuest, PickQuest, QuestEditor } from "./forms";
 import { GachaCard } from "@/components/Gacha";
+import { ItemDialog } from "@/components/ItemDialog";
+import { loadSubmissions } from "@/lib/creativeData";
+import { EntryReview } from "../creative/EntryReview";
 import { loadGacha } from "@/lib/gachaData";
 import { worstCase } from "@/lib/engine/gacha";
 
@@ -115,6 +118,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const visibleClaim = (taskId: string) => { const t = task(taskId); return live && !!t && confirmsQuest(d, t, d.me); };
   const toConfirm = d.taskClaims.filter((c) => c.status === "pending" && visibleClaim(c.taskId));
   const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
+  // Creative entries waiting for the owner/admin (Sò, 2026-12-15): shown here too, each opens in a pop-up.
+  const creative = admin && live ? (await loadSubmissions(d, { status: "pending" })).subs : [];
   const postAs = !me ? [] : [
     { key: "self", label: `Personal: paid from my wallet (+${Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% fee)` },
     ...(isLevel3(d.me) ? d.boards.filter((b) => b.memberId === me).map((b) => ({ key: b.board, label: `${POSTED_AS_LABEL[b.board as PostedAs]}: paid from the ${POSTED_AS_LABEL[b.board as PostedAs]} wallet (${fmtNum(bal.get(d.boardWallets.find((w) => w.board === b.board)?.id ?? "") ?? 0)} ${cur})${admin ? "" : `; Head of ${POSTED_AS_LABEL[b.board as PostedAs]} approves`}` })) : []),
@@ -218,9 +223,18 @@ export default async function Quests({ params, searchParams }: { params: Promise
         <p className="card p-4 text-sm">Waiting for approval: {myAwaiting.map((t) => `${t.title} (${POSTED_AS_LABEL[t.postedAs as PostedAs]})`).join(", ")}.</p>
       )}
 
-      {(toConfirm.length > 0 || inProgress.length > 0) && (
+      {(toConfirm.length > 0 || inProgress.length > 0 || creative.length > 0) && (
         <section className="card p-4">
           <h2 className="h-display text-xl font-semibold">To confirm</h2>
+          <p className="text-sm text-ink-soft">Tap Details (or a Creative entry) to open everything the member sent in a pop-up and decide there.</p>
+          {creative.length > 0 && (
+            <div className="mt-3">
+              <div className="text-xs uppercase tracking-wider text-ink-soft">🎨 Creative entries ({creative.length}) · <Link className="underline" href={`/d/${dojo}/creative#review`}>Creative Studio</Link></div>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {creative.map((s) => <EntryReview key={s.id} d={d} dojo={dojo} s={s} />)}
+              </div>
+            </div>
+          )}
           {[["Reported done", toConfirm], ["In progress", inProgress]].map(([label, list]) => (list as typeof toConfirm).length > 0 && (
             <div key={label as string} className="mt-3">
               <div className="text-xs uppercase tracking-wider text-ink-soft">{label as string} ({(list as typeof toConfirm).length})</div>
@@ -228,10 +242,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
                 {(list as typeof toConfirm).map((c) => {
                   const t = task(c.taskId);
                   const pu = !!t && perUnit(t);
-                  return (
-                  <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
-                    <span className="flex-1"><b>{name(c.memberId)}</b>: {t?.title} <span className="num text-ink-soft">(+{fmtNum(t?.reward ?? 0)}{pu ? ` per ${unitName(t!)}` : ""})</span>{pu && c.units ? <span className="text-ink-soft"> · reported <b className="num text-ink">{c.units}</b></span> : null}{t && isChore(t) ? <span className="text-xs text-ink-soft"> · week to {choreWeekLabel(c.createdAt)}</span> : null}{c.note && <span className="block text-xs text-ink-soft">“{c.note}”</span>}</span>
-                    {c.memberId === me ? <span className="text-xs text-ink-soft">Your own: someone else confirms</span> : (
+                  const decide = c.memberId === me ? <span className="text-xs text-ink-soft">Your own: someone else confirms</span> : (
                       <>
                         <form action={approveTaskClaim} className="flex items-center gap-1">{hid(c.id)}
                           {pu && <label className="flex items-center gap-1 text-xs">Units<input name="units" type="number" min={1} max={t!.maxUnits ?? undefined} defaultValue={c.units ?? 1} required className="input num w-16 py-1" title={`Confirmed ${unitName(t!)}s to pay for`} /></label>}
@@ -239,7 +250,30 @@ export default async function Quests({ params, searchParams }: { params: Promise
                         </form>
                         <form action={rejectTaskClaim}>{hid(c.id)}<button className="btn py-1 text-xs">Reject</button></form>
                       </>
+                    );
+                  const pl = plateFor(d, c.memberId, st);
+                  return (
+                  <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
+                    <span className="flex-1"><b>{name(c.memberId)}</b>: {t?.title} <span className="num text-ink-soft">(+{fmtNum(t?.reward ?? 0)}{pu ? ` per ${unitName(t!)}` : ""})</span>{pu && c.units ? <span className="text-ink-soft"> · reported <b className="num text-ink">{c.units}</b></span> : null}{t && isChore(t) ? <span className="text-xs text-ink-soft"> · week to {choreWeekLabel(c.createdAt)}</span> : null}{c.note && <span className="block text-xs text-ink-soft">“{c.note}”</span>}</span>
+                    {t && (
+                      <ItemDialog label="Details" title={t.title}>
+                        <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
+                          {pl ? <GuildPlate p={pl} dojo={dojo} size="sm" /> : <b>{name(c.memberId)}</b>}
+                          <dl className="grid h-fit grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                            <dt className="text-ink-soft">Member</dt><dd className="font-semibold">{name(c.memberId)}</dd>
+                            <dt className="text-ink-soft">Quest</dt><dd>{questType(t.category).icon} {questType(t.category).label}{questSubtype(t.category, t.subtype) ? ` · ${questSubtype(t.category, t.subtype)}` : ""}</dd>
+                            <dt className="text-ink-soft">Reward</dt><dd className="num">+{fmtNum(t.reward)} {cur}{pu ? ` per ${unitName(t)}${t.maxUnits ? `, up to ${t.maxUnits}` : ""}` : ""}</dd>
+                            <dt className="text-ink-soft">Taken</dt><dd className="num">{c.createdAt.slice(0, 10)}{isChore(t) ? ` · week to ${choreWeekLabel(c.createdAt)}` : ""}</dd>
+                            <dt className="text-ink-soft">Reported</dt><dd className="num">{c.doneAt ? c.doneAt.slice(0, 16).replace("T", " ") : "Not yet"}</dd>
+                            {pu && <><dt className="text-ink-soft">Units</dt><dd className="num font-semibold">{c.units ?? "—"} {unitName(t)}{(c.units ?? 0) > 1 ? "s" : ""}</dd></>}
+                            <dt className="text-ink-soft">Their note</dt><dd className="whitespace-pre-line">{c.note ? `“${c.note}”` : <span className="text-ink-soft">None</span>}</dd>
+                          </dl>
+                        </div>
+                        {t.description && <p className="whitespace-pre-line rounded-lg bg-black/5 p-3 text-sm text-ink-soft">{t.description}</p>}
+                        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">{decide}</div>
+                      </ItemDialog>
                     )}
+                    {decide}
                   </li>
                   );
                 })}

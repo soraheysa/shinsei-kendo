@@ -3,16 +3,11 @@ import { notFound } from "next/navigation";
 import { fmtNum, isAdmin, loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { SkinPreview } from "@/components/SkinPreview";
-import { skinRules, skinSpec, isSkinType, fmtBytes } from "@/lib/engine/skins";
-import { supabaseService } from "@/lib/supabase/server";
+import { skinRules, skinSpec, isSkinType } from "@/lib/engine/skins";
+import { loadSubmissions, type Submission } from "@/lib/creativeData";
+import { EntryReview } from "./EntryReview";
 import { withdrawSubmission } from "./actions";
-import { PostCreativeQuest, PublishForm, ReviewForm, SkinEditRow, SubmitArtwork } from "./forms";
-
-type Sub = {
-  id: string; task_id: string | null; member_id: string; skin_type: string; name: string; description: string | null; file_path: string | null;
-  file_info: { width?: number; height?: number; bytes?: number; original?: string } | null; meta: Record<string, unknown> | null; suggested_price: number | null;
-  status: string; review_note: string | null; shop_item_id: string | null; created_at: string; url?: string | null;
-};
+import { PostCreativeQuest, PublishForm, SkinEditRow, SubmitArtwork } from "./forms";
 
 /**
  * Creative studio (Sò, 2026-12-08; SQL 30): Creative quests, where members send skin artwork for review. The owner
@@ -36,22 +31,7 @@ export default async function Creative({ params }: { params: Promise<{ dojo: str
   const closed = d.tasks.filter((t) => t.category === "creative" && !t.active);
 
   // Entries: admins see all, members their own. Previews come from the private bucket with short-lived links.
-  let subs: Sub[] = [];
-  let ready = true;
-  if (live && me) {
-    const svc = supabaseService();
-    let q = svc.from("creative_submissions").select("*").eq("dojo_id", d.dojo.id).order("created_at", { ascending: false }).limit(200);
-    if (!admin) q = q.eq("member_id", me);
-    const { data, error } = await q;
-    if (error) ready = false;
-    subs = (data ?? []) as Sub[];
-    const paths = subs.filter((s) => s.file_path && s.status !== "withdrawn").map((s) => s.file_path!);
-    if (paths.length) {
-      const { data: signed } = await svc.storage.from("creative").createSignedUrls(paths, 1800);
-      const byPath = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
-      subs = subs.map((s) => ({ ...s, url: s.file_path ? byPath.get(s.file_path) ?? null : null }));
-    }
-  }
+  const { ready, subs } = me ? await loadSubmissions(d) : { ready: true, subs: [] as Submission[] };
   const mine = subs.filter((s) => s.member_id === me && s.status !== "withdrawn");
   const toReview = admin ? subs.filter((s) => s.status === "pending") : [];
   const toPublish = admin ? subs.filter((s) => s.status === "approved" && !s.shop_item_id) : [];
@@ -135,24 +115,10 @@ export default async function Creative({ params }: { params: Promise<{ dojo: str
         <>
           <section id="review" className="card space-y-3 p-4">
             <h2 className="h-display text-xl font-semibold">To review ({toReview.length})</h2>
+            {toReview.length > 0 && <p className="text-sm text-ink-soft">Tap an entry to open it full size with its file details, then approve or send it back.</p>}
             {toReview.length === 0 && <p className="text-sm text-ink-soft">Nothing waiting.</p>}
             <div className="grid gap-4 md:grid-cols-2">
-              {toReview.map((s) => {
-                const t = d.tasks.find((x) => x.id === s.task_id);
-                return (
-                  <div key={s.id} className="space-y-2 rounded-lg border border-line p-3">
-                    <SkinPreview type={s.skin_type} url={s.url} meta={s.meta} name={name(s.member_id)} />
-                    <div className="text-sm"><b>{s.name}</b> by {name(s.member_id)} · {skinSpec(s.skin_type)?.label}{t ? ` · for “${t.title}” (+${fmtNum(t.reward)})` : ""}</div>
-                    {s.description && <p className="text-xs text-ink-soft">{s.description}</p>}
-                    <p className="text-xs text-ink-soft">
-                      {s.file_info?.original && <>File <code>{s.file_info.original}</code> · {s.file_info.width} × {s.file_info.height} px · {fmtBytes(s.file_info.bytes ?? 0)} · </>}
-                      {s.suggested_price != null && <>Suggested price {fmtNum(s.suggested_price)} {cur} · </>}
-                      {s.url && <a className="underline" href={s.url} target="_blank" rel="noreferrer">Open full size</a>}
-                    </p>
-                    {s.member_id === me ? <p className="text-xs text-ink-soft">Your own entry: another admin reviews it.</p> : <ReviewForm dojo={dojo} id={s.id} />}
-                  </div>
-                );
-              })}
+              {toReview.map((s) => <EntryReview key={s.id} d={d} dojo={dojo} s={s} />)}
             </div>
           </section>
 
