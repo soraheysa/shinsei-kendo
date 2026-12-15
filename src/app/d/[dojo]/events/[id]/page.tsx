@@ -8,7 +8,7 @@ import {
 import { questType } from "@/lib/engine/quests";
 import { clubToday } from "@/lib/engine/semester";
 import {
-  canApprove, canManage, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, isExamApprover, kindOf, loadEvents, typeDefOf,
+  canApprove, canManage, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, hostBoardLabel, isExamApprover, kindOf, loadEvents, typeDefOf,
 } from "@/lib/eventsData";
 import { Notice, Stat } from "@/components/ui";
 import { deleteActivity, markAttendance, pickDates, toggleDateVote } from "../actions";
@@ -84,7 +84,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
           </div>
           <h1 className="h-display text-4xl font-semibold">{e.title}</h1>
           <div className="text-sm">{dateRange(e)}{days > 1 && e.startsOn ? ` · ${days} days` : ""}</div>
-          <div className="text-sm">Host {who(e.hostMember)}{e.coHosts.length ? <> · Co-hosts {e.coHosts.map((c, i) => <span key={c}>{i ? ", " : ""}{who(c)}</span>)}</> : null}</div>
+          <div className="text-sm">{hostBoardLabel(e.details.hostBoard) ? <>Hosted by <b>{hostBoardLabel(e.details.hostBoard)}</b> · in charge {who(e.hostMember)}</> : <>Host {who(e.hostMember)}</>}{e.coHosts.length ? <> · Co-hosts {e.coHosts.map((c, i) => <span key={c}>{i ? ", " : ""}{who(c)}</span>)}</> : null}</div>
           {e.description && <p className="whitespace-pre-line text-sm">{e.description}</p>}
           {manager && e.status !== "cancelled" && e.status !== "rejected" && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -104,7 +104,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
       )}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Host" value={<span className="text-lg">{name(e.hostMember)}</span>} hint={e.coHosts.length ? `+ ${e.coHosts.length} co-host(s)` : undefined} />
+        <Stat label="Host" value={<span className="text-lg">{hostBoardLabel(e.details.hostBoard) ?? name(e.hostMember)}</span>} hint={[hostBoardLabel(e.details.hostBoard) ? `In charge: ${name(e.hostMember)}` : "", e.coHosts.length ? `+ ${e.coHosts.length} co-host(s)` : ""].filter(Boolean).join(" · ") || undefined} />
         <Stat label="Budget / pax (estimate)" value={budget.perPax ? vnd(budget.perPax) : "Free"} hint={acts.length ? `Sum of ${acts.length} activities; shared costs split by heads` : "Add activities to see it"} />
         <Stat label="Your estimate" value={vnd(mineEst)} hint={mine && mine.status !== "declined" ? (mine.whole ? "Whole event" : `${mine.activities.length} activities`) + (mine.guests ? ` · you + ${mine.guests}` : "") : "If you join everything"} />
         <Stat label="Going" value={`${heads}${e.capacity ? ` / ${e.capacity}` : ""}`} hint={[maybe.length ? `${maybe.length} maybe` : "", wait.length ? `${wait.length} waitlist` : "", e.rsvpDeadline ? `RSVP by ${when(e.rsvpDeadline)}` : ""].filter(Boolean).join(" · ") || undefined} />

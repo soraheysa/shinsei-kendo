@@ -41,8 +41,10 @@ function PeoplePicker({ name, people, picked, onChange }: { name: string; people
 
 const local = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(0, 16) : "");
 
-export function EventForm({ dojo, types, people, canPickHost, me, event, defaultType }: {
+export function EventForm({ dojo, types, people, canPickHost, me, event, defaultType, boards = [] }: {
   dojo: string; types: EventTypeDef[]; people: Person[]; canPickHost: boolean; me: string; event?: ClubEvent | null; defaultType?: string;
+  /** Boards this member may host as. */
+  boards?: { key: string; label: string }[];
 }) {
   const [state, action, pending] = useActionState(event ? updateEvent : createEvent, {} as S);
   const [type, setType] = useState(event?.type ?? defaultType ?? types[0]?.key ?? "");
@@ -112,8 +114,18 @@ export function EventForm({ dojo, types, people, canPickHost, me, event, default
 
       <section className="card space-y-3 p-4">
         <div className="h-display text-lg font-semibold">People</div>
+        {(boards.length > 0 || event?.details.hostBoard) && (
+          <Field label="Hosted by">
+            <select name="host_board" className="input" defaultValue={event?.details.hostBoard ?? ""}>
+              <option value="">A person (the host below)</option>
+              {[...boards, ...(event?.details.hostBoard && !boards.some((b) => b.key === event.details.hostBoard) ? [{ key: event.details.hostBoard, label: event.details.hostBoard.toUpperCase() }] : [])]
+                .map((b) => <option key={b.key} value={b.key}>{b.label}{b.key === "club" ? "" : " (the board)"}</option>)}
+            </select>
+            <span className="block text-xs text-ink-soft">A board host lets every member of that board manage the event; the person below is the contact in charge.</span>
+          </Field>
+        )}
         {canPickHost && (
-          <Field label="Host">
+          <Field label="Person in charge">
             <select name="host" className="input" defaultValue={event?.hostMember ?? me}>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </Field>
         )}

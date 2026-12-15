@@ -15,7 +15,7 @@ import {
 import { clubToday } from "@/lib/engine/semester";
 import {
   approverIds, canApprove, canCreateType, canManage, canRecordResults, canSee, canTrackPay, canWriteReport, examApproverIds, isExamApprover,
-  isPublisher, kindOf, loadEvents, publishesDirectly, rulesOf, typeDefOf, type ClubEvent, type EventDetails,
+  hostableBoards, isPublisher, kindOf, loadEvents, publishesDirectly, rulesOf, typeDefOf, type ClubEvent, type EventDetails, type HostBoard,
 } from "@/lib/eventsData";
 import { grantBogu, setGrade } from "@/lib/gradeWrite";
 import { supabaseService } from "@/lib/supabase/server";
@@ -110,6 +110,9 @@ function eventRow(d: DojoData, f: FormData, existing: ClubEvent | null): { row: 
   const coverUrl = str(f, "cover_url");
   if (coverUrl && !/^https:\/\/\S+$/.test(coverUrl)) return { error: "The cover image must be an https:// link." };
   const details: EventDetails = {};
+  const hb = str(f, "host_board") as HostBoard | "";
+  if (hb && hb !== existing?.details.hostBoard && !hostableBoards(d).includes(hb)) return { error: "You can only host as a board you sit on." };
+  if (hb) details.hostBoard = hb;
   const text = (k: string, n = 500) => str(f, k).slice(0, n) || undefined;
   details.dressCode = text("dress_code", 200);
   if (kind === "exam") {

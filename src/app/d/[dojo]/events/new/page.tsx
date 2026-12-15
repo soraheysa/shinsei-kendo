@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isListed, loadDojo } from "@/lib/data";
-import { canCreateType, isPublisher, rulesOf } from "@/lib/eventsData";
+import { HOST_BOARDS, hostableBoards, canCreateType, isPublisher, rulesOf } from "@/lib/eventsData";
 import { Notice } from "@/components/ui";
 import { EventForm } from "../forms";
 
@@ -23,7 +23,7 @@ export default async function NewEvent({ params, searchParams }: { params: Promi
         {isPublisher(d) ? "You publish straight away (examinations need the Head of BoT)." : "A Head or Deputy Head approves it before the club sees it (examinations: the Head of BoT)."}
         {" "}Save first, then add the activities on the event page.
       </p>
-      <EventForm dojo={dojo} types={types} people={people} canPickHost={isPublisher(d)} me={d.me.memberId} defaultType={type} />
+      <EventForm dojo={dojo} types={types} people={people} canPickHost={isPublisher(d)} boards={HOST_BOARDS.filter((b) => hostableBoards(d).includes(b.key))} me={d.me.memberId} defaultType={type} />
     </div>
   );
 }
