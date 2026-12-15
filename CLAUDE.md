@@ -53,11 +53,12 @@ Keep Next.js on a patched version (Vercel blocks CVE-2025-66478 builds).
 src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   actions.ts               ALL server actions (grep, don't read whole)
   layout.tsx               desktop nav (`nav` array) + phone tab bar
-  admin/                   panel (section jump bar), members = Membership (add + approve, directory with
+  admin/                   panel (section jump bar), events (event + activity types editor), members = Membership (add + approve, directory with
                            Access/Edit profile/Remove per row), members/[id], transactions (+ /export CSV),
                            market, modifiers, ranks, season, bogu
   challenges/ (MatchMaker) quests/ (+ gacha/ admin rate table) wallet/ shop/ guild/ boards/ inbox/
                            achievements/ creative/ (+ spec, template/[type]) game/ research/  (tasks/ → quests)
+  events/                  club Events (own actions.ts, forms.tsx; [id] page, [id]/edit, [id]/ics, new)
   training/                special training: vote grid, confirm slot, check-in, BoT review (own actions.ts)
   shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
   p/[slug]/                player profile (+ assessment area: rating, Remarks.tsx, stats);  me/;  join/
@@ -136,6 +137,15 @@ docs/ARCHITECTURE.md       design, data model, rules history
   training session. Read by the member (unless "BoT only") and BoT+; member gets an inbox note. Author or L1/L2
   edit/delete. Part of the member assessment area with the radar "Dimension rating" (rating also BoT+ now;
   dimensions are placeholders until Sò defines them) and physical stats. Records still to come.
+- **Events** (SQL 32, `engine/events.ts`, `lib/eventsData.ts`, rules.events): tables are service-key only (no member RLS
+  reads), filtered in code. Publish without approval: owner, admin, Head/Deputy Head of any board; anyone proposes (Inbox
+  ref `event:`). Examination type: BoT+ create, Head of BoT (or L1/L2) approves; anyone registers for 9-3 kyu + bogu test,
+  2 kyu+ needs the verified grade below; results → Head of BoT approves (ref `exam_results:`) → grades/bogu via
+  `lib/gradeWrite.ts`. Activities sit on day N of the event (date poll moves the event). Cost per person or shared split;
+  budget/pax = sum. RSVP going/maybe/declined, whole or picked activities, +1 guests, capacity + waitlist auto-promote,
+  deadline. Real-money paid tracking (host/co-host/approvers/EMB CFO), VietQR, Google Calendar + .ics, Directions =
+  Google Maps URLs (no key). Check-in counts as decay activity / Event-goer achievement per type toggle. Report: host,
+  co-hosts, EMB+ write; L3+ read. Types editable at admin/events.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
@@ -146,7 +156,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   (e.g. 0026_taikai_quests.sql = sql-setup/27).
 - Production has everything through **0029 / sql-setup 30** (tables checked 2026-12-11).
 - 0030 coach remarks (sql-setup/31) written 2026-12-11, see memory `shinsei-coach-remarks` for whether it ran.
-- Next new migration: **0031_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/32_*.sql`.
+- 0031 events (sql-setup/32) written 2026-12-15, see memory `shinsei-events` for whether it ran.
+- Next new migration: **0032_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/33_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment
@@ -192,6 +203,7 @@ inventory "Kura" (PRD draft), market prices, buy-back ladder, referral reward am
 | Special training, attendance fines | memory `shinsei-special-training` |
 | Skins, Creative quests, royalties | memory `shinsei-skins-creative` |
 | Coach remarks, member assessment area | memory `shinsei-coach-remarks` |
+| Events page, event types, exams | memory `shinsei-events` |
 | Unconfirmed placeholders, open rules | memory `shinsei-open-questions` |
 | Site copy rewrite sheet | memory `shinsei-site-copy` |
 | Homepage CMS / Kura PRDs | memory `shinsei-homepage-cms`, `shinsei-club-inventory` |

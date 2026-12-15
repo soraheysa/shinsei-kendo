@@ -9,6 +9,7 @@ import { confirmsQuest } from "./questsData";
  */
 export { REF_KINDS, refLink, refOf, type Ref, type RefKind } from "./engine/refs";
 import type { Ref } from "./engine/refs";
+import { canApprove, isExamApprover, type EventsData } from "./eventsData";
 
 const heads = (d: DojoData, postedAs: string) => d.boards.filter((b) => b.position === "head" && (postedAs === "club" || b.board === postedAs)).map((b) => b.memberId);
 const admins = (d: DojoData) => d.members.filter((m) => !m.isBank && (m.role === "owner" || m.role === "admin")).map((m) => m.id);
@@ -21,7 +22,7 @@ export type Decision =
   | { state: "none" };
 
 /** Whether the signed-in viewer can decide this item now. */
-export function decisionFor(d: DojoData, ref: Ref | null): Decision {
+export function decisionFor(d: DojoData, ref: Ref | null, ev?: EventsData | null): Decision {
   const me = d.me;
   if (!ref || !me?.memberId || d.mode !== "live") return { state: "none" };
   const none = { state: "none" } as const, handled = { state: "handled" } as const;
@@ -61,6 +62,18 @@ export function decisionFor(d: DojoData, ref: Ref | null): Decision {
       if (c.memberId === me.memberId || !confirmsQuest(d, t, me)) return none;
       if (isChore(t) && !choreWeekOver(c.createdAt)) return { state: "open", approve: "Confirm", deny: "Deny", blocked: "Confirm a chore after its week ends." };
       return { state: "open", approve: "Confirm", deny: "Deny" };
+    }
+    case "event": {
+      const e = ev?.events.find((x) => x.id === ref.id);
+      if (!e) return none;
+      if (e.status !== "pending") return handled;
+      return canApprove(d, e) ? { state: "open", approve: "Approve", deny: "Deny" } : none;
+    }
+    case "exam_results": {
+      const e = ev?.events.find((x) => x.id === ref.id);
+      if (!e) return none;
+      if (e.resultsStatus !== "pending") return handled;
+      return isExamApprover(d) ? { state: "open", approve: "Approve results", deny: "Send back" } : none;
     }
     case "elo": {
       if (!isAdmin(me) || !can(me, "adjust_elo")) return none;

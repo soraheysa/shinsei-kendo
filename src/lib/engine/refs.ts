@@ -1,5 +1,5 @@
 /** Notification refs: `?ref=<kind>:<id>` in a notification link names the item it asks someone to decide. */
-export const REF_KINDS = ["grade", "order", "reg", "quest_post", "quest_claim", "elo"] as const;
+export const REF_KINDS = ["grade", "order", "reg", "quest_post", "quest_claim", "elo", "event", "exam_results"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 export type Ref = { kind: RefKind; id: string };
 

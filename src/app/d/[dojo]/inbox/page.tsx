@@ -4,6 +4,7 @@ import { loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { archiveNotification, markNotificationsRead } from "../actions";
 import { decisionFor, refOf } from "@/lib/pendingData";
+import { loadEvents } from "@/lib/eventsData";
 import { DecideButtons } from "../DecideButtons";
 
 /**
@@ -16,7 +17,9 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
   const d = await loadDojo(dojo);
   if (!d) notFound();
   if (!d.me) return <Notice>Sign in to see your notifications.</Notice>;
-  const all = d.notifications.map((n) => ({ n, dec: decisionFor(d, refOf(n.link)) }));
+  // Event approvals need the events (service-only tables): load them only when a notification points at one.
+  const ev = d.notifications.some((n) => /ref=(event|exam_results):/.test(n.link ?? "")) ? await loadEvents(d, { all: true }) : null;
+  const all = d.notifications.map((n) => ({ n, dec: decisionFor(d, refOf(n.link), ev) }));
   const archived = (x: (typeof all)[number]) => !!x.n.archivedAt || x.dec.state === "handled";
   const inbox = all.filter((x) => !archived(x)), archive = all.filter(archived);
   const showArchive = tab === "archive";

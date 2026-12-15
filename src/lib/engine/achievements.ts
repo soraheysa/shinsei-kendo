@@ -47,6 +47,8 @@ export const METRICS: MetricDef[] = [
   { key: "bounty_hunter", unit: "bounties collected", kind: "count" },
   { key: "wanted", unit: "bounties posted on you", kind: "count" },
   { key: "quest_giver", unit: "quests posted (on the board)", kind: "count" },
+  // Events (Sò, 2026-12-15)
+  { key: "events", unit: "club events attended", kind: "count" },
   // SHC (Sò, 2026-12-04)
   { key: "shc_peak", unit: "SHC highest balance", kind: "best" },
   { key: "shc_earned", unit: "SHC earned", kind: "count" },
@@ -140,6 +142,7 @@ export const DEFAULT_ACHIEVEMENTS: AchievementDef[] = [
   { key: "bounty_hunter", name: "Bounty hunter", group: "Quests", metric: "bounty_hunter", levels: [1, 3, 5] },
   { key: "wanted", name: "Most wanted", group: "Quests", metric: "wanted", levels: [1, 3, 5] },
   { key: "quest_giver", name: "Quest giver", group: "Quests", metric: "quest_giver", levels: [1, 5, 10] },
+  { key: "events", name: "Event-goer", group: "Community", metric: "events", levels: [1, 5, 15] },
   { key: "shc_peak", name: "Treasure hoard", group: "SHC", metric: "shc_peak", levels: [500, 1000, 2500] },
   { key: "shc_earned", name: "Coin earner", group: "SHC", metric: "shc_earned", levels: [200, 500, 1000], seasonal: true },
   { key: "shc_spent", name: "Big spender", group: "SHC", metric: "shc_spent", levels: [100, 300, 800], seasonal: true },
@@ -188,6 +191,8 @@ export interface CommunityFacts {
   questsDone?: { on: string; category: string }[];
   bountiesOn?: string[];
   questsPosted?: string[];
+  /** Days of club events checked in to (one per event, events whose type counts toward the achievement). */
+  eventsAttended?: string[];
   /** The member's SHC ledger moves (date order) and bet profits, for the SHC achievements. */
   shc?: { moves: ShcMove[]; bets: ShcBetWin[] };
   /** Manual medals for this member: achievement key → 1..3. */
@@ -240,6 +245,7 @@ function measure(st: Standing, tiers: Tier[], facts: CommunityFacts, since?: str
     done.filter((q) => q.category === cat).forEach((q, i) => push(metric, q.on, i + 1));
   (facts.bountiesOn ?? []).filter(inSeason).forEach((on, i) => push("wanted", on, i + 1));
   (facts.questsPosted ?? []).filter(inSeason).forEach((on, i) => push("quest_giver", on, i + 1));
+  (facts.eventsAttended ?? []).filter(inSeason).forEach((on, i) => push("events", on, i + 1));
   if (facts.shc) Object.assign(series, shcSeries(facts.shc.moves, facts.shc.bets, since));
   const strikes = (t: "men" | "kote" | "do" | "tsuki") => (since ? history.reduce((n, h) => n + (h.strikes?.[t] ?? 0), 0) : st.targets[t] ?? 0);
   const totals: Record<string, number> = { men: strikes("men"), kote: strikes("kote"), do: strikes("do"), tsuki: strikes("tsuki") };

@@ -16,7 +16,7 @@ import { replay, type RatingAdjustment, type Standing } from "./engine/replay";
 import type { MatchRecord, Outcome, RuleSet } from "./engine/types";
 import type { AppliedModifier } from "./engine/modifiers";
 import { LEGACY_PSV } from "./demo/legacyPsv";
-import { supabaseConfigured, supabaseServer } from "./supabase/server";
+import { supabaseConfigured, supabaseServer, supabaseService } from "./supabase/server";
 
 /** Access levels: owner (1), admin (2), board (3: EMB / BoA / BoT), shiaisha (4), non_shiaisha (5).
  *  recorder / coach / emb / member are legacy values kept for old rows. */
@@ -385,6 +385,8 @@ export interface DojoData {
   queue: QueueEntry[];
   /** Special training check-ins (SQL 28): count as activity for decay. */
   trainingCheckIns: { memberId: string; at: string }[];
+  /** Event check-ins (SQL 32), with whether that event counts as activity (decay) and toward the Event-goer achievement. */
+  eventCheckIns: { memberId: string; at: string; eventId: string; activity: boolean; achievement: boolean }[];
   /** Board wallets (SQL 19): ledger accounts that pay a board's quests. */
   boardWallets: BoardWallet[];
   /** Elo changes proposed by BoT, waiting for owner/admin approval. */
@@ -458,7 +460,7 @@ function demoData(slug: string): DojoData | null {
     challenges: [],
     bets: [],
     ratingAdjustments: [],
-    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [], queue: [], trainingCheckIns: [],
+    boards: [], gradeClaims: [], gradeEvents: [], inventory: [], tasks: [], taskClaims: [], boardWallets: [], queue: [], trainingCheckIns: [], eventCheckIns: [],
     pendingAdjustments: [],
     events: {},
     me: null,
@@ -471,7 +473,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns, eventCheckIns] = await Promise.all([
     sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
     sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
     sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
@@ -501,6 +503,9 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     sb.from("match_queue").select("*").eq("dojo_id", dojo.id).eq("status", "waiting").order("created_at"),
     // Special training check-ins (SQL 28); missing table = none.
     sb.from("training_attendance").select("member_id, checked_in_at").eq("dojo_id", dojo.id).not("checked_in_at", "is", null),
+    // Event check-ins (SQL 32; service-only tables, only ids and times leave here); missing table = none.
+    auth.user && process.env.SUPABASE_SERVICE_ROLE_KEY ? supabaseService().from("event_rsvps").select("member_id, checked_in_at, event_id, events!inner(counts_activity, counts_achievement, status)")
+      .eq("dojo_id", dojo.id).not("checked_in_at", "is", null).eq("events.status", "published") : Promise.resolve({ data: [] }),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -595,6 +600,8 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
     taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0, units: c.units ?? null, paidUnits: c.paid_units ?? null })),
     queue: (queue.data ?? []).map((q) => ({ id: q.id, memberId: q.member_id, ranked: q.ranked !== false, format: q.format, teamSize: q.team_size ?? 1, vsSize: q.vs_size ?? q.team_size ?? 1, stake: q.stake ?? 0, pairing: q.pairing === "random" ? "random" : "elo", createdAt: q.created_at })),
     trainingCheckIns: (checkIns.data ?? []).map((c) => ({ memberId: c.member_id, at: c.checked_in_at })),
+    eventCheckIns: ((eventCheckIns.data ?? []) as unknown as { member_id: string; checked_in_at: string; event_id: string; events: { counts_activity: boolean; counts_achievement: boolean } }[])
+      .map((c) => ({ memberId: c.member_id, at: c.checked_in_at, eventId: c.event_id, activity: c.events?.counts_activity !== false, achievement: c.events?.counts_achievement === true })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
     events,
     me: auth.user ? {
@@ -648,6 +655,8 @@ export function lastActive(d: DojoData): Map<string, string> {
     if (c.status === "approved") see(c.memberId, c.decidedAt);
   }
   for (const c of d.trainingCheckIns ?? []) see(c.memberId, clubToday(new Date(c.at)));
+  // Event check-ins count when the event's type says so (Sò, 2026-12-15).
+  for (const c of d.eventCheckIns ?? []) if (c.activity) see(c.memberId, clubToday(new Date(c.at)));
   return out;
 }
 
