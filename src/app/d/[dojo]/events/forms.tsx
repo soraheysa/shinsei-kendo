@@ -14,6 +14,8 @@ const Field = ({ label, children, className = "" }: { label: string; children: R
   <label className={`space-y-1 ${className}`}><span className="block text-xs text-ink-soft">{label}</span>{children}</label>
 );
 type Person = { id: string; name: string };
+/** Tap-to-pick button look for radios and checkboxes (Sò: buttons, not checkboxes). */
+const chip = (on: boolean) => `cursor-pointer select-none rounded-lg border px-3 py-1.5 transition ${on ? "border-[var(--brand)] bg-[color-mix(in_srgb,var(--brand-amber)_18%,transparent)] font-semibold" : "border-line hover:bg-washi"}`;
 
 /** Checkbox list of members with a filter box (works on phones, unlike multi-selects). */
 function PeoplePicker({ name, people, picked, onChange }: { name: string; people: Person[]; picked: string[]; onChange?: (ids: string[]) => void }) {
@@ -256,6 +258,8 @@ export function RsvpForm({ dojo, eventId, activities, mine, maxGuests, kind, gra
   const [state, action, pending] = useActionState(rsvp, {} as S);
   const [status, setStatus] = useState(mine?.status === "waitlist" ? "going" : mine?.status ?? "going");
   const [scope, setScope] = useState(mine && !mine.whole ? "pick" : "whole");
+  const [picks, setPicks] = useState(new Set(mine?.activities ?? []));
+  const togglePick = (id: string) => setPicks((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const exam = kind === "exam", trip = kind === "trip" || kind === "camp";
   return (
     <form action={action} className="space-y-3 text-sm">
@@ -277,14 +281,23 @@ export function RsvpForm({ dojo, eventId, activities, mine, maxGuests, kind, gra
       {status !== "declined" && !exam && activities.length > 0 && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
-            <label className="flex items-center gap-1"><input type="radio" name="scope" value="whole" checked={scope === "whole"} onChange={() => setScope("whole")} /> The whole event</label>
-            <label className="flex items-center gap-1"><input type="radio" name="scope" value="pick" checked={scope === "pick"} onChange={() => setScope("pick")} /> Only some activities</label>
+            {[["whole", "The whole event"], ["pick", "Only some activities"]].map(([k, label]) => (
+              <label key={k} className={chip(scope === k)}>
+                <input type="radio" name="scope" value={k} checked={scope === k} onChange={() => setScope(k)} className="sr-only" />{label}
+              </label>
+            ))}
           </div>
           {scope === "pick" && (
-            <div className="grid gap-1 sm:grid-cols-2">
-              {activities.map((a) => (
-                <label key={a.id} className="flex items-center gap-2"><input type="checkbox" name="activities" value={a.id} defaultChecked={mine?.activities.includes(a.id)} disabled={a.full && !mine?.activities.includes(a.id)} />{a.label}{a.full ? " (full)" : ""}</label>
-              ))}
+            <div className="flex flex-wrap gap-2">
+              {activities.map((a) => {
+                const on = picks.has(a.id), locked = a.full && !mine?.activities.includes(a.id);
+                return (
+                  <label key={a.id} className={`${chip(on)} ${locked ? "cursor-not-allowed opacity-50" : ""}`} aria-disabled={locked}>
+                    <input type="checkbox" name="activities" value={a.id} checked={on} disabled={locked} onChange={() => togglePick(a.id)} className="sr-only" />
+                    {on ? "✓ " : ""}{a.label}{a.full ? " · full" : ""}
+                  </label>
+                );
+              })}
             </div>
           )}
         </div>
