@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activityKindOf, activitySpan, checkInState, cleanMapsUrl, directionsUrl, eventBudget, eventRules, eventSpan, examProblem, fullActivities,
-  goingOrWaitlist, googleCalendarUrl, icsFile, myEstimate, perPerson, promotable, validateTypes, vietQrUrl, DEFAULT_EVENT_TYPES, type RsvpLite,
+  goingOrWaitlist, googleCalendarUrl, examTargetLabel, kyuOutcome, kyuResultLabel, KYU_AWARDS, EXAM_TARGETS, icsFile, myEstimate, perPerson, promotable, validateTypes, vietQrUrl, DEFAULT_EVENT_TYPES, type RsvpLite,
 } from "./events";
 
 const r = (memberId: string, status: RsvpLite["status"], whole: boolean, activities: string[] = [], guests = 0): RsvpLite => ({ memberId, status, whole, activities, guests });
@@ -52,19 +52,27 @@ describe("capacity", () => {
 });
 
 describe("exam registration", () => {
-  const offered = ["bogu", "5kyu", "2kyu", "1dan"];
-  it("lets anyone take 9 to 3 kyu and the bogu test", () => {
-    expect(examProblem("5kyu", offered, null, false)).toBeNull();
-    expect(examProblem("bogu", offered, null, false)).toBeNull();
+  const offered = ["kyu", "2kyu", "1dan"];
+  it("lets anyone take the bogu & kyu test", () => {
+    expect(examProblem("kyu", offered, null, false)).toBeNull();
+    expect(examTargetLabel("kyu")).toBe("Bogu & kyu test (9–3 kyu)");
   });
   it("needs the verified grade below for 2 kyu and up", () => {
     expect(examProblem("2kyu", offered, "3kyu", true)).toBeNull();
     expect(examProblem("2kyu", offered, "3kyu", false)).toMatch(/verified 3 kyu/);
-    expect(examProblem("1dan", offered, "1kyu", true)).toBeNull();
-    expect(examProblem("1dan", offered, "2kyu", true)).toMatch(/1 kyu/);
+    expect(examProblem("1dan", ["1dan"], "1kyu", true)).toBeNull();
+    expect(examProblem("1dan", ["1dan"], "2kyu", true)).toMatch(/1 kyu/);
   });
   it("only takes grades the exam offers", () => {
-    expect(examProblem("4kyu", offered, null, false)).toMatch(/doesn't test/);
+    expect(examProblem("1kyu", offered, "2kyu", true)).toMatch(/doesn't test/);
+  });
+  it("scores the bogu & kyu test", () => {
+    expect(KYU_AWARDS).toEqual(["9kyu", "8kyu", "7kyu", "6kyu", "5kyu", "4kyu", "3kyu"]);
+    expect(EXAM_TARGETS.slice(0, 3)).toEqual(["kyu", "2kyu", "1kyu"]);
+    expect(kyuOutcome({ bogu: true, grade: null })).toBe("pass");
+    expect(kyuOutcome({ bogu: false, grade: "6kyu" })).toBe("pass");
+    expect(kyuOutcome({ bogu: false, grade: null })).toBe("fail");
+    expect(kyuResultLabel({ bogu: true, grade: "5kyu" })).toBe("Bogu ✓ · 5 kyu");
   });
 });
 

@@ -139,7 +139,7 @@ docs/ARCHITECTURE.md       design, data model, rules history
   dimensions are placeholders until Sò defines them) and physical stats. Records still to come.
 - **Events** (SQL 32, `engine/events.ts`, `lib/eventsData.ts`, rules.events): tables are service-key only (no member RLS
   reads), filtered in code. Publish without approval: owner, admin, Head/Deputy Head of any board; anyone proposes (Inbox
-  ref `event:`). Examination type: BoT+ create, Head of BoT (or L1/L2) approves; anyone registers for 9-3 kyu + bogu test,
+  ref `event:`). Examination type: BoT+ create, Head of BoT (or L1/L2) approves; bogu & kyu test = one group target "kyu" anyone takes (result: bogu yes/no + kyu 9-3 assigned, details.kyuResults),
   2 kyu+ needs the verified grade below; results → Head of BoT approves (ref `exam_results:`) → grades/bogu via
   `lib/gradeWrite.ts`. Activities sit on day N of the event (date poll moves the event). Cost per person or shared split;
   budget/pax = sum. RSVP going/maybe/declined, whole or picked activities, +1 guests, capacity + waitlist auto-promote,

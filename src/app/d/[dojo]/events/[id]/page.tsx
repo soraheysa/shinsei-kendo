@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import {
   activityKindOf, activitySpan, checkInState, daysBetween, addDays, directionsUrl, eventBudget, eventHeads, eventSpan, examProblem, examTargetLabel,
-  googleCalendarUrl, myEstimate, placeUrl, vietQrUrl, vnd,
+  googleCalendarUrl, KYU_GROUP, kyuResultLabel, myEstimate, placeUrl, vietQrUrl, vnd,
 } from "@/lib/engine/events";
 import { questType } from "@/lib/engine/quests";
 import { clubToday } from "@/lib/engine/semester";
@@ -61,6 +61,8 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const qr = e.payment.bank && e.payment.account ? vietQrUrl({ bank: e.payment.bank, account: e.payment.account, name: e.payment.name, amount: e.deposit || mineEst || null, memo: e.payment.note || `${me?.name ?? ""} ${e.title}`.trim() }) : null;
   const linked = e.linkedTask ? d.tasks.find((t) => t.id === e.linkedTask) : null;
   const examRegs = going.filter((x) => x.examTarget);
+  const resultText = (x: (typeof rs)[number]) => x.examResult === "absent" ? "Absent"
+    : x.examTarget === KYU_GROUP ? kyuResultLabel(e.details.kyuResults?.[x.memberId]) : x.examResult === "pass" ? "Pass" : x.examResult === "fail" ? "Fail" : "—";
 
   return (
     <div className="space-y-6">
@@ -154,7 +156,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             <div><b>Grades tested:</b> {(e.details.grades ?? []).map(examTargetLabel).join(", ") || "—"}</div>
             {e.details.examiners && <div><b>Examiners:</b> {e.details.examiners}</div>}
             {e.details.fee ? <div><b>Exam fee:</b> {vnd(e.details.fee)}</div> : null}
-            <div className="text-xs text-ink-soft">Anyone may register for 9 to 3 kyu and the bogu test. 2 kyu and up need the verified grade directly below. Results update grades once the Head of BoT approves them.</div>
+            <div className="text-xs text-ink-soft">Anyone may take the bogu &amp; kyu test; its result says whether you may wear bogu and which kyu (9 to 3) you get. 2 kyu and up need the verified grade directly below. Results update grades and bogu once the Head of BoT approves them.</div>
           </>)}
           {kind === "taikai" && (<>
             {e.details.divisions && <div><b>Divisions:</b> {e.details.divisions}</div>}
@@ -303,17 +305,17 @@ export default async function EventPage({ params, searchParams }: { params: Prom
           <H>Exam results</H>
           {e.resultsStatus === "approved" ? (
             <ul className="text-sm">
-              {examRegs.map((x) => <li key={x.id}>{who(x.memberId)} · {examTargetLabel(x.examTarget!)}: <b className={x.examResult === "pass" ? "text-ok" : "text-shu"}>{x.examResult === "pass" ? "Pass" : x.examResult === "absent" ? "Absent" : "Fail"}</b></li>)}
+              {examRegs.map((x) => <li key={x.id}>{who(x.memberId)} · {examTargetLabel(x.examTarget!)}: <b className={x.examResult === "pass" ? "text-ok" : "text-shu"}>{resultText(x)}</b></li>)}
             </ul>
           ) : e.resultsStatus === "pending" ? (
             <div className="space-y-2">
               <p className="text-sm">Waiting for the Head of BoT: {examRegs.filter((x) => x.examResult === "pass").length} pass of {examRegs.length}.</p>
-              <ul className="text-sm">{examRegs.map((x) => <li key={x.id}>{name(x.memberId)} · {examTargetLabel(x.examTarget!)}: {x.examResult}</li>)}</ul>
+              <ul className="text-sm">{examRegs.map((x) => <li key={x.id}>{name(x.memberId)} · {examTargetLabel(x.examTarget!)}: {resultText(x)}</li>)}</ul>
               {isExamApprover(d) && <DecideForm dojo={dojo} id={e.id} what="results" />}
             </div>
           ) : examRegs.length === 0 ? <p className="text-sm text-ink-soft">No one has registered yet.</p>
             : !e.startsOn || e.startsOn > clubToday() ? <p className="text-sm text-ink-soft">{examRegs.length} registered. Record results on the exam day.</p>
-            : <ResultsForm dojo={dojo} eventId={e.id} rows={examRegs.map((x) => ({ memberId: x.memberId, name: name(x.memberId), target: x.examTarget!, result: x.examResult }))} />}
+            : <ResultsForm dojo={dojo} eventId={e.id} rows={examRegs.map((x) => ({ memberId: x.memberId, name: name(x.memberId), target: x.examTarget!, result: x.examResult, kyu: e.details.kyuResults?.[x.memberId] }))} />}
         </section>
       )}
 
