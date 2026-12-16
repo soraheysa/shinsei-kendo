@@ -115,7 +115,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   decay 3%/day after 14 days inactive (active = bout or quest in 14 days), wipe at semester end;
   market buffs/nerfs/hayasuburi instant, club items need EMB CFO then Head of EMB.
 - **Quests:** personal (escrow + 5% fee), board/club (paid from board wallets, Head approval
-  unless L2+), bounty (only a fighter with lower Elo than the target collects, Elo going into the bout; Sò 2026-12-16), donation per unit, weekly chores, taikai. Confirmed by the quest giver,
+  unless L2+), bounty (only a fighter with lower Elo than the target collects, Elo going into the bout; Sò 2026-12-16), donation per unit, weekly chores, taikai (reported on the tournament day, expires once that day is over;
+  computed from tasks.event_on, no SQL; Sò 2026-12-16). Confirmed by the quest giver,
   never the doer.
 - **Special training** (SQL 28): bogu vote on Sat/Sun hour cells 9:00-22:00; BoT+ (`can(...,"grade")`)
   confirms a slot; bogu confirm + check in (opens 60 min before, closes at end; check-in = decay
