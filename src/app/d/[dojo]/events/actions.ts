@@ -587,14 +587,14 @@ export async function saveResults(_: unknown, f: FormData): Promise<S> {
     await svc.from("event_rsvps").update({ exam_result: result }).eq("id", r.id);
   }
   await svc.from("events").update({ details: { ...got.e.details, kyuResults } }).eq("id", id);
-  revalidatePath(`${pageOf(dojo, id)}/grade`);
+  revalidatePath(`/d/${dojo}/grading`, "layout");
   if (n < regs.length) return { error: `Saved ${n} of ${regs.length}. Give every candidate a result, then submit.` };
   await svc.from("events").update({ results_status: "pending", results_by: d.me!.profileId }).eq("id", id);
   await notifyMembers(d.dojo.id, examApproverIds(d).filter((x) => x !== d.me!.memberId), `Exam results to approve: ${got.e.title}`,
     `${passed} passed (bogu or a grade) out of ${regs.length}. Approving updates their grades and bogu.`,
     refLink(pageOf(dojo, id), "exam_results", id));
   revalidatePath(pageOf(dojo, id));
-  revalidatePath(`${pageOf(dojo, id)}/grade`);
+  revalidatePath(`/d/${dojo}/grading`, "layout");
   return { ok: "Results sent to the Head of BoT for approval." };
 }
 
@@ -725,7 +725,7 @@ export async function saveScores(_: unknown, f: FormData): Promise<S> {
   if (rows.length) {
     const { error } = await supabaseService().from("event_scores").upsert(rows, { onConflict: "event_id,candidate,examiner" });
     if (error) return { error: error.message.includes("event_scores") ? "Grading isn't set up yet (SQL 33 not run)." : error.message };
-    revalidatePath(`${pageOf(dojo, id)}/grade`);
+    revalidatePath(`/d/${dojo}/grading`, "layout");
   }
   const notes = [
     partial.length ? `Not saved, fill every item: ${partial.join(", ")}.` : "",

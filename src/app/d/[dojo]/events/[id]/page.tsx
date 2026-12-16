@@ -6,7 +6,7 @@ import {
   googleCalendarUrl, KYU_GROUP, kyuResultLabel, myEstimate, placeUrl, vietQrUrl, vnd,
 } from "@/lib/engine/events";
 import { questType, taikaiExpired } from "@/lib/engine/quests";
-import { sheetFor, suggest, tally } from "@/lib/engine/grading";
+import { sheetFor, tally } from "@/lib/engine/grading";
 import { clubToday } from "@/lib/engine/semester";
 import {
   canApprove, canDelete, canManage, canOpenSheet, loadScores, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, hostBoardLabel, isExamApprover, kindOf, loadEvents, typeDefOf,
@@ -14,7 +14,7 @@ import {
 import { Notice, Stat } from "@/components/ui";
 import { deleteActivity, markAttendance, pickDates, toggleDateVote } from "../actions";
 import {
-  ActivityForm, CancelForm, DeleteForm, CheckInButton, DecideForm, EditActivity, LinkQuestForm, PaidCell, ProposeDates, ReportForm, ResultsForm, RsvpForm,
+  ActivityForm, CancelForm, DeleteForm, CheckInButton, DecideForm, EditActivity, LinkQuestForm, PaidCell, ProposeDates, ReportForm, RsvpForm,
 } from "../forms";
 import { dateRange, dayLabel } from "../util";
 
@@ -64,7 +64,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const examRegs = going.filter((x) => x.examTarget);
   // Grading sheets (SQL 33): BoT+ see all for the suggestion; a candidate sees their own once results are approved.
   const myReg = examRegs.find((x) => x.memberId === myId);
-  const needScores = kind === "exam" && ((canRecordResults(d) && !e.resultsStatus) || (e.resultsStatus === "approved" && !!sheetFor(myReg?.examTarget)));
+  const needScores = kind === "exam" && e.resultsStatus === "approved" && !!sheetFor(myReg?.examTarget);
   const scores = needScores ? await loadScores(d, e.id) : {};
   const mySheet = (() => {
     const sk = e.resultsStatus === "approved" ? sheetFor(myReg?.examTarget) : null;
@@ -176,7 +176,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
               return <div><b>Venue:</b> {[v.name, v.address].filter(Boolean).join(", ") || "see map"} {dir && <a className="btn btn-primary ml-1 px-3 py-1 text-xs" href={dir} target="_blank" rel="noreferrer">🧭 Directions</a>}</div>;
             })()}
             {e.status === "published" && canOpenSheet(d, e) && examRegs.some((x) => sheetFor(x.examTarget)) && (
-              <div className="pt-1"><Link href={`/d/${dojo}/events/${e.id}/grade`} className="btn btn-primary text-xs">📝 Grading sheet →</Link></div>
+              <div className="pt-1"><Link href={`/d/${dojo}/grading/${e.id}`} className="btn btn-primary text-xs">📝 Open in Grading →</Link></div>
             )}
             {e.details.fee ? <div><b>Exam fee:</b> {vnd(e.details.fee)}</div> : null}
             <div className="text-xs text-ink-soft">Anyone may take the bogu &amp; kyu test; its result says whether you may wear bogu and which kyu (9 to 3) you get. 2 kyu and up need the verified grade directly below. Results update grades and bogu once the Head of BoT approves them.</div>
@@ -338,12 +338,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             </div>
           ) : examRegs.length === 0 ? <p className="text-sm text-ink-soft">No one has registered yet.</p>
             : !e.startsOn || e.startsOn > clubToday() ? <p className="text-sm text-ink-soft">{examRegs.length} registered. Record results on the exam day.</p>
-            : <ResultsForm dojo={dojo} eventId={e.id} rows={examRegs.map((x) => {
-              const sk = sheetFor(x.examTarget);
-              const t = sk ? tally(r.grading.sheets[sk], scores[x.memberId] ?? []) : null;
-              return { memberId: x.memberId, name: name(x.memberId), target: x.examTarget!, result: x.examResult, kyu: e.details.kyuResults?.[x.memberId],
-                average: t?.average ?? null, examiners: t?.examiners ?? 0, suggestion: t && x.examTarget ? suggest(r.grading, x.examTarget, t.average) : null };
-            })} />}
+            : <p className="text-sm">{examRegs.length} registered. The Board of Training confirms the final kyu in <Link className="underline" href={`/d/${dojo}/grading/${e.id}#final`}>Grading →</Link></p>}
         </section>
       )}
 
