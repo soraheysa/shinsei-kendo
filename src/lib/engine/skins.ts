@@ -291,3 +291,23 @@ export function nameColorProblems(colors: unknown): string[] {
   return out;
 }
 export const nameGradient = (colors: string[]) => `linear-gradient(90deg, ${colors.join(", ")})`;
+
+// ───────────── Google Drive archive (Sò, 2026-12-16) ─────────────
+
+/** Where a reviewed Creative entry goes on Drive. Pending and approved-but-unpublished entries stay in Supabase. */
+export interface ArchivableEntry {
+  status: string; shop_item_id: string | null; file_path: string | null; skin_type: string; name: string; created_at: string;
+  file_info: { format?: string; drive?: { id: string } | null } | null;
+}
+export const ARCHIVE_FOLDERS: Record<string, string> = { approved: "Approved", rejected: "Sent back", withdrawn: "Withdrawn" };
+
+export function archivePlan(s: ArchivableEntry, handle: string): { subfolders: string[]; name: string } | null {
+  if (!s.file_path || s.file_info?.drive) return null;
+  if (s.status === "approved" ? !s.shop_item_id : !(s.status in ARCHIVE_FOLDERS)) return null;
+  const ext = String(s.file_info?.format ?? s.file_path.split(".").pop() ?? "png");
+  const day = s.created_at.slice(0, 10);
+  return {
+    subfolders: [ARCHIVE_FOLDERS[s.status], skinSpec(s.skin_type)?.label ?? s.skin_type],
+    name: `${s.skin_type}_${slugPart(s.name)}_${slugPart(handle)}_${day}.${ext}`,
+  };
+}

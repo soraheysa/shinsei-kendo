@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkArtwork, contrast, exampleFileName, imageInfo, nameColorProblems, royaltySplit, skinRules, svgProblem, themeCss, themeProblems, type ThemeMeta } from "./skins";
+import { archivePlan, checkArtwork, skinSpec, contrast, exampleFileName, imageInfo, nameColorProblems, royaltySplit, skinRules, svgProblem, themeCss, themeProblems, type ThemeMeta } from "./skins";
 
 function png(w: number, h: number, colorType = 6, size = 100): Uint8Array {
   const b = new Uint8Array(Math.max(size, 45));
@@ -109,5 +109,19 @@ describe("templates", () => {
       const info = imageInfo(new TextEncoder().encode(svgText!.replace(/<!--[\s\S]*?-->/, "")));
       expect(info).toMatchObject({ width: s.width, height: s.height });
     }
+  });
+});
+
+describe("archivePlan (Drive archive)", () => {
+  const base = { status: "rejected", shop_item_id: null, file_path: "d/t/m-1.png", skin_type: "plate", name: "Tsuba Gold", created_at: "2026-12-16T10:00:00Z", file_info: { format: "png" } };
+  it("files sent-back entries by status and skin type", () => {
+    expect(archivePlan(base, "Sò Lê")).toEqual({ subfolders: ["Sent back", skinSpec("plate")!.label], name: "plate_tsuba-gold_so-le_2026-12-16.png" });
+  });
+  it("keeps pending, unpublished and already archived entries in Supabase", () => {
+    expect(archivePlan({ ...base, status: "pending" }, "x")).toBeNull();
+    expect(archivePlan({ ...base, status: "approved" }, "x")).toBeNull();
+    expect(archivePlan({ ...base, status: "approved", shop_item_id: "s1" }, "x")?.subfolders[0]).toBe("Approved");
+    expect(archivePlan({ ...base, file_info: { format: "png", drive: { id: "g" } } }, "x")).toBeNull();
+    expect(archivePlan({ ...base, file_path: null }, "x")).toBeNull();
   });
 });

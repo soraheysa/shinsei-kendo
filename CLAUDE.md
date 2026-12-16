@@ -144,6 +144,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   subtype = skin type) are posted only by owner/admin in /creative; entries (creative_submissions, private bucket `creative`)
   are file-checked against SKIN_SPECS, reviewed by owner/admin (approve pays reward from bank), then published with a price.
   Sale: buyer pays bank, bank pays creator rules.skins.creatorShare (default 30%, per-skin override) as ledger kind "royalty".
+  Drive archive (Sò 2026-12-16, `lib/gdrive.ts`, `lib/creativeArchive.ts`, no SQL): pending entries stay in Supabase; once sent back,
+  withdrawn or published, the original moves to "Shinsei Creative entries" on Sò's Drive (file_info.drive, shown via creative/file/[id]).
+  Env GOOGLE_DRIVE_CLIENT_ID/SECRET/REFRESH_TOKEN (OAuth, drive.file scope); unset = files stay in Supabase.
 - **Coach remarks** (SQL 31, `engine/remarks.ts`, `lib/remarksData.ts`, profile `Remarks.tsx`): BoT+ (`can(...,"grade")`)
   write remarks on a member's profile: general, or tied to one bout (Remark link in bout history, or "Add note"
   on the Shiai log under "vs" and on Challenges > Recent, for red, white or both) or one special
@@ -176,6 +179,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
   `notify(svc, rows)` (never insert into notifications directly), which also web-pushes it to the member's devices (sent after
   the response). Members turn it on per device on Inbox or My profile; iPhone needs the Home Screen app. sw.js handles push +
   click. VAPID keys are Vercel env vars (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`).
+- **Activity dashboard** (Sò 2026-12-16, `engine/dashboard.ts`, page `admin/dashboard`, no SQL): owner/admin/EMB. Period 7/30/90 days,
+  semester, all. SHC volume (vs previous period), daily volume + daily active charts, volume by type, money flow (faucets/sinks/
+  member-to-member, minted/burned, wallet balances), wealth spread (top 10% share, Gini, median), average earned, 7/14/30-day actives,
+  lifetime value per member (all-time earned excl. opening, top 10 + column), activity mix, active ranking (score: bout/quest 3, check-ins 2, bet/gacha/market/transfer 1; my weights), going-quiet list.
 - **Semester recap** (Sò 2026-12-16, `engine/recap.ts`, `lib/recapData.ts`, page `me/recap`, PNG `me/recap/card`): own recap per
   semester (bouts, Elo change, best win = lowest-chance win, rival, ippon, check-ins, SHC in/out, medals) + share card.
   Season reset sends everyone an Inbox/push note linking to it.
@@ -202,6 +209,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
   production = `main`, https://shinsei-challengers.vercel.app, functions region hnd1.
 - Supabase project `kvjdiykdtulfyjwtqsim` (ap-northeast-1). Default mailer only reaches team
   members; custom SMTP needed for bulk mail.
+- **Speed (Sò 2026-12-16):** `d/[dojo]/loading.tsx` shows a skeleton + top bar the instant a link is tapped (keep it;
+  without it a tap looks frozen until loadDojo finishes). Use `<Link>` for internal pages, never `<a>` (full reload).
+  Middleware and loadDojo read the user with `auth.getClaims()` (local JWT check), not `getUser()`; a must_change_password
+  token is confirmed with getUser. `staleTimes.dynamic = 30` in next.config: revisits within 30 s come from the client cache.
 - PWA: `public/sw.js` caches only `/_next/static`, `/brand`, `/icons`; bump `VERSION` to purge.
   Fixed overlays must sit above z-30 (phone tab bar).
   Pull to refresh (`components/PullToRefresh.tsx`) runs only in the installed app, at scroll top, never from

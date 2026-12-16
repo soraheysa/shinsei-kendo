@@ -74,6 +74,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const bal = balances(d);
   const st = standings(d);
   // Daily gacha (Sò, 2026-12-08; SQL 29).
+  // Gacha state and pending creative entries load side by side (speed pass, Sò 2026-12-16).
+  const creativeP = admin && live ? loadSubmissions(d, { status: "pending" }).then((r) => r.subs) : Promise.resolve([]);
   const g = me && live ? await loadGacha(d) : null;
   const gachaProps = g ? gachaCard(g, bal.get(me!) ?? 0, cur) : null;
   const prizeIcon = (k: string) => [...(g?.rules.table ?? []), ...(g?.rules.free.table ?? [])].find((p) => p.key === k)?.icon ?? "🎁";
@@ -232,7 +234,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const toConfirm = d.taskClaims.filter((c) => c.status === "pending" && visibleClaim(c.taskId));
   const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
   // Creative entries waiting for the owner/admin (Sò, 2026-12-15): shown here too, each opens in a pop-up.
-  const creative = admin && live ? (await loadSubmissions(d, { status: "pending" })).subs : [];
+  const creative = await creativeP;
   const postAs = !me ? [] : [
     { key: "self", label: `Personal: paid from my wallet (+${Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% fee)` },
     ...(isLevel3(d.me) ? d.boards.filter((b) => b.memberId === me).map((b) => ({ key: b.board, label: `${POSTED_AS_LABEL[b.board as PostedAs]}: paid from the ${POSTED_AS_LABEL[b.board as PostedAs]} wallet (${fmtNum(bal.get(d.boardWallets.find((w) => w.board === b.board)?.id ?? "") ?? 0)} ${cur})${admin ? "" : `; Head of ${POSTED_AS_LABEL[b.board as PostedAs]} approves`}` })) : []),

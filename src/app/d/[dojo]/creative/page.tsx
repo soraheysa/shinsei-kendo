@@ -6,8 +6,10 @@ import { SkinPreview } from "@/components/SkinPreview";
 import { skinRules, skinSpec, isSkinType } from "@/lib/engine/skins";
 import { loadSubmissions, type Submission } from "@/lib/creativeData";
 import { EntryReview } from "./EntryReview";
+import { waitingForArchive } from "@/lib/creativeArchive";
+import { driveConfigured } from "@/lib/gdrive";
 import { withdrawSubmission } from "./actions";
-import { PostCreativeQuest, PublishForm, SkinEditRow, SubmitArtwork } from "./forms";
+import { ArchiveButton, PostCreativeQuest, PublishForm, SkinEditRow, SubmitArtwork } from "./forms";
 
 /**
  * Creative studio (Sò, 2026-12-08; SQL 30): Creative quests, where members send skin artwork for review. The owner
@@ -35,6 +37,8 @@ export default async function Creative({ params }: { params: Promise<{ dojo: str
   const mine = subs.filter((s) => s.member_id === me && s.status !== "withdrawn");
   const toReview = admin ? subs.filter((s) => s.status === "pending") : [];
   const toPublish = admin ? subs.filter((s) => s.status === "approved" && !s.shop_item_id) : [];
+  const drive = admin && live ? driveConfigured() : false;
+  const toArchive = admin && live && ready ? (await waitingForArchive(d)).length : 0;
   const royalties = me ? d.ledger.filter((l) => l.kind === "royalty" && l.to === me).reduce((a, l) => a + l.amount, 0) : 0;
   const myProducts = me ? d.skins.filter((s) => s.creatorId === me) : [];
   const STATUS: Record<string, string> = { pending: "Waiting for review", approved: "Approved", rejected: "Sent back", withdrawn: "Withdrawn" };
@@ -136,6 +140,21 @@ export default async function Creative({ params }: { params: Promise<{ dojo: str
               ))}
             </section>
           )}
+
+          <section className="card space-y-2 p-4">
+            <h2 className="h-display text-xl font-semibold">Google Drive archive</h2>
+            <p className="text-sm text-ink-soft">
+              Entries waiting for review stay in the app so they open instantly. Once an entry is sent back, withdrawn or published to the market,
+              its original file moves to the <b>Shinsei Creative entries</b> folder on the owner&apos;s Google Drive (sorted into Approved, Sent back and Withdrawn).
+            </p>
+            {drive ? (
+              toArchive > 0
+                ? <><p className="text-sm">{toArchive} reviewed file{toArchive === 1 ? " is" : "s are"} still in the app.</p><ArchiveButton dojo={dojo} count={toArchive} /></>
+                : <p className="text-sm text-ok">Connected. Every reviewed file is on Drive.</p>
+            ) : (
+              <p className="text-sm text-shu">Not connected yet: reviewed files stay in the app until the GOOGLE_DRIVE_* settings are added in Vercel.</p>
+            )}
+          </section>
 
           <section className="card space-y-3 p-4">
             <h2 className="h-display text-xl font-semibold">Post a Creative quest</h2>
