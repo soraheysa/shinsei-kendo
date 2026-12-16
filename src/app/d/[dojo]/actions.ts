@@ -2499,7 +2499,10 @@ async function settleBounties(dojo: string, matchId: string) {
     const { data: m } = await svc.from("matches").select("red_id, white_id, red_marks, white_marks, outcome, played_on").eq("id", matchId).maybeSingle();
     if (!m) return;
     const redIppons = countIppons(m.red_marks ?? []), whiteIppons = countIppons(m.white_marks ?? []);
-    const bout = { red: m.red_id, white: m.white_id, redIppons, whiteIppons, outcome: (m.outcome as Outcome | null) ?? decideOutcome(redIppons, whiteIppons) };
+    // Elo going into this bout (current rating if the bout isn't in the replay): only a lower-rated hunter collects.
+    const st = standings(d);
+    const eloBefore = (id: string) => { const s = st.get(id); return s?.history.find((h) => h.matchId === matchId)?.ratingBefore ?? s?.rating; };
+    const bout = { red: m.red_id, white: m.white_id, redIppons, whiteIppons, outcome: (m.outcome as Outcome | null) ?? decideOutcome(redIppons, whiteIppons), redElo: eloBefore(m.red_id), whiteElo: eloBefore(m.white_id) };
     const name = (id: string) => d.members.find((x) => x.id === id)?.name ?? "?";
     for (const t of d.tasks.filter((x) => x.category === "bounty" && x.active && x.approval === "approved" && x.target)) {
       const winner = bountyCollector({ target: t.target!, on: t.subtype ?? "win", poster: t.posterMember }, bout);

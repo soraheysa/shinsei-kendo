@@ -71,7 +71,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
             <option value="" disabled>Pick a player…</option>
             {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <span className="block text-xs text-ink-soft">Nobody picks a bounty: the first fighter whose recorded bout meets it gets the claim, and you (the giver) confirm it.</span>
+          <span className="block text-xs text-ink-soft">Nobody picks a bounty: only fighters with a lower Elo than this player can collect it. The first one whose recorded bout meets it gets the claim, and you (the giver) confirm it.</span>
         </label>
       )}
       {taikai && (

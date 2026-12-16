@@ -39,6 +39,12 @@ describe("bountyCollector", () => {
     expect(bountyCollector({ target: "t", on: "win", poster: null }, m({ white: "x", outcome: "red" }))).toBeNull();
     expect(bountyCollector({ target: "t", on: "win", poster: "a" }, m({ outcome: "red" }))).toBeNull();
   });
+  it("only pays a hunter rated below the target", () => {
+    expect(bountyCollector({ target: "t", on: "win", poster: "p" }, m({ outcome: "red", redElo: 1200, whiteElo: 1300 }))).toBe("a");
+    expect(bountyCollector({ target: "t", on: "win", poster: "p" }, m({ outcome: "red", redElo: 1300, whiteElo: 1300 }))).toBeNull();
+    expect(bountyCollector({ target: "t", on: "ippon", poster: "p" }, m({ red: "t", white: "b", whiteIppons: 1, redElo: 1250, whiteElo: 1400 }))).toBeNull();
+    expect(bountyCollector({ target: "t", on: "ippon", poster: "p" }, m({ red: "t", white: "b", whiteIppons: 1, redElo: 1500, whiteElo: 1400 }))).toBe("b");
+  });
 });
 
 describe("donation units and chore weeks", () => {

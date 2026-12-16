@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, isAdmin, standings, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, questSubtype, questType, unitName } from "@/lib/engine/quests";
+import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, bountyEligible, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, questSubtype, questType, unitName } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { GuildPlate } from "@/components/GuildPlate";
@@ -299,7 +299,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
                 {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
                 {t.category === "creative" && <Link href={`/d/${dojo}/creative#q-${t.id}`} className="btn btn-primary w-full justify-center py-1.5 text-sm">Send artwork in the Creative studio</Link>}
                 {live && t.category !== "bounty" && t.category !== "creative" && !(isTaikai(t) && !t.forMembers.includes(me ?? "")) && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
-                {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : "No need to pick it: a recorded bout that meets it claims it, then the bounty giver confirms."}</p>}
+                {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : `Only players with a lower Elo than ${name(t.target!)} (${Math.round(st.get(t.target!)?.rating ?? 0)}) can collect it${me && st.get(me) && st.get(t.target!) && !bountyEligible(st.get(me)!.rating, st.get(t.target!)!.rating) ? ", so not you right now" : ""}. No need to pick it: a recorded bout that meets it claims it, then the bounty giver confirms.`}</p>}
                 {manages(t) && (t.category !== "creative" || admin) && (
                   <details className="border-t border-line pt-2 text-sm">
                     <summary className="cursor-pointer text-ink-soft">{board ? "Board: edit, give, remove" : "Your quest: edit or withdraw"}</summary>
@@ -319,7 +319,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
       {me && live && (
         <section className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
-          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: the first fighter whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms. 🎨 Creative quests (artwork for market skins) are posted by the owner or an admin in the <Link className="underline" href={`/d/${dojo}/creative`}>Creative studio</Link>.</p>
+          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: only fighters with a lower Elo than that player can collect it, the first one whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms. 🎨 Creative quests (artwork for market skins) are posted by the owner or an admin in the <Link className="underline" href={`/d/${dojo}/creative`}>Creative studio</Link>.</p>
           <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} roster={roster} />
           {removed.length > 0 && (
             <div className="border-t border-line pt-3 text-sm">
