@@ -4,6 +4,7 @@
  * Writes go through the signed-in client, so RLS enforces the same rule; the member is told in the inbox.
  */
 import { revalidatePath } from "next/cache";
+import { notify } from "@/lib/push";
 import { loadDojo, type DojoData } from "@/lib/data";
 import { canEditRemark, parseRemarkLink, remarkProblem, type Remark } from "@/lib/engine/remarks";
 import { remarkViewer } from "@/lib/remarksData";
@@ -48,7 +49,7 @@ async function saveRemark(d: DojoData, dojo: string, memberId: string, body: str
   if (error) return { error: /relation|does not exist|schema cache/i.test(error.message) ? "Remarks need SQL 31 (coach_remarks) to be run first." : error.message };
   if (visible && member.profileId && memberId !== d.me!.memberId) {
     const author = d.members.find((x) => x.id === d.me!.memberId)?.name ?? "Your coach";
-    await supabaseService().from("notifications").insert({
+    await notify(supabaseService(), {
       dojo_id: d.dojo.id, profile_id: member.profileId, title: `New coach remark${about}`,
       body: `${author}: ${body.length > 140 ? `${body.slice(0, 140)}…` : body}`, link: `/d/${dojo}/p/${member.slug}#remarks`,
     });

@@ -1,4 +1,5 @@
 import { GuildPlate } from "@/components/GuildPlate";
+import { PushToggle } from "@/components/PushToggle";
 import { plateFor } from "@/lib/plateData";
 import { AvatarForm } from "./AvatarForm";
 import Link from "next/link";
@@ -40,6 +41,7 @@ export default async function MyProfile({ params }: { params: Promise<{ dojo: st
           {m.membershipNo ? `Member #${m.membershipNo}` : "Member"}{m.referralCode && <> · invitation code <b className="num">{m.referralCode}</b></>} · <Link className="underline" href={`/d/${dojo}/p/${m.slug}`}>public profile</Link> · <Link className="underline" href="/account/password">set or change password</Link>
         </p>
       </div>
+      <PushToggle dojo={dojo} />
       {demo && <Notice>Preview only: editing opens once the database is connected.</Notice>}
       {!demo && missing.length > 0 && <Notice tone="warn">Please add your {missing.join(" and ")}.</Notice>}
       {plate && (

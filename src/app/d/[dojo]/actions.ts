@@ -4,6 +4,7 @@
  * is the real guard; these add business validation and SHC settlement.
  */
 import { revalidatePath } from "next/cache";
+import { notify as saveNotes } from "@/lib/push";
 import { redirect } from "next/navigation";
 import { LEVELS, boardWallet, isBoguRental, orderDeciders, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
@@ -359,7 +360,7 @@ async function notifyMembers(dojoId: string, memberIds: string[], title: string,
   const svc = supabaseService();
   const { data } = await svc.from("members").select("profile_id").in("id", memberIds).not("profile_id", "is", null);
   const rows = (data ?? []).map((m) => ({ dojo_id: dojoId, profile_id: m.profile_id, title, body, link }));
-  if (rows.length) await svc.from("notifications").insert(rows);
+  if (rows.length) await saveNotes(svc, rows);
 }
 
 export async function decideOrder(f: FormData) {
@@ -645,7 +646,7 @@ async function notifyAdmins(dojoId: string, title: string, body: string, link: s
   const svc = supabaseService();
   const { data: board } = await svc.from("members").select("profile_id").eq("dojo_id", dojoId).in("role", ["owner", "admin"]).not("profile_id", "is", null);
   const rows = (board ?? []).map((b) => ({ dojo_id: dojoId, profile_id: b.profile_id, title, body, link }));
-  if (rows.length) await svc.from("notifications").insert(rows);
+  if (rows.length) await saveNotes(svc, rows);
 }
 
 async function notifyEmb(dojoId: string, title: string, body: string, link: string) {
@@ -655,12 +656,12 @@ async function notifyEmb(dojoId: string, title: string, body: string, link: stri
   const { data: board } = await svc.from("members").select("id, profile_id, role").eq("dojo_id", dojoId).not("profile_id", "is", null);
   const rows = (board ?? []).filter((b) => ["owner", "admin", "emb"].includes(b.role) || embIds.includes(b.id))
     .map((b) => ({ dojo_id: dojoId, profile_id: b.profile_id, title, body, link }));
-  if (rows.length) await svc.from("notifications").insert(rows);
+  if (rows.length) await saveNotes(svc, rows);
 }
 
 async function notify(dojoId: string, profileId: string | null | undefined, title: string, body: string, link: string) {
   if (!profileId) return;
-  await supabaseService().from("notifications").insert({ dojo_id: dojoId, profile_id: profileId, title, body, link });
+  await saveNotes(supabaseService(), { dojo_id: dojoId, profile_id: profileId, title, body, link });
 }
 
 /** Owner, Admin and BoT seats: the people who verify grades. */
@@ -671,7 +672,7 @@ async function notifyGraders(dojoId: string, title: string, body: string, link: 
   const { data: people } = await svc.from("members").select("id, profile_id, role").eq("dojo_id", dojoId).eq("active", true).not("profile_id", "is", null);
   const rows = (people ?? []).filter((p) => ["owner", "admin"].includes(p.role) || (p.role === "board" && botIds.includes(p.id)))
     .map((p) => ({ dojo_id: dojoId, profile_id: p.profile_id, title, body, link }));
-  if (rows.length) await svc.from("notifications").insert(rows);
+  if (rows.length) await saveNotes(svc, rows);
 }
 
 /** Uploads a certificate (image or PDF, 5 MB max) to the private bucket. */

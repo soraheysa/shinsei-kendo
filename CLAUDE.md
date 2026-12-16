@@ -159,6 +159,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
   once per practice day (default Mon/Wed/Fri 17:00-21:00 VN) via a pop-up when they open the app in that window, or on the page.
   Schedule + off days (rules.practice, no SQL) edited by owner/admin/EMB/BoT; they also see today's list. Counts as decay activity.
   Honor system (no location check).
+- **Push notifications** (Sò 2026-12-16, SQL 34, `lib/push.ts`, `components/PushToggle.tsx`): every Inbox note is saved with
+  `notify(svc, rows)` (never insert into notifications directly), which also web-pushes it to the member's devices (sent after
+  the response). Members turn it on per device on Inbox or My profile; iPhone needs the Home Screen app. sw.js handles push +
+  click. VAPID keys are Vercel env vars (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`).
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).

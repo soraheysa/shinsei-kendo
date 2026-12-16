@@ -4,6 +4,7 @@
  * service key (the tables are read-only to members under RLS).
  */
 import { revalidatePath } from "next/cache";
+import { notify } from "@/lib/push";
 import { balances, can, loadDojo, type DojoData } from "@/lib/data";
 import { clubToday } from "@/lib/engine/semester";
 import { checkInWindow, fineFor, outcomeOf, planningDays, reviewOpen, sessionProblem, streakBefore, SLOT_HOURS, at, timeLabel } from "@/lib/engine/training";
@@ -31,7 +32,7 @@ async function notifyMembers(dojoId: string, memberIds: string[], title: string,
   const svc = supabaseService();
   const { data } = await svc.from("members").select("profile_id").in("id", memberIds).not("profile_id", "is", null);
   const rows = (data ?? []).map((m) => ({ dojo_id: dojoId, profile_id: m.profile_id, title, body, link }));
-  if (rows.length) await svc.from("notifications").insert(rows);
+  if (rows.length) await notify(svc, rows);
 }
 
 /** Replace my availability votes for the planning window with the ticked cells. */

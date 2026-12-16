@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PushToggle } from "@/components/PushToggle";
 import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import { Notice } from "@/components/ui";
@@ -39,6 +40,7 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
           </div>
         )}
       </div>
+      {d.mode === "live" && d.me?.memberId && <PushToggle dojo={dojo} />}
       <div className="grid w-fit grid-cols-2 gap-1 rounded-xl border border-line p-1 text-sm" role="tablist">
         <Link role="tab" aria-selected={!showArchive} href={`/d/${dojo}/inbox`} className={tabCls(!showArchive)}>Inbox{inbox.length ? ` (${inbox.length})` : ""}</Link>
         <Link role="tab" aria-selected={showArchive} href={`/d/${dojo}/inbox?tab=archive`} className={tabCls(showArchive)}>Archive{archive.length ? ` (${archive.length})` : ""}</Link>
