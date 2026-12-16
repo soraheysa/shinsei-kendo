@@ -48,15 +48,15 @@ export const choreWeekLabel = (takenAt: string) => new Date(choreWeekEnd(takenAt
 /**
  * Taikai quests (Sò, 2026-12-05): member-specific quests for a tournament outside the club. Only the members
  * picked for it can hold it, they get it straight away (no picking), it doesn't take one of their 3 quest slots,
- * dropping it is free, and it can be reported on the tournament day. It expires once that day is over
- * (Sò, 2026-12-16): not reported by then = no longer reportable, off the board and out of "My quests".
+ * dropping it is free, and it can be reported from the tournament day on. It expires once that day is over
+ * (Sò, 2026-12-16): it moves from the board to the Expired list, can't be taken or given, but can still be reported.
  */
 export const isTaikai = (t: { category: string }) => t.category === "taikai";
 /** Can this taikai quest be reported yet? (today and eventOn are Vietnam dates, YYYY-MM-DD) */
 export const taikaiOpen = (t: { eventOn?: string | null }, today: string) => !t.eventOn || today >= t.eventOn;
 /** Has this taikai quest expired (the tournament day is over)? No tournament day = never expires. */
 export const taikaiExpired = (t: { category: string; eventOn?: string | null }, today: string) => isTaikai(t) && !!t.eventOn && today > t.eventOn;
-/** An unreported claim on an expired taikai quest counts as expired. */
+/** An unreported claim on an expired taikai quest (shown in the Expired list, not My quests). */
 export const claimExpired = (t: { category: string; eventOn?: string | null } | undefined, status: string, today: string) => !!t && status === "active" && taikaiExpired(t, today);
 
 export const MAX_ACTIVE_QUESTS = 3;

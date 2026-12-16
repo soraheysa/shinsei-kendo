@@ -89,7 +89,7 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
               })}
             </div>
           </fieldset>
-          <label className="space-y-1 sm:col-span-2">Tournament day (optional)<input name="event_on" type="date" className="input" defaultValue={quest?.eventOn ?? ""} /><span className="block text-xs text-ink-soft">Members report it on this day; the quest expires once the day is over.</span></label>
+          <label className="space-y-1 sm:col-span-2">Tournament day (optional)<input name="event_on" type="date" className="input" defaultValue={quest?.eventOn ?? ""} /><span className="block text-xs text-ink-soft">Members report it from this day on. After the day the quest expires: it leaves the board but can still be reported.</span></label>
         </>
       )}
       <label className="space-y-1 sm:col-span-2">Title<input name="title" className="input" defaultValue={quest?.title} placeholder={taikai ? "e.g. Saigon Open 2027: fight in the individual division" : "e.g. 300 hayasuburi after practice"} required maxLength={120} /></label>
