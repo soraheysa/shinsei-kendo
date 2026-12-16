@@ -142,6 +142,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   subtype = skin type) are posted only by owner/admin in /creative; entries (creative_submissions, private bucket `creative`)
   are file-checked against SKIN_SPECS, reviewed by owner/admin (approve pays reward from bank), then published with a price.
   Sale: buyer pays bank, bank pays creator rules.skins.creatorShare (default 30%, per-skin override) as ledger kind "royalty".
+  Drive archive (Sò 2026-12-16, `lib/gdrive.ts`, `lib/creativeArchive.ts`, no SQL): pending entries stay in Supabase; once sent back,
+  withdrawn or published, the original moves to "Shinsei Creative entries" on Sò's Drive (file_info.drive, shown via creative/file/[id]).
+  Env GOOGLE_DRIVE_CLIENT_ID/SECRET/REFRESH_TOKEN (OAuth, drive.file scope); unset = files stay in Supabase.
 - **Coach remarks** (SQL 31, `engine/remarks.ts`, `lib/remarksData.ts`, profile `Remarks.tsx`): BoT+ (`can(...,"grade")`)
   write remarks on a member's profile: general, or tied to one bout (Remark link in bout history, or "Add note"
   on the Shiai log under "vs" and on Challenges > Recent, for red, white or both) or one special

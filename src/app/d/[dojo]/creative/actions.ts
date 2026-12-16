@@ -5,6 +5,9 @@
  * review the artwork and publish it to the market.
  */
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { archiveEntry, archiveEntryById, waitingForArchive } from "@/lib/creativeArchive";
+import { driveConfigured } from "@/lib/gdrive";
 import { notify } from "@/lib/push";
 import { balances, fmtNum, isAdmin, loadDojo, type DojoData } from "@/lib/data";
 import { EXT_MIME, checkArtwork, isSkinType, nameColorProblems, royaltySplit, skinRules, skinSpec, themeProblems, THEME_TOKENS, type ThemeMeta } from "@/lib/engine/skins";
@@ -33,6 +36,11 @@ async function notifyMember(d: DojoData, memberId: string, title: string, body: 
 async function notifyAdmins(d: DojoData, title: string, body: string, link: string) {
   const rows = d.members.filter((m) => !m.isBank && m.profileId && (m.role === "owner" || m.role === "admin")).map((m) => ({ dojo_id: d.dojo.id, profile_id: m.profileId, title, body, link }));
   if (rows.length) await notify(supabaseService(), rows);
+}
+
+/** Run after the response so Drive uploads never slow down a tap. */
+function later(fn: () => Promise<unknown>) {
+  try { after(fn); } catch { void fn(); }
 }
 
 // ───────────── Creative quests ─────────────
@@ -122,7 +130,9 @@ export async function withdrawSubmission(f: FormData) {
   const { data: s } = await svc.from("creative_submissions").select("id, file_path").eq("id", str(f, "id")).eq("member_id", c.memberId).eq("status", "pending").maybeSingle();
   if (!s) return;
   await svc.from("creative_submissions").update({ status: "withdrawn" }).eq("id", s.id);
-  if (s.file_path) await svc.storage.from("creative").remove([s.file_path]);
+  // With Google Drive connected the file moves to the owner's Drive archive; without it, it is deleted as before.
+  if (driveConfigured()) later(() => archiveEntryById(c.d, s.id));
+  else if (s.file_path) await svc.storage.from("creative").remove([s.file_path]);
   refresh(dojo);
 }
 
@@ -152,6 +162,7 @@ export async function reviewSubmission(_: unknown, f: FormData): Promise<S> {
     // Recorded as a confirmed quest so it counts for quest stats and achievements.
     await svc.from("task_claims").insert({ dojo_id: d.dojo.id, task_id: t.id, member_id: s.member_id, status: "approved", note: s.name, done_at: s.created_at, decided_by: c.profileId, decided_at: new Date().toISOString() });
   }
+  if (!approve) later(() => archiveEntryById(d, s.id));
   await notifyMember(d, s.member_id, approve ? `Artwork approved${t ? `: +${fmtNum(t.reward)} ${d.dojo.currency}` : ""}` : "Artwork not accepted", approve ? `${s.name} will go to the market soon. You earn a share of every sale.` : `${s.name}: ${note}`, `/d/${dojo}/creative`);
   refresh(dojo);
   return { ok: approve ? `Approved “${s.name}”${t ? ` and paid ${fmtNum(t.reward)} ${d.dojo.currency}` : ""}. Set a price to publish it.` : `Sent back “${s.name}” with your note.` };
@@ -187,6 +198,7 @@ export async function publishSkin(_: unknown, f: FormData): Promise<S> {
   }).select("id").single();
   if (error) return { error: sqlErr(error.message) };
   await svc.from("creative_submissions").update({ shop_item_id: item.id }).eq("id", s.id);
+  later(() => archiveEntryById(d, s.id)); // the market copy is in "skins"; the original goes to Drive
   await svc.from("inventory_moves").insert({ dojo_id: d.dojo.id, member_id: s.member_id, shop_item_id: item.id, item_name: name, category: "skin", qty: 1, reason: "Creator copy", created_by: c.profileId });
   const share = rulesOf(d).creatorShare;
   await notifyMember(d, s.member_id, `Your skin is in the market: ${name}`, `You earn ${Math.round(share * 100)}% of every sale. Your own copy is in your locker.`, `/d/${dojo}/shop#skins`);
@@ -263,4 +275,30 @@ export async function equipSkin(f: FormData) {
   if (id) cur[slot] = id; else delete cur[slot];
   await supabaseService().from("members").update({ equipped: cur }).eq("id", memberId);
   refresh(dojo);
+}
+
+// ───────────── Google Drive archive ─────────────
+
+/** Owner/admin: move reviewed entries whose original is still in Supabase to the Drive archive (20 per tap). */
+export async function archiveReviewed(_: unknown, f: FormData): Promise<S> {
+  const dojo = str(f, "dojo");
+  const c = await ctx(dojo);
+  if ("error" in c) return c;
+  if (!isAdmin(c.d.me)) return { error: "Only the owner or an admin moves files to Drive." };
+  if (!driveConfigured()) return { error: "Google Drive isn't connected yet (Vercel settings GOOGLE_DRIVE_*)." };
+  const rows = (await waitingForArchive(c.d)).slice(0, 20);
+  let moved = 0, missing = 0;
+  try {
+    for (const r of rows) {
+      const res = await archiveEntry(c.d, r);
+      if (res === "moved") moved++;
+      else if (res === "missing") missing++;
+    }
+  } catch (e) {
+    refresh(dojo);
+    return { error: `Moved ${moved}, then Google Drive refused: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  refresh(dojo);
+  const left = (await waitingForArchive(c.d)).length;
+  return { ok: `Moved ${moved} file${moved === 1 ? "" : "s"} to Drive${missing ? ` (${missing} had no file left)` : ""}.${left ? ` ${left} still to move: tap again.` : ""}` };
 }

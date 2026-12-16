@@ -4,7 +4,7 @@ import { supabaseService } from "./supabase/server";
 
 export type Submission = {
   id: string; task_id: string | null; member_id: string; skin_type: string; name: string; description: string | null; file_path: string | null;
-  file_info: { format?: string; width?: number; height?: number; bytes?: number; original?: string } | null; meta: Record<string, unknown> | null; suggested_price: number | null;
+  file_info: { format?: string; width?: number; height?: number; bytes?: number; original?: string; drive?: { id: string; link: string | null; at: string } | null; gone?: boolean } | null; meta: Record<string, unknown> | null; suggested_price: number | null;
   status: string; review_note: string | null; shop_item_id: string | null; created_at: string; url?: string | null;
 };
 
@@ -22,11 +22,13 @@ export async function loadSubmissions(d: DojoData, opts: { status?: string } = {
   const { data, error } = await q;
   if (error) return { ready: false, subs: [] };
   let subs = (data ?? []) as Submission[];
-  const paths = subs.filter((s) => s.file_path && s.status !== "withdrawn").map((s) => s.file_path!);
+  // Archived to Google Drive (lib/creativeArchive.ts): shown through the app's own file route.
+  subs = subs.map((s) => (s.file_info?.drive ? { ...s, url: `/d/${d.dojo.slug}/creative/file/${s.id}` } : s));
+  const paths = subs.filter((s) => s.file_path && s.status !== "withdrawn" && !s.file_info?.drive && !s.file_info?.gone).map((s) => s.file_path!);
   if (paths.length) {
     const { data: signed } = await svc.storage.from("creative").createSignedUrls(paths, 1800);
     const byPath = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
-    subs = subs.map((s) => ({ ...s, url: s.file_path ? byPath.get(s.file_path) ?? null : null }));
+    subs = subs.map((s) => (s.url ? s : { ...s, url: s.file_path ? byPath.get(s.file_path) ?? null : null }));
   }
   return { ready: true, subs };
 }
