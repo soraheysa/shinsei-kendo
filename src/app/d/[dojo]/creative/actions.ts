@@ -5,6 +5,7 @@
  * review the artwork and publish it to the market.
  */
 import { revalidatePath } from "next/cache";
+import { notify } from "@/lib/push";
 import { balances, fmtNum, isAdmin, loadDojo, type DojoData } from "@/lib/data";
 import { EXT_MIME, checkArtwork, isSkinType, nameColorProblems, royaltySplit, skinRules, skinSpec, themeProblems, THEME_TOKENS, type ThemeMeta } from "@/lib/engine/skins";
 import { ownsSkin } from "@/lib/skinData";
@@ -27,11 +28,11 @@ const rulesOf = (d: DojoData) => skinRules((d.rules as { skins?: Partial<{ creat
 
 async function notifyMember(d: DojoData, memberId: string, title: string, body: string, link: string) {
   const pid = d.members.find((m) => m.id === memberId)?.profileId;
-  if (pid) await supabaseService().from("notifications").insert({ dojo_id: d.dojo.id, profile_id: pid, title, body, link });
+  if (pid) await notify(supabaseService(), { dojo_id: d.dojo.id, profile_id: pid, title, body, link });
 }
 async function notifyAdmins(d: DojoData, title: string, body: string, link: string) {
   const rows = d.members.filter((m) => !m.isBank && m.profileId && (m.role === "owner" || m.role === "admin")).map((m) => ({ dojo_id: d.dojo.id, profile_id: m.profileId, title, body, link }));
-  if (rows.length) await supabaseService().from("notifications").insert(rows);
+  if (rows.length) await notify(supabaseService(), rows);
 }
 
 // ───────────── Creative quests ─────────────

@@ -5,6 +5,7 @@
  * (member, day) key is what stops a second pull on the same club day, even on a double tap.
  */
 import { randomInt } from "node:crypto";
+import { notify } from "@/lib/push";
 // 48 random bits: fine enough for the 0.000001% secret prize.
 // randomInt allows a range of at most 2^48 - 1.
 const rnd = () => randomInt(0, 2 ** 48 - 1) / 2 ** 48;
@@ -70,7 +71,7 @@ export async function pullGacha(_: unknown, f: FormData): Promise<S> {
     const who = self.name;
     const notes = (heads ?? []).map((h) => ({ dojo_id: d.dojo.id, profile_id: h.profile_id, title: `🌟 ${who} hit the secret gacha prize`, body: `${prize.label}. Arrange the prize with ${who}.`, link: `/d/${dojo}/p/${self.slug}` }));
     if (by) notes.push({ dojo_id: d.dojo.id, profile_id: by, title: `🌟 Secret prize: ${prize.label}!`, body: "You hit the secret gacha prize. Sò will contact you to hand it over.", link: `/d/${dojo}/quests?tab=gacha` });
-    if (notes.length) await svc.from("notifications").insert(notes);
+    if (notes.length) await notify(svc, notes);
   }
   revalidatePath(`/d/${dojo}`, "layout");
   const ok = prize.kind === "secret"

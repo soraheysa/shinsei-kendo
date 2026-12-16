@@ -4,6 +4,7 @@
  * service key (the event tables have no member policies).
  */
 import { revalidatePath } from "next/cache";
+import { notify } from "@/lib/push";
 import { redirect } from "next/navigation";
 import { GRADES, gradeLabel } from "@/lib/engine/access";
 import { isListed, loadDojo, type DojoData } from "@/lib/data";
@@ -50,7 +51,7 @@ async function notifyMembers(dojoId: string, memberIds: string[], title: string,
   const svc = supabaseService();
   const { data } = await svc.from("members").select("profile_id").in("id", ids).not("profile_id", "is", null);
   const rows = (data ?? []).map((m) => ({ dojo_id: dojoId, profile_id: m.profile_id, title, body, link }));
-  if (rows.length) await svc.from("notifications").insert(rows);
+  if (rows.length) await notify(svc, rows);
 }
 /** Everyone who should hear that an event is on: the whole club, the invitees, or the board. */
 function audience(d: DojoData, e: ClubEvent): string[] {
