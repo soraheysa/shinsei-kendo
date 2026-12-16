@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isPublisher } from "@/lib/eventsData";
 import { canManagePractice } from "@/lib/practiceData";
@@ -61,10 +62,10 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             ["#credits", canShc || canElo || isAdmin ? `${d.dojo.currency} & Elo` : null],
             ["#tools", "Settings & tools"],
           ].filter(([, l]) => l).map(([h, l]) => <a key={h} href={h!} className="rounded-full border border-line px-3 py-1 hover:bg-washi">{l}</a>)}
-          {isPublisher(d) && <a href={`/d/${dojo}/admin/events`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Event types →</a>}
-          {(isAdmin || emb) && <a href={`/d/${dojo}/admin/dashboard`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Activity dashboard →</a>}
-          {(isAdmin || emb) && <a href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</a>}
-          {canManagePractice(d) && <a href={`/d/${dojo}/admin/practice`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Practice schedule →</a>}
+          {isPublisher(d) && <Link href={`/d/${dojo}/admin/events`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Event types →</Link>}
+          {(isAdmin || emb) && <Link href={`/d/${dojo}/admin/dashboard`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Activity dashboard →</Link>}
+          {(isAdmin || emb) && <Link href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</Link>}
+          {canManagePractice(d) && <Link href={`/d/${dojo}/admin/practice`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Practice schedule →</Link>}
         </nav>
       </div>
 
@@ -74,7 +75,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             <h2 className="h-display text-xl font-semibold">Membership</h2>
             <p className="text-sm text-ink-soft">{d.members.filter((m) => isListed(m)).length} members{emb ? <> · <b className={toConfirm.length ? "text-shu" : ""}>{toConfirm.length} waiting for approval</b></> : null}. Add and approve members, set access levels and board seats, edit profiles or remove members in one place.</p>
           </div>
-          <a className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Open Membership</a>
+          <Link className="btn btn-primary" href={`/d/${dojo}/admin/members`}>Open Membership</Link>
         </section>
       ) : emb ? <div id="membership"><Registrations d={d} dojo={dojo} /></div> : null}
 
@@ -153,14 +154,14 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             <span id="season-reset" />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="h-display text-xl font-semibold">Semesters &amp; Season Reset</h2>
-              <a className="btn" href={`/d/${dojo}/admin/season`}>Season reset &amp; history</a>
+              <Link className="btn" href={`/d/${dojo}/admin/season`}>Season reset &amp; history</Link>
             </div>
             <p className="text-sm text-ink-soft">
               Board members, admins and the owner set the dates. The current semester sets when semester income is due, how long without activity wipes a balance, and the buy-back window. Each season is one semester: closing it pays the rank bonus, gives the season titles and pays the next income. Elo carries over.
               {curSem ? <> Now: <b>{curSem.name}</b> ({curSem.startsOn} to {curSem.endsOn}, {semesterDays(curSem)} days).</> : <> <b>No semester covers today</b>, so the default numbers apply ({d.rules.shc.decay?.wipeAfterDays ?? "∞"}-day wipe, {d.rules.shc.buyBack.windowDays}-day buy-back window).</>}
               {nextSem && <> Next: <b>{nextSem.name}</b> from {nextSem.startsOn}.</>}
             </p>
-            {toClose.length > 0 && <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Season ready to close:</b> {toClose.map((x) => <a key={x.id} className="underline" href={`/d/${dojo}/admin/season?semester=${x.id}`}>{x.name}</a>).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, ", ", el] : [el]), [])}</p>}
+            {toClose.length > 0 && <p className="mt-2 rounded-lg bg-washi p-2 text-sm"><b>Season ready to close:</b> {toClose.map((x) => <Link key={x.id} className="underline" href={`/d/${dojo}/admin/season?semester=${x.id}`}>{x.name}</Link>).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, ", ", el] : [el]), [])}</p>}
             <div className="mt-2">
               {sems.map((x) => (
                 <SemesterRow key={x.id + x.startsOn + x.endsOn + x.name} dojo={dojo} s={x} current={x.id === curSem?.id}
@@ -278,16 +279,16 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
       <section id="tools" className="card p-4">
         <h2 className="h-display text-xl font-semibold">Settings &amp; tools</h2>
         <div className="mt-3 flex flex-wrap gap-2">
-          {(isAdmin || emb) && <a className="btn" href={`/d/${dojo}/admin/dashboard`}>Activity dashboard</a>}
-          {(isAdmin || emb) && <a className="btn" href={`/d/${dojo}/admin/transactions`}>Transaction history</a>}
-          {canShc && <a className="btn" href={`/d/${dojo}/admin/market`}>Market prices</a>}
-          <a className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</a>
-          {canManagePractice(d) && <a className="btn" href={`/d/${dojo}/admin/practice`}>Practice schedule</a>}
-          <a className="btn" href={`/d/${dojo}/quests`}>Quests</a>
-          {isAdmin && <a className="btn" href={`/d/${dojo}/admin/modifiers`}>Buffs &amp; nerfs</a>}
-          {isAdmin && <a className="btn" href={`/d/${dojo}/admin/terms`}>Terms &amp; Charter</a>}
-          {isAdmin ? <a className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</a> : <a className="btn" href={`/d/${dojo}/admin/ranks#title-icons`}>Title icons</a>}
-          <a className="btn" href={`/d/${dojo}/shiai/live`}>Live recorder</a>
+          {(isAdmin || emb) && <Link className="btn" href={`/d/${dojo}/admin/dashboard`}>Activity dashboard</Link>}
+          {(isAdmin || emb) && <Link className="btn" href={`/d/${dojo}/admin/transactions`}>Transaction history</Link>}
+          {canShc && <Link className="btn" href={`/d/${dojo}/admin/market`}>Market prices</Link>}
+          <Link className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</Link>
+          {canManagePractice(d) && <Link className="btn" href={`/d/${dojo}/admin/practice`}>Practice schedule</Link>}
+          <Link className="btn" href={`/d/${dojo}/quests`}>Quests</Link>
+          {isAdmin && <Link className="btn" href={`/d/${dojo}/admin/modifiers`}>Buffs &amp; nerfs</Link>}
+          {isAdmin && <Link className="btn" href={`/d/${dojo}/admin/terms`}>Terms &amp; Charter</Link>}
+          {isAdmin ? <Link className="btn" href={`/d/${dojo}/admin/ranks`}>Tiers &amp; achievements</Link> : <Link className="btn" href={`/d/${dojo}/admin/ranks#title-icons`}>Title icons</Link>}
+          <Link className="btn" href={`/d/${dojo}/shiai/live`}>Live recorder</Link>
         </div>
         {isAdmin && (
           <div className="mt-4 border-t border-line pt-3">

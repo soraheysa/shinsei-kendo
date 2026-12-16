@@ -13,7 +13,10 @@ export function PasswordForm({ mustChange }: { mustChange?: boolean }) {
     if (pw !== pw2) return setMsg({ error: "The two passwords don't match." });
     if (/^(\d)\1*$|^12345678$|^password$/i.test(pw)) return setMsg({ error: "Pick something less guessable than that." });
     setBusy(true);
-    const { error } = await supabaseBrowser().auth.updateUser({ password: pw, data: { must_change_password: false } });
+    const sb = supabaseBrowser();
+    const { error } = await sb.auth.updateUser({ password: pw, data: { must_change_password: false } });
+    // Fresh token, so pages that read the sign-in token see must_change_password = false at once.
+    if (!error) await sb.auth.refreshSession();
     setBusy(false);
     setMsg(error ? { error: error.message } : { ok: "Password saved. Next time, sign in with your email and this password." });
     if (!error) { setPw(""); setPw2(""); }
