@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
-import { examTargetLabel } from "@/lib/engine/events";
+import { KYU_GROUP, examTargetLabel, kyuResultLabel } from "@/lib/engine/events";
 import { SHEET_LABEL, sheetFor, suggest, tally, type SheetKey, type Suggestion } from "@/lib/engine/grading";
 import { clubToday } from "@/lib/engine/semester";
-import { canOpenSheet, isExaminer, kindOf, loadEvents, loadScores } from "@/lib/eventsData";
+import { canOpenSheet, canRecordResults, isExamApprover, isExaminer, kindOf, loadEvents, loadScores } from "@/lib/eventsData";
 import { Notice } from "@/components/ui";
-import { ScoreMatrix } from "../../forms";
+import { DecideForm, ResultsForm, ScoreMatrix } from "../../forms";
 import { dateRange } from "../../util";
 
 const said = (s: Suggestion | null) => (!s ? "—" : s.kind === "kyu" ? `${s.bogu ? "Bogu ✓" : "No bogu"} · ${s.grade ? examTargetLabel(s.grade) : "no kyu"}` : s.pass ? "Pass" : "Fail");
@@ -48,7 +48,7 @@ export default async function GradePage({ params }: { params: Promise<{ dojo: st
         <p className="text-sm">{dateRange(e)} · Panel: {panel.length ? panel.map(name).join(", ") : "no examiners picked yet (edit the event)"}</p>
         <p className="max-w-3xl text-sm text-ink-soft">
           Type a score from 1 to 10 in each cell (criteria across, examinees down) and add a comment if you like. Save stores every complete row. You see the other examiners&apos; scores for a candidate after you submit yours.
-          The average suggests a result; the Board of Training picks the final result on the event page, then the Head of BoT approves it.
+          The average suggests a result; the Board of Training confirms the final kyu at the bottom of this page, then the Head of BoT approves it.
           Candidates see their averages and comments once the results are approved.
         </p>
       </div>
@@ -138,6 +138,37 @@ export default async function GradePage({ params }: { params: Promise<{ dojo: st
           </section>
         );
       })}
+      {canRecordResults(d) && (() => {
+        const regs = data.rsvps.filter((x) => x.status === "going" && x.examTarget)
+          .sort((a, b) => order.indexOf(a.examTarget!) - order.indexOf(b.examTarget!) || name(a.memberId).localeCompare(name(b.memberId)));
+        if (!regs.length) return null;
+        const resultText = (x: (typeof regs)[number]) => x.examResult === "absent" ? "Absent"
+          : x.examTarget === KYU_GROUP ? kyuResultLabel(e.details.kyuResults?.[x.memberId]) : x.examResult === "pass" ? "Pass" : x.examResult === "fail" ? "Fail" : "—";
+        return (
+          <section className="card space-y-3 p-4" id="final">
+            <h2 className="h-display text-xl font-semibold">Final result</h2>
+            {e.resultsStatus === "approved" ? (
+              <ul className="text-sm">{regs.map((x) => <li key={x.id}>{name(x.memberId)} · {examTargetLabel(x.examTarget!)}: <b className={x.examResult === "pass" ? "text-ok" : "text-shu"}>{resultText(x)}</b></li>)}</ul>
+            ) : e.resultsStatus === "pending" ? (
+              <div className="space-y-2">
+                <p className="text-sm">Sent to the Head of BoT for approval.</p>
+                <ul className="text-sm">{regs.map((x) => <li key={x.id}>{name(x.memberId)} · {examTargetLabel(x.examTarget!)}: {resultText(x)}</li>)}</ul>
+                {isExamApprover(d) && <DecideForm dojo={dojo} id={e.id} what="results" />}
+              </div>
+            ) : !open ? <p className="text-sm text-ink-soft">The Board of Training confirms the final kyu here on the exam day.</p> : (
+              <>
+                <p className="text-sm text-ink-soft">Board of Training: pick each examinee&apos;s final kyu (and bogu) here. It starts from the panel&apos;s suggestion, which you can change. Submitting sends it to the Head of BoT for approval.</p>
+                <ResultsForm dojo={dojo} eventId={e.id} rows={regs.map((x) => {
+                  const sk = sheetFor(x.examTarget);
+                  const t = sk ? tally(r.sheets[sk], scores[x.memberId] ?? []) : null;
+                  return { memberId: x.memberId, name: name(x.memberId), target: x.examTarget!, result: x.examResult, kyu: e.details.kyuResults?.[x.memberId],
+                    average: t?.average ?? null, examiners: t?.examiners ?? 0, suggestion: t ? suggest(r, x.examTarget!, t.average) : null };
+                })} />
+              </>
+            )}
+          </section>
+        );
+      })()}
     </div>
   );
 }
