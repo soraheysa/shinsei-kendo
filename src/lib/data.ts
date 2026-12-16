@@ -386,6 +386,8 @@ export interface DojoData {
   queue: QueueEntry[];
   /** Special training check-ins (SQL 28): count as activity for decay. */
   trainingCheckIns: { memberId: string; at: string }[];
+  /** Regular practice check-ins (SQL 34): one per member per practice day. */
+  practiceCheckIns?: { memberId: string; on: string; at: string }[];
   /** Event check-ins (SQL 32), with whether that event counts as activity (decay) and toward the Event-goer achievement. */
   eventCheckIns: { memberId: string; at: string; eventId: string; activity: boolean; achievement: boolean }[];
   /** Board wallets (SQL 19): ledger accounts that pay a board's quests. */
@@ -497,7 +499,7 @@ async function buildDojo(sb: Sb, slug: string, user: { id: string; email?: strin
   if (!dojo) return null;
   const auth = { user };
   // Whole-table loads page past Supabase's silent 1,000-row cap (balances = sum of every ledger row).
-  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns, eventCheckIns] = await Promise.all([
+  const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns, eventCheckIns, practice] = await Promise.all([
     allRows((f, t) => sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at").order("id").range(f, t)),
     allRows((f, t) => sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq").order("id").range(f, t)),
     allRows((f, t) => sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
@@ -530,6 +532,8 @@ async function buildDojo(sb: Sb, slug: string, user: { id: string; email?: strin
     // Event check-ins (SQL 32; service-only tables, only ids and times leave here); missing table = none.
     auth.user && process.env.SUPABASE_SERVICE_ROLE_KEY ? allRows((f, t) => supabaseService().from("event_rsvps").select("member_id, checked_in_at, event_id, events!inner(counts_activity, counts_achievement, status)")
       .eq("dojo_id", dojo.id).not("checked_in_at", "is", null).eq("events.status", "published").order("id").range(f, t)) : Promise.resolve({ data: [] }),
+    // Regular practice check-ins (SQL 34); missing table = none.
+    allRows((f, t) => sb.from("practice_checkins").select("id, member_id, practice_on, checked_in_at").eq("dojo_id", dojo.id).order("id").range(f, t)),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
@@ -624,6 +628,7 @@ async function buildDojo(sb: Sb, slug: string, user: { id: string; email?: strin
     taskClaims: (taskClaims.data ?? []).map((c) => ({ id: c.id, taskId: c.task_id, memberId: c.member_id, note: c.note, status: c.status, decidedAt: c.decided_at, createdAt: c.created_at, doneAt: c.done_at ?? null, penalty: c.penalty ?? 0, units: c.units ?? null, paidUnits: c.paid_units ?? null })),
     queue: (queue.data ?? []).map((q) => ({ id: q.id, memberId: q.member_id, ranked: q.ranked !== false, format: q.format, teamSize: q.team_size ?? 1, vsSize: q.vs_size ?? q.team_size ?? 1, stake: q.stake ?? 0, pairing: q.pairing === "random" ? "random" : "elo", createdAt: q.created_at })),
     trainingCheckIns: (checkIns.data ?? []).map((c) => ({ memberId: c.member_id, at: c.checked_in_at })),
+    practiceCheckIns: (practice.data ?? []).map((c) => ({ memberId: c.member_id, on: c.practice_on, at: c.checked_in_at })),
     eventCheckIns: ((eventCheckIns.data ?? []) as unknown as { member_id: string; checked_in_at: string; event_id: string; events: { counts_activity: boolean; counts_achievement: boolean } }[])
       .map((c) => ({ memberId: c.member_id, at: c.checked_in_at, eventId: c.event_id, activity: c.events?.counts_activity !== false, achievement: c.events?.counts_achievement === true })),
     gradeEvents: (gradeEvents.data ?? []).map((g) => ({ id: g.id, memberId: g.member_id, from: g.from_grade, to: g.to_grade, source: g.source, note: g.note, createdAt: g.created_at })),
@@ -679,6 +684,8 @@ export function lastActive(d: DojoData): Map<string, string> {
     if (c.status === "approved") see(c.memberId, c.decidedAt);
   }
   for (const c of d.trainingCheckIns ?? []) see(c.memberId, clubToday(new Date(c.at)));
+  // Regular practice check-in counts too (Sò 2026-12-16).
+  for (const c of d.practiceCheckIns ?? []) see(c.memberId, c.on);
   // Event check-ins count when the event's type says so (Sò, 2026-12-15).
   for (const c of d.eventCheckIns ?? []) if (c.activity) see(c.memberId, clubToday(new Date(c.at)));
   return out;

@@ -13,6 +13,8 @@ import { pulledToday, rulesOf } from "@/lib/gachaData";
 import { clubToday } from "@/lib/engine/semester";
 import { lookOf } from "@/lib/skinData";
 import { themeCss } from "@/lib/engine/skins";
+import { myPractice } from "@/lib/practiceData";
+import { QuickCheckIn } from "./practice/forms";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -33,6 +35,9 @@ export default async function DojoLayout({ children, params }: { children: React
   const gachaReady = gachaDay ? (await pulledToday(d, today)) !== null : false;
   // App theme skin (Sò, 2026-12-08): the member's own colours, for them only.
   const theme = me?.memberId ? lookOf(d, me.memberId)?.theme : undefined;
+  // Practice quick check-in (Sò 2026-12-16): pops up for members during practice hours until they check in.
+  const practice = me?.memberId && d.mode === "live" ? myPractice(d) : null;
+  const quickCheckIn = practice && practice.ready && practice.window.open && !practice.checkedIn ? practice.window : null;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
   const nav: Entry[] = [
     { label: "Shinsei Challengers", items: [
@@ -43,6 +48,7 @@ export default async function DojoLayout({ children, params }: { children: React
       ...(isRecorder(me) ? [{ label: "Shiai Log", href: `${base}/shiai`, exact: true }] : []),
       { label: "Achievements", href: `${base}/achievements` },
       { label: "Quests", href: `${base}/quests` },
+      { label: "Practice", href: `${base}/practice` },
       { label: "Special Training", href: `${base}/training` },
       { label: "Guild Hall", href: `${base}/guild` },
     ] },
@@ -83,6 +89,7 @@ export default async function DojoLayout({ children, params }: { children: React
       {theme && <style>{themeCss(theme)}</style>}
       {me?.memberId && d.mode === "live" && <AchievementDecree dojo={dojo} />}
       {gachaDay && gachaReady && <GachaPopup dojo={dojo} today={today} cost={gacha.cost} currency={d.dojo.currency} />}
+      {quickCheckIn && <QuickCheckIn dojo={dojo} date={quickCheckIn.date} end={quickCheckIn.end} />}
       <header className="brand-band sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-[max(1rem,env(safe-area-inset-left))] py-2 md:py-3">
           <Link href={`/d/${dojo}`} className="shrink-0" aria-label={`${d.dojo.name} home`}>
