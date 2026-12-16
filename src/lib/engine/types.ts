@@ -97,6 +97,8 @@ export interface ShcParams {
   questFee?: number;
   /** Share of each member-to-member transfer paid to the house (0.03 = 3%). */
   transferFee?: number;
+  /** Congratulation bonus by step: "bogu" or a grade ("2kyu", "1dan" ...); 6 dan+ use "6dan" (Sò 2026-12-16). */
+  promotionBonus?: Record<string, number>;
   /** Bogu rental fee per semester after getting bogu (index 0 = first semester). */
   boguRent?: number[];
   /** Credits expire this many days after they were earned (oldest spent first). null = off. */
