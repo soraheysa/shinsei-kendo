@@ -57,6 +57,7 @@ export default async function DojoLayout({ children, params }: { children: React
     { label: "More", items: [
       { label: "Kendo Game", href: `${base}/game` },
       { label: "Research", href: `${base}/research` },
+      { label: "Terms & Charter", href: `${base}/terms` },
     ] },
     me?.memberId ? { label: "My Profile", href: `${base}/me` } : { label: "Join", href: `${base}/join` },
     ...(me && d.mode === "live" ? [{ label: "Inbox", href: `${base}/inbox`, badge: unread }] : []),
@@ -144,7 +145,10 @@ export default async function DojoLayout({ children, params }: { children: React
           <img src="/brand/stamp.svg" alt="" aria-hidden className="h-9 w-9" />
           <span>RMIT Shinsei Kendo Club · 新生</span>
         </div>
-        <span className="md:text-right">© 2026 by Sò | Luân Lê - All right reserved.</span>
+        <span className="flex flex-col gap-1 md:items-end md:text-right">
+          <Link href={`${base}/terms`} className="underline-offset-2 hover:underline">Terms &amp; Club Charter</Link>
+          <span>© 2026 by Sò | Luân Lê - All right reserved.</span>
+        </span>
       </footer>
       {/* Room for the phone tab bar so it never covers the footer or the last button on a page. */}
       <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden" />
