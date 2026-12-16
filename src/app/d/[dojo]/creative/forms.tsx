@@ -2,7 +2,7 @@
 import { useActionState, useState } from "react";
 import { SKIN_SPECS, THEME_TOKENS, exampleFileName, fmtBytes, nameColorProblems, skinSpec, themeProblems, type SkinType, type ThemeMeta } from "@/lib/engine/skins";
 import { SkinPreview } from "@/components/SkinPreview";
-import { buySkin, postCreativeQuest, publishSkin, reviewSubmission, submitArtwork, updateSkin } from "./actions";
+import { archiveReviewed, buySkin, postCreativeQuest, publishSkin, reviewSubmission, submitArtwork, updateSkin } from "./actions";
 
 type S = { error?: string; ok?: string };
 const Msg = ({ s }: { s: S }) => (s?.error ? <p className="text-sm text-shu" role="alert">{s.error}</p> : s?.ok ? <p className="text-sm text-ok">{s.ok}</p> : null);
@@ -167,6 +167,17 @@ export function BuySkin({ dojo, id, price, currency, disabled, why }: { dojo: st
       <input type="hidden" name="id" value={id} />
       <button className="btn btn-primary w-full justify-center py-1.5 text-sm" disabled={pending || disabled} title={why ?? undefined} aria-busy={pending}>{pending ? "Buying…" : `Buy · ${price.toLocaleString("en-US")} ${currency}`}</button>
       {why && <p className="text-xs text-ink-soft">{why}</p>}
+      <Msg s={s} />
+    </form>
+  );
+}
+
+export function ArchiveButton({ dojo, count }: { dojo: string; count: number }) {
+  const [s, action, pending] = useActionState(archiveReviewed, {} as S);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="dojo" value={dojo} />
+      <button className="btn py-1.5 text-xs" disabled={pending || count === 0}>{pending ? "Moving…" : `Move ${Math.min(count, 20)} to Drive`}</button>
       <Msg s={s} />
     </form>
   );
