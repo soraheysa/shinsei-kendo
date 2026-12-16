@@ -75,10 +75,11 @@ export const POSTED_AS_LABEL: Record<PostedAs, string> = { self: "Personal", emb
 /**
  * Who collects a bounty from this bout, if anyone: the target's opponent, when they beat the target ("win")
  * or score at least one ippon on them ("ippon"). The poster of the bounty never collects it.
+ * Only a fighter rated below the target collects (Sò, 2026-12-16): pass both Elo ratings going into the bout.
  */
 export function bountyCollector(
   b: { target: string; on: string; poster: string | null },
-  m: { red: string; white: string; redIppons: number; whiteIppons: number; outcome: "red" | "white" | "draw" },
+  m: { red: string; white: string; redIppons: number; whiteIppons: number; outcome: "red" | "white" | "draw"; redElo?: number; whiteElo?: number },
 ): string | null {
   const side = m.red === b.target ? "red" : m.white === b.target ? "white" : null;
   if (!side) return null;
@@ -86,5 +87,13 @@ export function bountyCollector(
   if (opp === b.poster) return null;
   const oppSide = side === "red" ? "white" : "red";
   const hit = b.on === "ippon" ? (oppSide === "red" ? m.redIppons : m.whiteIppons) > 0 : m.outcome === oppSide;
-  return hit ? opp : null;
+  if (!hit) return null;
+  const targetElo = side === "red" ? m.redElo : m.whiteElo, oppElo = side === "red" ? m.whiteElo : m.redElo;
+  if (targetElo != null && oppElo != null && !bountyEligible(oppElo, targetElo)) return null;
+  return opp;
+}
+
+/** Bounties are for the underdog (Sò, 2026-12-16): only a player with a lower Elo than the target can collect. */
+export function bountyEligible(hunterElo: number, targetElo: number): boolean {
+  return Math.round(hunterElo) < Math.round(targetElo);
 }
