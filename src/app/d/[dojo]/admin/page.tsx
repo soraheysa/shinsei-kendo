@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { isPublisher } from "@/lib/eventsData";
+import { canManagePractice } from "@/lib/practiceData";
 import { balances, can, isEmb, isOfficial, lastActive, loadDojo, standings, isListed, fmtNum, orderDeciders, isBoguRental } from "@/lib/data";
 import { RecalibrateForm } from "./RecalibrateForm";
 import { decayOwed } from "@/lib/engine/shc";
@@ -62,6 +63,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
           ].filter(([, l]) => l).map(([h, l]) => <a key={h} href={h!} className="rounded-full border border-line px-3 py-1 hover:bg-washi">{l}</a>)}
           {isPublisher(d) && <a href={`/d/${dojo}/admin/events`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Event types →</a>}
           {(isAdmin || emb) && <a href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</a>}
+          {canManagePractice(d) && <a href={`/d/${dojo}/admin/practice`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Practice schedule →</a>}
         </nav>
       </div>
 
@@ -278,6 +280,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
           {(isAdmin || emb) && <a className="btn" href={`/d/${dojo}/admin/transactions`}>Transaction history</a>}
           {canShc && <a className="btn" href={`/d/${dojo}/admin/market`}>Market prices</a>}
           <a className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</a>
+          {canManagePractice(d) && <a className="btn" href={`/d/${dojo}/admin/practice`}>Practice schedule</a>}
           <a className="btn" href={`/d/${dojo}/quests`}>Quests</a>
           {isAdmin && <a className="btn" href={`/d/${dojo}/admin/modifiers`}>Buffs &amp; nerfs</a>}
           {isAdmin && <a className="btn" href={`/d/${dojo}/admin/terms`}>Terms &amp; Charter</a>}

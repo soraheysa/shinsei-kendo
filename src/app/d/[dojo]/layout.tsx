@@ -14,7 +14,7 @@ import { clubToday } from "@/lib/engine/semester";
 import { lookOf } from "@/lib/skinData";
 import { themeCss } from "@/lib/engine/skins";
 import { myPractice } from "@/lib/practiceData";
-import { QuickCheckIn } from "./practice/forms";
+import { QuickCheckIn } from "./admin/practice/forms";
 
 export default async function DojoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -48,7 +48,6 @@ export default async function DojoLayout({ children, params }: { children: React
       ...(isRecorder(me) ? [{ label: "Shiai Log", href: `${base}/shiai`, exact: true }] : []),
       { label: "Achievements", href: `${base}/achievements` },
       { label: "Quests", href: `${base}/quests` },
-      { label: "Practice", href: `${base}/practice` },
       { label: "Special Training", href: `${base}/training` },
       { label: "Guild Hall", href: `${base}/guild` },
     ] },
