@@ -25,6 +25,8 @@ export const SHINSEI_RULES: RuleSet = {
     flatStakeFrom: "2026-12-03",
     winTax: 0.08,
     semesterIncome: 100, // matches the 100 SHC every member started the sheet season with
+    // Sò 2026-12-16: congratulation bonus from the bank for new bogu and promotions (engine/promotion.ts).
+    promotionBonus: { bogu: 20, "2kyu": 20, "1kyu": 20, "1dan": 20, "2dan": 25, "3dan": 35, "4dan": 50, "5dan": 70, "6dan": 100 },
     expiryDays: null,
     // Sò 2026-12-03: % based inactivity decay; a full semester (~4 months) inactive wipes the balance.
     // startsOn: inactivity is counted from the platform launch, not from the last sheet bout.

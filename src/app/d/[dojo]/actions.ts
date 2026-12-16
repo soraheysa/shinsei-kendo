@@ -35,7 +35,7 @@ import { questApprovers, refLink, refOf } from "@/lib/pendingData";
 import { SHC_DEFAULT_KEYS } from "@/lib/engine/shcStats";
 import { DEFAULT_TRANSFER_FEE, boguRentQuote, semesterPay, transferFee } from "@/lib/engine/payouts";
 import { isAlreadyRegistered, orphanedLoginId } from "@/lib/orphanLogin";
-import { setGrade } from "@/lib/gradeWrite";
+import { payPromotionBonus, setGrade } from "@/lib/gradeWrite";
 import { decideEvent, decideResults } from "./events/actions";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -2597,8 +2597,9 @@ export async function setBogu(_: unknown, f: FormData): Promise<{ error?: string
   patch.bogu_since = since || (on ? m.boguSince ?? clubToday() : m.boguSince ?? null);
   const { error } = await supabaseService().from("members").update(patch).eq("id", m.id);
   if (error) return { error: error.message.includes("bogu_since") ? "Run SQL 15 (tasks and bogu) in Supabase first." : error.message };
+  const bonus = on && !m.bogu ? await payPromotionBonus(d, m.id, "bogu") : 0;
   revalidatePath(`/d/${dojo}`, "layout");
-  return { ok: `${m.name}: ${on ? "bogu" : "no bogu"}${patch.bogu_since ? ` since ${patch.bogu_since}` : ""}.` };
+  return { ok: `${m.name}: ${on ? "bogu" : "no bogu"}${bonus ? `, +${bonus} ${d.dojo.currency} congratulations bonus` : ""}${patch.bogu_since ? ` since ${patch.bogu_since}` : ""}.` };
 }
 
 /** Rent bogu for the current semester (100 SHC the first semester after getting bogu, 300 the second). */

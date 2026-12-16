@@ -109,6 +109,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   only by BoT+; self-declared 2 kyu+ counts as no grade until verified. Per-member Recorder flag.
 - **Matches:** Ranked moves Elo, min 10 SHC stake; Normal = practice. Auto matchmaking (closest
   Elo or random), open-for-challenge toggles, uneven team queues fight kachinuki.
+- **Congratulation bonus** (Sò 2026-12-16, `engine/promotion.ts`, rules.shc.promotionBonus, no SQL): bank pays new bogu, 2 kyu,
+  1 kyu, 1 dan +20, 2 dan +25, 3 dan +35, 4 dan +50, 5 dan +70, 6 dan+ +100 (ledger "grant", Inbox/push note), once per step per
+  member (memo guard). Grade bonus only for a step up from a held grade (not first/entry grades or re-verifying); bogu via exam or admin toggle, not sign-up entry.
 - **Stakes:** loser pays stake, winner gets it minus 8% win tax (from 2026-12-03).
 - **Betting:** every spectator bet vs the house at odds 1/p fixed at bet time (cap ×10),
   16% tax on winnings, draw bets at 1/P(draw), betting closes at first Hajime.

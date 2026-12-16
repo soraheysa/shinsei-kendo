@@ -5,7 +5,9 @@
 import type { DojoData } from "./data";
 import { danOf } from "./engine/access";
 import { entryFor, NO_ENTRY_RATING } from "./engine/entry";
+import { isPromotion, promotionBonus, promotionLabel, promotionMemo } from "./engine/promotion";
 import { clubToday } from "./engine/semester";
+import { notify } from "./push";
 import { supabaseService } from "./supabase/server";
 
 export async function setGrade(d: DojoData, memberId: string, grade: string | null, source: "claim" | "assigned", claimId: string | null, note: string | null) {
@@ -17,6 +19,7 @@ export async function setGrade(d: DojoData, memberId: string, grade: string | nu
     dojo_id: d.dojo.id, member_id: memberId, from_grade: before, to_grade: grade, source, claim_id: claimId, note, created_by: d.me!.profileId,
   });
   if (he) return he.message;
+  if (isPromotion(before, grade)) await payPromotionBonus(d, memberId, grade!);
   return grade ? applyEntry(d, memberId, grade) : null;
 }
 
@@ -55,5 +58,27 @@ export async function grantBogu(d: DojoData, memberId: string): Promise<string |
   const patch: Record<string, unknown> = { bogu: true, bogu_since: m.boguSince ?? clubToday() };
   if (m.role === "non_shiaisha") patch.role = "shiaisha";
   const { error } = await supabaseService().from("members").update(patch).eq("id", memberId).eq("dojo_id", d.dojo.id);
-  return error?.message ?? null;
+  if (error) return error.message;
+  await payPromotionBonus(d, memberId, "bogu");
+  return null;
+}
+
+/**
+ * Congratulation bonus (Sò, 2026-12-16): the Central Bank pays rules.shc.promotionBonus[key] to the member,
+ * once per member per step (guarded by the ledger memo), with an Inbox/push note. Never blocks the promotion itself.
+ */
+export async function payPromotionBonus(d: DojoData, memberId: string, key: string): Promise<number> {
+  const amount = promotionBonus(d.rules.shc.promotionBonus, key);
+  const m = d.members.find((x) => x.id === memberId);
+  if (!amount || !m || m.isBank) return 0;
+  const svc = supabaseService();
+  const memo = promotionMemo(key);
+  const { data: paid } = await svc.from("ledger").select("id").eq("dojo_id", d.dojo.id).eq("to_member", memberId).eq("memo", memo).limit(1);
+  if (paid?.length) return 0;
+  const bank = d.members.find((x) => x.isBank);
+  const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: bank?.id ?? null, to_member: memberId, amount, kind: "grant", memo, created_by: d.me?.profileId ?? null });
+  if (error) return 0;
+  const profile = (await svc.from("members").select("profile_id").eq("id", memberId).maybeSingle()).data?.profile_id;
+  await notify(svc, { dojo_id: d.dojo.id, profile_id: profile, title: `Congratulations on ${promotionLabel(key)}! +${amount} ${d.dojo.currency}`, body: `The club sends you a ${amount} ${d.dojo.currency} bonus for your promotion.`, link: `/d/${d.dojo.slug}/wallet` });
+  return amount;
 }
