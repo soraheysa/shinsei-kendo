@@ -30,6 +30,8 @@ export interface DashInput {
 export interface RankRow {
   id: string; name: string; score: number; activeDays: number; last: string | null;
   counts: Partial<Record<ActionKind, number>>; earned: number; spent: number; balance: number;
+  /** Lifetime value: everything earned / spent up to the end of the window, whatever the period (opening balances excluded). */
+  lifeEarned: number; lifeSpent: number;
 }
 
 const DAY = 86_400_000;
@@ -76,10 +78,13 @@ export function dashboard(i: DashInput) {
   const daily = new Map<string, { amount: number; count: number }>();
   const earned = new Map<string, number>(), spent = new Map<string, number>();
   const balance = new Map<string, number>();
+  const lifeEarned = new Map<string, number>(), lifeSpent = new Map<string, number>();
   for (const m of i.moves) {
     if (m.on <= i.to) {
       if (m.to) balance.set(m.to, (balance.get(m.to) ?? 0) + m.amount);
       if (m.from) balance.set(m.from, (balance.get(m.from) ?? 0) - m.amount);
+      if (isPerson(m.to) && m.kind !== "opening") lifeEarned.set(m.to!, (lifeEarned.get(m.to!) ?? 0) + m.amount);
+      if (isPerson(m.from)) lifeSpent.set(m.from!, (lifeSpent.get(m.from!) ?? 0) + m.amount);
     }
     if (prevFrom && prevTo && m.on >= prevFrom && m.on <= prevTo) { prevTotal += m.amount; prevCount++; }
     if (!inWin(m.on)) continue;
@@ -117,7 +122,7 @@ export function dashboard(i: DashInput) {
   const ranking: RankRow[] = i.people.map((p) => {
     const c = counts.get(p.id) ?? {};
     const score = (Object.keys(c) as ActionKind[]).reduce((s, k) => s + (c[k] ?? 0) * ACTION_WEIGHT[k], 0);
-    return { id: p.id, name: p.name, score, activeDays: days.get(p.id)?.size ?? 0, last: last.get(p.id) ?? null, counts: c, earned: earned.get(p.id) ?? 0, spent: spent.get(p.id) ?? 0, balance: balance.get(p.id) ?? 0 };
+    return { id: p.id, name: p.name, score, activeDays: days.get(p.id)?.size ?? 0, last: last.get(p.id) ?? null, counts: c, earned: earned.get(p.id) ?? 0, spent: spent.get(p.id) ?? 0, balance: balance.get(p.id) ?? 0, lifeEarned: lifeEarned.get(p.id) ?? 0, lifeSpent: lifeSpent.get(p.id) ?? 0 };
   }).sort((a, b) => b.score - a.score || b.activeDays - a.activeDays || a.name.localeCompare(b.name));
 
   const activeInWin = ranking.filter((r) => r.score > 0).length;
@@ -151,6 +156,10 @@ export function dashboard(i: DashInput) {
       avgDailyActive: series.length ? series.reduce((s, x) => s + x.active, 0) / series.length : 0 },
     series,
     ranking,
+    lifetime: (() => {
+      const e = i.people.map((p) => lifeEarned.get(p.id) ?? 0);
+      return { avg: e.length ? e.reduce((s, x) => s + x, 0) / e.length : 0, median: median(e), top: [...ranking].sort((a, b) => b.lifeEarned - a.lifeEarned).slice(0, 10) };
+    })(),
     atRisk,
   };
 }
