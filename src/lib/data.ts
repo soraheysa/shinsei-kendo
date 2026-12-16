@@ -526,7 +526,8 @@ async function buildDojo(sb: Sb, slug: string, userOrPromise: AuthUser | Promise
     allRows((f, t) => sb.from("inventory_moves").select("*").eq("dojo_id", dojo.id).order("created_at").order("id").range(f, t)),
     // Missing tables (migration 0014 not run yet) just mean no tasks.
     allRows((f, t) => sb.from("tasks").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
-    sb.from("task_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(500),
+    // Every claim (Sò 2026-12-16: quest history must be complete, so no 500-row cap).
+    allRows((f, t) => sb.from("task_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
     // Matchmaking queue (SQL 23); missing table = empty.
     allRows((f, t) => sb.from("match_queue").select("*").eq("dojo_id", dojo.id).eq("status", "waiting").order("created_at").order("id").range(f, t)),
     // Special training check-ins (SQL 28); missing table = none.

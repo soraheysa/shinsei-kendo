@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, isAdmin, standings, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, bountyEligible, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, taikaiExpired, claimExpired, questSubtype, questType, unitName } from "@/lib/engine/quests";
+import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, bountyEligible, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, taikaiExpired, claimExpired, questSubtype, questType, unitName, postedStatus, postedTally, POSTED_STATUS_LABEL, type PostedStatus } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { GuildPlate } from "@/components/GuildPlate";
@@ -46,9 +46,9 @@ function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: strin
   );
 }
 
-export default async function Quests({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ type?: string; tab?: string }> }) {
+export default async function Quests({ params, searchParams }: { params: Promise<{ dojo: string }>; searchParams: Promise<{ type?: string; tab?: string; by?: string }> }) {
   const { dojo } = await params;
-  const { type, tab } = await searchParams;
+  const { type, tab, by } = await searchParams;
   const d = await loadDojo(dojo);
   if (!d) notFound();
   const live = d.mode === "live";
@@ -81,9 +81,9 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const prizeIcon = (k: string) => g?.rules.table.find((p) => p.key === k)?.icon ?? "🎁";
   // Side tabs (Sò, 2026-12-08): the quest board and the member's own gacha history.
   const tabs = me && live ? (
-    <nav className="flex gap-1 border-b border-line text-sm" aria-label="Quest page sections">
-      {[{ key: "", label: "Quest board", href: `/d/${dojo}/quests` }, { key: "gacha", label: "Gacha history", href: `/d/${dojo}/quests?tab=gacha` }].map((x) => (
-        <Link key={x.key} href={x.href} aria-current={(tab ?? "") === x.key ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 font-semibold ${(tab ?? "") === x.key ? "border-brand text-ink" : "border-transparent text-ink-soft hover:text-ink"}`}>{x.label}</Link>
+    <nav className="flex gap-1 overflow-x-auto border-b border-line text-sm" aria-label="Quest page sections">
+      {[{ key: "", label: "Quest board", href: `/d/${dojo}/quests` }, { key: "history", label: "My quest history", href: `/d/${dojo}/quests?tab=history` }, { key: "posted", label: "Posting history", href: `/d/${dojo}/quests?tab=posted` }, { key: "gacha", label: "Gacha history", href: `/d/${dojo}/quests?tab=gacha` }].map((x) => (
+        <Link key={x.key} href={x.href} aria-current={(tab ?? "") === x.key ? "page" : undefined} className={`-mb-px shrink-0 border-b-2 px-3 py-2 font-semibold ${(tab ?? "") === x.key ? "border-brand text-ink" : "border-transparent text-ink-soft hover:text-ink"}`}>{x.label}</Link>
       ))}
     </nav>
   ) : null;
@@ -114,6 +114,116 @@ export default async function Quests({ params, searchParams }: { params: Promise
       </div>
     );
   }
+  if ((tab === "history" || tab === "posted") && me && live) {
+    // Quest history (Sò, 2026-12-16): "My quest history" = every quest I took and every quest I posted;
+    // "Posting history" = every quest posted in the club. Quests still waiting for approval or rejected
+    // show only to board members (Level 3+) and their poster.
+    const nm = name;
+    const claimsOf = (id: string) => d.taskClaims.filter((c) => c.taskId === id);
+    const STATUS_TONE: Record<PostedStatus, string> = { waiting: "text-[#A16207]", rejected: "text-shu", open: "text-ok", expired: "text-ink-soft", done: "text-ok", withdrawn: "text-ink-soft", removed: "text-ink-soft" };
+    const seesAll = isLevel3(d.me);
+    const visible = d.tasks.filter((t) => t.approval === "approved" || seesAll || t.posterMember === me);
+    const giver = (t: Task) => `${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "Club"}${t.posterMember ? ` · ${nm(t.posterMember)}` : ""}`;
+    const qLabel = (t: Task) => { const ty = questType(t.category); const sub = questSubtype(t.category, t.subtype); return `${ty.icon} ${ty.label}${sub ? ` · ${sub}` : ""}`; };
+    const postedRows = (list: Task[], showBy: boolean) => (
+      <div className="card overflow-x-auto">
+        <table className="tbl"><thead><tr><th>Posted</th><th>Quest</th>{showBy && <th>Given by</th>}<th className="text-right">Reward</th><th>Status</th><th className="text-right">Taken / done</th><th className="text-right">Paid out</th></tr></thead><tbody>
+          {list.map((t) => {
+            const cl = claimsOf(t.id);
+            const st0 = postedStatus(t, cl, today);
+            const n = postedTally(t, cl);
+            return (
+              <tr key={t.id}>
+                <td className="num whitespace-nowrap text-ink-soft">{t.createdAt.slice(0, 10)}</td>
+                <td><b>{t.title}</b><span className="block text-xs text-ink-soft">{qLabel(t)}{t.category === "bounty" && t.target ? ` · on ${nm(t.target)}` : ""}{isTaikai(t) && t.eventOn ? ` · ${t.eventOn}` : ""}</span></td>
+                {showBy && <td className="whitespace-nowrap text-sm">{giver(t)}</td>}
+                <td className="num whitespace-nowrap text-right">+{fmtNum(t.reward)}{perUnit(t) ? <span className="text-xs text-ink-soft"> / {unitName(t)}</span> : ""}</td>
+                <td className={`whitespace-nowrap text-sm font-semibold ${STATUS_TONE[st0]}`}>{POSTED_STATUS_LABEL[st0]}{n.working > 0 ? <span className="block text-xs font-normal text-ink-soft">{n.working} on it now</span> : null}</td>
+                <td className="num text-right">{n.takers} / {n.done}</td>
+                <td className="num whitespace-nowrap text-right">{n.paid ? `${fmtNum(n.paid)} ${cur}` : "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody></table>
+      </div>
+    );
+    if (tab === "posted") {
+      const byKeys = ["self", "emb", "boa", "bot", "club"] as PostedAs[];
+      const list = visible.filter((t) => (!type || t.category === type) && (!by || t.postedAs === by)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const q = (k: Record<string, string | undefined>) => { const p = new URLSearchParams({ tab: "posted" }); for (const [a, v] of Object.entries({ type, by, ...k })) if (v) p.set(a, v); return `/d/${dojo}/quests?${p}`; };
+      const paidAll = list.reduce((a, t) => a + postedTally(t, claimsOf(t.id)).paid, 0);
+      return (
+        <div className="space-y-6">
+          <h1 className="h-display text-4xl font-semibold">Quest board</h1>
+          {tabs}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="h-display text-2xl font-semibold">Posting history</h2>
+              <span className="text-sm text-ink-soft"><b className="num text-ink">{list.length}</b> quest{list.length === 1 ? "" : "s"} · <b className="num text-ink">{fmtNum(paidAll)} {cur}</b> paid out</span>
+            </div>
+            <p className="text-sm text-ink-soft">Every quest posted in the club, newest first: who gave it, where it stands now, how many members took it and finished it, and what it paid.{seesAll ? " As a board member you also see quests waiting for approval and rejected ones." : ""}</p>
+            <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter by type">
+              <Link className={`btn py-1 ${!type ? "btn-primary" : ""}`} href={q({ type: "" })}>All types</Link>
+              {QUEST_TYPES.map((t) => <Link key={t.key} className="btn py-1" style={type === t.key ? { background: t.band ?? t.color, borderColor: t.color, color: "#fff" } : { borderColor: t.color, color: t.color }} href={q({ type: t.key })}>{t.icon} {t.label}</Link>)}
+            </nav>
+            <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter by giver">
+              <Link className={`btn py-1 ${!by ? "btn-primary" : ""}`} href={q({ by: "" })}>All givers</Link>
+              {byKeys.map((k) => <Link key={k} className={`btn py-1 ${by === k ? "btn-primary" : ""}`} href={q({ by: k })}>{POSTED_AS_LABEL[k]}</Link>)}
+            </nav>
+            {list.length === 0 ? <p className="card p-4 text-sm text-ink-soft">No quests posted{type || by ? " with these filters" : " yet"}.</p> : postedRows(list, true)}
+          </section>
+        </div>
+      );
+    }
+    const STATUS_TAKEN: Record<string, string> = { active: "On it", pending: "Reported, waiting to be confirmed", approved: "Confirmed", rejected: "Not confirmed", abandoned: "Abandoned" };
+    const took = d.taskClaims.filter((c) => c.memberId === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const mine = d.tasks.filter((t) => t.posterMember === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const earned = took.filter((c) => c.status === "approved").reduce((a, c) => { const t = d.tasks.find((x) => x.id === c.taskId); return a + (t ? claimPay(t, c) : 0); }, 0);
+    const penalties = took.reduce((a, c) => a + (c.penalty ?? 0), 0);
+    const gave = mine.reduce((a, t) => a + postedTally(t, claimsOf(t.id)).paid, 0);
+    const stat = (label: string, value: React.ReactNode) => <div className="card p-3"><div className="text-xs uppercase tracking-wider text-ink-soft">{label}</div><div className="num mt-1 text-2xl font-semibold">{value}</div></div>;
+    return (
+      <div className="space-y-6">
+        <h1 className="h-display text-4xl font-semibold">Quest board</h1>
+        {tabs}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {stat("Quests done", took.filter((c) => c.status === "approved").length)}
+          {stat(`Earned (${cur})`, `+${fmtNum(earned)}`)}
+          {stat("Quests posted", mine.length)}
+          {stat(`Paid to others (${cur})`, fmtNum(gave))}
+        </div>
+        <section className="space-y-3">
+          <h2 className="h-display text-2xl font-semibold">Quests I took</h2>
+          {took.length === 0 ? <p className="card p-4 text-sm text-ink-soft">You haven&apos;t taken a quest yet. <Link href={`/d/${dojo}/quests`} className="underline">Pick one from the board</Link>.</p> : (
+            <div className="card overflow-x-auto">
+              <table className="tbl"><thead><tr><th>Taken</th><th>Quest</th><th>Given by</th><th>Status</th><th className="text-right">{cur}</th></tr></thead><tbody>
+                {took.map((c) => {
+                  const t = d.tasks.find((x) => x.id === c.taskId);
+                  const exp = claimExpired(t, c.status, today);
+                  const pay = c.status === "approved" && t ? claimPay(t, c) : 0;
+                  return (
+                    <tr key={c.id}>
+                      <td className="num whitespace-nowrap text-ink-soft">{c.createdAt.slice(0, 10)}</td>
+                      <td><b>{t?.title ?? "Quest"}</b>{t && <span className="block text-xs text-ink-soft">{qLabel(t)}{c.paidUnits ? ` · ${c.paidUnits} × ${fmtNum(t.reward)}` : c.units ? ` · reported ${c.units} ${unitName(t)}${c.units > 1 ? "s" : ""}` : ""}</span>}{c.note && <span className="block text-xs text-ink-soft">“{c.note}”</span>}</td>
+                      <td className="whitespace-nowrap text-sm">{t ? giver(t) : "—"}</td>
+                      <td className="text-sm">{exp ? `On it · tournament day ${t?.eventOn} is over, still reportable` : STATUS_TAKEN[c.status] ?? c.status}{c.decidedAt && !holdsSlot(c.status) ? <span className="num block text-xs text-ink-soft">{c.decidedAt.slice(0, 10)}</span> : null}</td>
+                      <td className={`num whitespace-nowrap text-right font-semibold ${pay ? "text-ok" : c.penalty ? "text-shu" : "text-ink-soft"}`}>{pay ? `+${fmtNum(pay)}` : c.penalty ? `−${fmtNum(c.penalty)}` : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody></table>
+            </div>
+          )}
+          {penalties > 0 && <p className="text-xs text-ink-soft">Abandon charges so far: <b className="num">{fmtNum(penalties)} {cur}</b>.</p>}
+        </section>
+        <section className="space-y-3">
+          <h2 className="h-display text-2xl font-semibold">Quests I posted</h2>
+          <p className="text-sm text-ink-soft">Personal quests and the ones you posted for a board or the club.</p>
+          {mine.length === 0 ? <p className="card p-4 text-sm text-ink-soft">You haven&apos;t posted a quest yet. <Link href={`/d/${dojo}/quests#post`} className="underline">Post one</Link>.</p> : postedRows(mine, false)}
+        </section>
+      </div>
+    );
+  }
   const awaiting = d.tasks.filter((t) => t.approval === "pending");
   const toApprove = live && me ? awaiting.filter(approves) : [];
   const myAwaiting = awaiting.filter((t) => t.posterMember === me && !toApprove.includes(t));
@@ -129,7 +239,6 @@ export default async function Quests({ params, searchParams }: { params: Promise
     ...(isLevel3(d.me) ? [{ key: "club", label: `Club: paid by the house${admin ? "" : "; a board Head, the owner or an admin approves"}` }] : []),
   ];
   const posterName = (t: Task) => (t.posterMember ? name(t.posterMember) : null);
-  const history = me ? d.taskClaims.filter((c) => c.memberId === me && !holdsSlot(c.status)) : [];
   const expiredList = d.tasks.filter((t) => t.active && t.approval === "approved" && taikaiExpired(t, today) && (!type || t.category === type) && ((!!me && t.forMembers.includes(me)) || manages(t)))
     .sort((a, b) => (b.eventOn ?? "").localeCompare(a.eventOn ?? ""));
   const roster = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
@@ -161,7 +270,6 @@ export default async function Quests({ params, searchParams }: { params: Promise
     );
   };
   const hid = (id: string) => (<><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={id} /></>);
-  const STATUS: Record<string, string> = { approved: "Confirmed", rejected: "Not confirmed", abandoned: "Abandoned" };
 
   return (
     <div className="space-y-8">
@@ -356,7 +464,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
       )}
 
       {me && live && (
-        <section className="card space-y-3 p-4">
+        <section id="post" className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
           <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: only fighters with a lower Elo than that player can collect it, the first one whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms. 🎨 Creative quests (artwork for market skins) are posted by the owner or an admin in the <Link className="underline" href={`/d/${dojo}/creative`}>Creative studio</Link>.</p>
           <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} roster={roster} />
@@ -375,19 +483,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
         </section>
       )}
 
-      {history.length > 0 && (
-        <section className="card overflow-x-auto">
-          <h2 className="h-display px-4 pt-4 text-xl font-semibold">My quest history</h2>
-          <table className="tbl mt-2"><tbody>
-            {history.map((c) => (
-              <tr key={c.id}>
-                <td className="num text-ink-soft">{(c.decidedAt ?? c.createdAt).slice(0, 10)}</td>
-                <td>{task(c.taskId)?.title ?? "Quest"}</td>
-                <td>{STATUS[c.status] ?? c.status}{c.status === "approved" ? ` · +${fmtNum(task(c.taskId) ? claimPay(task(c.taskId)!, c) : 0)}${c.paidUnits ? ` (${c.paidUnits} × ${fmtNum(task(c.taskId)?.reward ?? 0)})` : ""}` : ""}{c.penalty ? ` · −${fmtNum(c.penalty)} ${cur}` : ""}</td>
-              </tr>
-            ))}
-          </tbody></table>
-        </section>
+      {me && live && (
+        <p className="text-sm text-ink-soft">Every quest you took or posted is in <Link href={`/d/${dojo}/quests?tab=history`} className="underline">My quest history</Link>; every quest posted in the club is in <Link href={`/d/${dojo}/quests?tab=posted`} className="underline">Posting history</Link>.</p>
       )}
     </div>
   );

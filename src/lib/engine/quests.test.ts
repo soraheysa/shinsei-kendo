@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen, taikaiExpired, claimExpired } from "./quests";
+import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen, taikaiExpired, claimExpired, postedStatus, postedTally } from "./quests";
 
 describe("quests", () => {
   it("abandoning is free 3 times, then 10% of the reward", () => {
@@ -82,5 +82,23 @@ describe("taikai quests", () => {
     expect(taikaiExpired({ category: "chore", eventOn: "2027-01-10" }, "2027-01-11")).toBe(false);
     expect(claimExpired(t, "active", "2027-01-11")).toBe(true);
     expect(claimExpired(t, "pending", "2027-01-11")).toBe(false);
+  });
+});
+
+describe("quest posting history (Sò, 2026-12-16)", () => {
+  const base = { category: "stamina", reward: 20, active: true, approval: "approved", postedAs: "club", escrow: 0, eventOn: null };
+  it("reads the status of a posted quest", () => {
+    expect(postedStatus({ ...base, approval: "pending" }, [], "2026-12-16")).toBe("waiting");
+    expect(postedStatus({ ...base, approval: "rejected", active: false }, [], "2026-12-16")).toBe("rejected");
+    expect(postedStatus(base, [], "2026-12-16")).toBe("open");
+    expect(postedStatus({ ...base, category: "taikai", eventOn: "2026-12-15" }, [], "2026-12-16")).toBe("expired");
+    expect(postedStatus({ ...base, active: false }, [], "2026-12-16")).toBe("removed");
+    expect(postedStatus({ ...base, active: false, postedAs: "self" }, [{ status: "approved", memberId: "a" }], "2026-12-16")).toBe("done");
+    expect(postedStatus({ ...base, active: false, postedAs: "self", escrow: 20 }, [], "2026-12-16")).toBe("withdrawn");
+  });
+  it("tallies takers, completions and payouts (donations per unit)", () => {
+    const claims = [{ status: "approved", memberId: "a" }, { status: "approved", memberId: "a" }, { status: "abandoned", memberId: "b" }, { status: "active", memberId: "c" }];
+    expect(postedTally(base, claims)).toEqual({ takers: 3, done: 2, working: 1, paid: 40 });
+    expect(postedTally({ ...base, category: "donation", reward: 5 }, [{ status: "approved", memberId: "a", paidUnits: 3 }]).paid).toBe(15);
   });
 });
