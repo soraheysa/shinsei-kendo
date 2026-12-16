@@ -471,9 +471,31 @@ function demoData(slug: string): DojoData | null {
 export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => {
   if (!supabaseConfigured()) return demoData(slug);
   const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  return buildDojo(sb, slug, auth.user);
+});
+
+/**
+ * The public ladder teaser (Sò 2026-12-16): signed-out visitors see only the top N by Elo.
+ * Reads with the service key (members are hidden from anon by RLS) and returns nothing but
+ * name, tier and rating, so no other member data leaves the server.
+ */
+export const loadPublicTop = cache(async (slug: string, n = 3): Promise<{ name: string; rating: number; tier: Standing["tier"] }[]> => {
+  if (!supabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return [];
+  const d = await buildDojo(supabaseService(), slug, null);
+  if (!d) return [];
+  const listed = new Set(d.members.filter((m) => isListed(m)).map((m) => m.id));
+  return [...standings(d).values()].filter((r) => listed.has(r.id) && r.matches > 0)
+    .sort((a, b) => b.rating - a.rating).slice(0, n)
+    .map((r) => ({ name: r.name, rating: r.rating, tier: r.tier }));
+});
+
+type Sb = Awaited<ReturnType<typeof supabaseServer>> | ReturnType<typeof supabaseService>;
+
+async function buildDojo(sb: Sb, slug: string, user: { id: string; email?: string } | null): Promise<DojoData | null> {
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
-  const { data: auth } = await sb.auth.getUser();
+  const auth = { user };
   // Whole-table loads page past Supabase's silent 1,000-row cap (balances = sum of every ledger row).
   const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns, eventCheckIns] = await Promise.all([
     allRows((f, t) => sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at").order("id").range(f, t)),
@@ -611,7 +633,7 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
       boards: meRow ? boardRows.filter((b) => b.memberId === meRow.id).map((b) => b.board) : [], bogu: Boolean(meRow?.bogu), recorder: Boolean(meRow?.recorder),
     } : null,
   };
-});
+}
 
 /** Adds defaults introduced later (SHC titles and achievements) to a club's saved list, unless an admin removed them. */
 function withNewDefaults<T extends { key: string }>(saved: T[] | undefined, defaults: T[], retired: string[]): T[] | undefined {
