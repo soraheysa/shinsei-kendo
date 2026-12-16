@@ -473,8 +473,8 @@ function demoData(slug: string): DojoData | null {
 export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => {
   if (!supabaseConfigured()) return demoData(slug);
   const sb = await supabaseServer();
-  const { data: auth } = await sb.auth.getUser();
-  return buildDojo(sb, slug, auth.user);
+  // The auth check and the club lookup run side by side (one round trip less per page).
+  return buildDojo(sb, slug, sb.auth.getUser().then(({ data }) => data.user));
 });
 
 /**
@@ -494,8 +494,10 @@ export const loadPublicTop = cache(async (slug: string, n = 3): Promise<{ name: 
 
 type Sb = Awaited<ReturnType<typeof supabaseServer>> | ReturnType<typeof supabaseService>;
 
-async function buildDojo(sb: Sb, slug: string, user: { id: string; email?: string } | null): Promise<DojoData | null> {
-  const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
+type AuthUser = { id: string; email?: string } | null;
+
+async function buildDojo(sb: Sb, slug: string, userOrPromise: AuthUser | Promise<AuthUser>): Promise<DojoData | null> {
+  const [{ data: dojo }, user] = await Promise.all([sb.from("dojos").select("*").eq("slug", slug).maybeSingle(), Promise.resolve(userOrPromise)]);
   if (!dojo) return null;
   const auth = { user };
   // Whole-table loads page past Supabase's silent 1,000-row cap (balances = sum of every ledger row).
@@ -692,17 +694,31 @@ export function lastActive(d: DojoData): Map<string, string> {
 }
 
 export function balances(d: DojoData): Map<string, number> {
-  const b = new Map<string, number>();
-  for (const l of d.ledger) {
-    if (l.to) b.set(l.to, (b.get(l.to) ?? 0) + l.amount);
-    if (l.from) b.set(l.from, (b.get(l.from) ?? 0) - l.amount);
+  let b = balancesMemo.get(d);
+  if (!b) {
+    b = new Map<string, number>();
+    for (const l of d.ledger) {
+      if (l.to) b.set(l.to, (b.get(l.to) ?? 0) + l.amount);
+      if (l.from) b.set(l.from, (b.get(l.from) ?? 0) - l.amount);
+    }
+    balancesMemo.set(d, b);
   }
-  return b;
+  return new Map(b);
 }
 
+// The full Elo replay and the ledger sum are the heaviest work on a page, and the layout, the page and every
+// plate asked for them again. Compute once per loaded club (one request), hand out a copy of the map.
+const standingsMemo = new WeakMap<DojoData, Map<string, Standing>>();
+const balancesMemo = new WeakMap<DojoData, Map<string, number>>();
+
 export function standings(d: DojoData): Map<string, Standing> {
-  const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, startShc: 0, startRating: m.startRating ?? undefined }));
-  return replay(players, d.matches, d.rules, d.ratingAdjustments);
+  let table = standingsMemo.get(d);
+  if (!table) {
+    const players = d.members.filter((m) => !m.isBank).map((m) => ({ id: m.id, name: m.name, startShc: 0, startRating: m.startRating ?? undefined }));
+    table = replay(players, d.matches, d.rules, d.ratingAdjustments);
+    standingsMemo.set(d, table);
+  }
+  return new Map(table);
 }
 
 /** Everyone fighting in a challenge (both players, or both team lineups). */
