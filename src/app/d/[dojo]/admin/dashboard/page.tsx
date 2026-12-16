@@ -149,6 +149,27 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
       </section>
 
+      <section className="card p-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="h-display text-xl font-semibold">Lifetime value</h2>
+            <p className="text-xs text-ink-soft">Everything a member has earned since joining (stakes, bets, quests, income, gacha prizes, grants…), whatever period is picked above. Opening balances are not counted. Lifetime spent and net are on hover.</p>
+          </div>
+          <p className="text-sm">Average <b className="num">{n1(x.lifetime.avg)}</b> {cur} · median <b className="num">{n1(x.lifetime.median)}</b></p>
+        </div>
+        <ol className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {x.lifetime.top.map((r, i) => {
+            const m = nameOf.get(r.id);
+            return (
+              <li key={r.id} className="flex justify-between gap-2" title={`Lifetime earned ${fmtNum(r.lifeEarned)} · spent ${fmtNum(r.lifeSpent)} · net ${fmtNum(r.lifeEarned - r.lifeSpent)}`}>
+                <span><span className="num text-ink-soft">{i + 1}.</span> {m ? <Link className="hover:underline" href={`/d/${dojo}/p/${m.slug}`}>{r.name}</Link> : r.name}</span>
+                <span className="num"><b>{fmtNum(r.lifeEarned)}</b> <span className="text-ink-soft">· net {r.lifeEarned - r.lifeSpent >= 0 ? "+" : ""}{fmtNum(r.lifeEarned - r.lifeSpent)}</span></span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
       <section className="card overflow-x-auto p-0">
         <div className="flex flex-wrap items-end justify-between gap-2 p-4">
           <div>
@@ -157,8 +178,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           </div>
           <Link className="btn py-1 text-xs" href={href({ all: showAll ? "" : "1" })}>{showAll ? "Top 15" : `Show all ${x.ranking.length}`}</Link>
         </div>
-        <table className="tbl min-w-[860px]">
-          <thead><tr><th>#</th><th>Member</th><th className="text-right">Score</th><th className="text-right">Active days</th><th className="text-right">Bouts</th><th className="text-right">Quests</th><th className="text-right">Check-ins</th><th className="text-right">Bets</th><th className="text-right">Gacha</th><th className="text-right">Earned</th><th className="text-right">Spent</th><th className="text-right">Balance</th><th>Last active</th></tr></thead>
+        <table className="tbl min-w-[940px]">
+          <thead><tr><th>#</th><th>Member</th><th className="text-right">Score</th><th className="text-right">Active days</th><th className="text-right">Bouts</th><th className="text-right">Quests</th><th className="text-right">Check-ins</th><th className="text-right">Bets</th><th className="text-right">Gacha</th><th className="text-right">Earned</th><th className="text-right">Spent</th><th className="text-right">Balance</th><th className="text-right" title="Everything earned since joining, whatever the period (opening balance not counted)">Lifetime value</th><th>Last active</th></tr></thead>
           <tbody>
             {ranking.map((r, i) => {
               const m = nameOf.get(r.id);
@@ -176,6 +197,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
                   <td className="num text-right text-ok">{fmtNum(r.earned)}</td>
                   <td className="num text-right text-shu">{fmtNum(r.spent)}</td>
                   <td className="num text-right">{fmtNum(r.balance)}</td>
+                  <td className="num text-right font-semibold">{fmtNum(r.lifeEarned)}</td>
                   <td className="num whitespace-nowrap text-ink-soft">{r.last ?? "never"}</td>
                 </tr>
               );

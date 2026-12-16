@@ -52,4 +52,12 @@ describe("dashboard", () => {
     expect(d.atRisk.map((r) => r.id)).toEqual(["c"]);
     expect(d.series).toHaveLength(16);
   });
+
+  it("lifetime value ignores the period", () => {
+    const narrow = dashboard({ moves, wallets: new Set([bank]), people, actions, from: "2026-12-12", to: "2026-12-16", today: "2026-12-16" });
+    const b = narrow.ranking.find((r) => r.id === "b")!;
+    expect(b).toMatchObject({ earned: 0, lifeEarned: 120, lifeSpent: 10 });
+    expect(narrow.lifetime.top[0].id).toBe("b");
+    expect(narrow.lifetime.avg).toBeCloseTo(220 / 3);
+  });
 });

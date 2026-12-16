@@ -177,7 +177,7 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - **Activity dashboard** (Sò 2026-12-16, `engine/dashboard.ts`, page `admin/dashboard`, no SQL): owner/admin/EMB. Period 7/30/90 days,
   semester, all. SHC volume (vs previous period), daily volume + daily active charts, volume by type, money flow (faucets/sinks/
   member-to-member, minted/burned, wallet balances), wealth spread (top 10% share, Gini, median), average earned, 7/14/30-day actives,
-  activity mix, active ranking (score: bout/quest 3, check-ins 2, bet/gacha/market/transfer 1; my weights), going-quiet list.
+  lifetime value per member (all-time earned excl. opening, top 10 + column), activity mix, active ranking (score: bout/quest 3, check-ins 2, bet/gacha/market/transfer 1; my weights), going-quiet list.
 - **Semester recap** (Sò 2026-12-16, `engine/recap.ts`, `lib/recapData.ts`, page `me/recap`, PNG `me/recap/card`): own recap per
   semester (bouts, Elo change, best win = lowest-chance win, rival, ippon, check-ins, SHC in/out, medals) + share card.
   Season reset sends everyone an Inbox/push note linking to it.
