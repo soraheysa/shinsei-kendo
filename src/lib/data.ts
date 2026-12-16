@@ -474,7 +474,12 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   if (!supabaseConfigured()) return demoData(slug);
   const sb = await supabaseServer();
   // The auth check and the club lookup run side by side (one round trip less per page).
-  return buildDojo(sb, slug, sb.auth.getUser().then(({ data }) => data.user));
+  // getClaims() verifies the sign-in token locally with Supabase's cached public key (no Auth server trip;
+  // Sò 2026-12-16 speed pass). Old shared-secret projects fall back to asking the Auth server.
+  return buildDojo(sb, slug, sb.auth.getClaims().then(({ data }) => {
+    const c = data?.claims;
+    return c?.sub ? { id: c.sub, email: typeof c.email === "string" ? c.email : undefined } : null;
+  }));
 });
 
 /**

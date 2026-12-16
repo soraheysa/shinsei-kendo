@@ -199,6 +199,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
   production = `main`, https://shinsei-challengers.vercel.app, functions region hnd1.
 - Supabase project `kvjdiykdtulfyjwtqsim` (ap-northeast-1). Default mailer only reaches team
   members; custom SMTP needed for bulk mail.
+- **Speed (Sò 2026-12-16):** `d/[dojo]/loading.tsx` shows a skeleton + top bar the instant a link is tapped (keep it;
+  without it a tap looks frozen until loadDojo finishes). Use `<Link>` for internal pages, never `<a>` (full reload).
+  Middleware and loadDojo read the user with `auth.getClaims()` (local JWT check), not `getUser()`; a must_change_password
+  token is confirmed with getUser. `staleTimes.dynamic = 30` in next.config: revisits within 30 s come from the client cache.
 - PWA: `public/sw.js` caches only `/_next/static`, `/brand`, `/icons`; bump `VERSION` to purge.
   Fixed overlays must sit above z-30 (phone tab bar).
   Pull to refresh (`components/PullToRefresh.tsx`) runs only in the installed app, at scroll top, never from
