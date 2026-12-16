@@ -112,8 +112,17 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
   );
 }
 
-export function PickQuest({ dojo, task, disabled, reason }: { dojo: string; task: string; disabled?: boolean; reason?: string | null }) {
+export function PickQuest({ dojo, task, disabled, reason, compact }: { dojo: string; task: string; disabled?: boolean; reason?: string | null; compact?: boolean }) {
   const [state, action, pending] = useActionState(pickQuest, {} as S);
+  // Home page row (Sò 2026-12-16): a small "Take" button; errors show as its tooltip-sized line.
+  if (compact) return (
+    <form action={action} className="shrink-0 text-right">
+      <input type="hidden" name="dojo" value={dojo} />
+      <input type="hidden" name="task" value={task} />
+      <button className="btn btn-primary px-3 py-1 text-sm" disabled={pending || disabled || Boolean(state.ok)}>{state.ok ? "Taken ✓" : pending ? "Taking…" : "Take"}</button>
+      {state.error && <p className="max-w-40 text-xs text-shu">{state.error}</p>}
+    </form>
+  );
   return (
     <form action={action} className="space-y-1">
       <input type="hidden" name="dojo" value={dojo} />
