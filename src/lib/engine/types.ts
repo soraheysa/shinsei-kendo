@@ -181,4 +181,10 @@ export interface RuleSet {
   retiredDefaults?: string[];
   /** Links and small extras edited from the admin desk. */
   extras?: { kendoGameUrl?: string | null; kendoGameNote?: string | null };
+  /** Terms & Charter page text edited at admin/terms (Sò 2026-12-16). Missing fields fall back to lib/charter.ts. */
+  terms?: {
+    appMd?: string; charterMd?: string;
+    meta?: { title?: string; titleVi?: string; version?: string; status?: string; effective?: string };
+    updatedAt?: string; updatedBy?: string;
+  };
 }

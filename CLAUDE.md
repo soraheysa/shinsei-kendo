@@ -53,7 +53,7 @@ Keep Next.js on a patched version (Vercel blocks CVE-2025-66478 builds).
 src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   actions.ts               ALL server actions (grep, don't read whole)
   layout.tsx               desktop nav (`nav` array) + phone tab bar
-  admin/                   panel (section jump bar), events (event + activity types editor), members = Membership (add + approve, directory with
+  admin/                   panel (section jump bar), terms (Terms & Charter editor), events (event + activity types editor), members = Membership (add + approve, directory with
                            Access/Edit profile/Remove per row), members/[id], transactions (+ /export CSV),
                            market, modifiers, ranks, season, bogu
   challenges/ (MatchMaker) quests/ (+ gacha/ admin rate table) wallet/ shop/ guild/ boards/ inbox/
@@ -153,8 +153,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   result (bands are placeholders) and prefills ResultsForm; candidate sees own averages + comments after approval. Host can be a board (details.hostBoard emb/boa/bot/club):
   every seat of that board (club = L1/L2) manages it; hostMember = person in charge. Activity kind can be several (comma list).
 - **Terms & Charter** (Sò 2026-12-16, `lib/charter.ts`, page `terms/`, public): Part 1 app terms (draft, Sò to confirm),
-  Part 2 = full Club Charter v2.0 (adopted 14 May 2026) as a markdown string. Linked from footer, More menu, join consent.
-  Charter amendments: replace CHARTER_MD and bump CHARTER_META.
+  Part 2 = full Club Charter v2.0 (adopted 14 May 2026). Linked from footer, More menu, join consent. Part 1 approved by Sò.
+  Live text is edited by owner/admin at admin/terms (rules.terms, no SQL, live preview); blank = built-in copy in charter.ts.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
