@@ -5,7 +5,7 @@ import {
   activityKindOf, activitySpan, checkInState, daysBetween, addDays, directionsUrl, eventBudget, eventHeads, eventSpan, examProblem, examTargetLabel,
   googleCalendarUrl, KYU_GROUP, kyuResultLabel, myEstimate, placeUrl, vietQrUrl, vnd,
 } from "@/lib/engine/events";
-import { questType } from "@/lib/engine/quests";
+import { questType, taikaiExpired } from "@/lib/engine/quests";
 import { sheetFor, suggest, tally } from "@/lib/engine/grading";
 import { clubToday } from "@/lib/engine/semester";
 import {
@@ -199,7 +199,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             <div className="pt-1">
               <div className="mb-1 text-xs text-ink-soft">Link a {kind === "taikai" ? "Taikai" : "club"} quest so attendees earn {d.dojo.currency}. <Link className="underline" href={`/d/${dojo}/quests`}>Post one on Quests</Link> first if needed.</div>
               <LinkQuestForm dojo={dojo} eventId={e.id} linked={e.linkedTask}
-                quests={d.tasks.filter((t) => t.approval === "approved" && t.active && (taikaiKind ? t.category === "taikai" : t.postedAs !== "personal")).map((t) => ({ id: t.id, label: `${questType(t.category).icon} ${t.title} (${t.reward} ${d.dojo.currency})` }))} />
+                quests={d.tasks.filter((t) => t.approval === "approved" && t.active && !taikaiExpired(t, clubToday()) && (taikaiKind ? t.category === "taikai" : t.postedAs !== "personal")).map((t) => ({ id: t.id, label: `${questType(t.category).icon} ${t.title} (${t.reward} ${d.dojo.currency})` }))} />
             </div>
           )}
         </section>

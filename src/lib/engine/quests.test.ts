@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen } from "./quests";
+import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen, taikaiExpired, claimExpired } from "./quests";
 
 describe("quests", () => {
   it("abandoning is free 3 times, then 10% of the reward", () => {
@@ -73,5 +73,14 @@ describe("taikai quests", () => {
     expect(taikaiOpen({ eventOn: "2027-01-10" }, "2027-01-09")).toBe(false);
     expect(taikaiOpen({ eventOn: "2027-01-10" }, "2027-01-10")).toBe(true);
     expect(taikaiOpen({ eventOn: null }, "2026-12-05")).toBe(true);
+  });
+  it("expires after the tournament day", () => {
+    const t = { category: "taikai", eventOn: "2027-01-10" };
+    expect(taikaiExpired(t, "2027-01-10")).toBe(false);
+    expect(taikaiExpired(t, "2027-01-11")).toBe(true);
+    expect(taikaiExpired({ category: "taikai", eventOn: null }, "2030-01-01")).toBe(false);
+    expect(taikaiExpired({ category: "chore", eventOn: "2027-01-10" }, "2027-01-11")).toBe(false);
+    expect(claimExpired(t, "active", "2027-01-11")).toBe(true);
+    expect(claimExpired(t, "pending", "2027-01-11")).toBe(false);
   });
 });
