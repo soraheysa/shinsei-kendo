@@ -23,6 +23,7 @@ create table if not exists public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   dojo_id uuid not null references public.dojos(id) on delete cascade,
   member_id uuid not null references public.members(id) on delete cascade,
+  profile_id uuid not null references auth.users(id) on delete cascade,
   endpoint text not null unique,
   p256dh text not null,
   auth text not null,
@@ -30,7 +31,7 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now(),
   last_ok_at timestamptz
 );
-create index if not exists push_subscriptions_member on public.push_subscriptions (member_id);
+create index if not exists push_subscriptions_profile on public.push_subscriptions (profile_id);
 
 alter table public.push_subscriptions enable row level security;
 revoke all on public.push_subscriptions from anon, authenticated;
