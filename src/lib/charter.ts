@@ -1,6 +1,6 @@
 // Club Charter and app terms shown at /d/[dojo]/terms (Sò 2026-12-16).
 // Source: "RMIT Shinsei Club Charter - Revised 05/2026" (Google Drive), v2.0, adopted 14 May 2026.
-// When the BoA amends the Charter, replace CHARTER_MD and bump CHARTER_META.
+// This is the built-in copy. Owner/admins edit the live text at admin/terms (stored in rules.terms).
 // Format: "## " article, "### " section, "#### " sub-section, "- " bullet, "  - " sub-bullet,
 // blank line between blocks, everything else is a paragraph.
 
@@ -715,6 +715,24 @@ In the event of dissolution of the Club, the following procedures shall apply:
 - All financial obligations of the Club shall be settled prior to dissolution.
 - The dissolution process shall comply with all applicable regulations set by RMIT University.
 `;
+
+export type CharterMeta = typeof CHARTER_META;
+type StoredTerms = { appMd?: string; charterMd?: string; meta?: Partial<CharterMeta>; updatedAt?: string; updatedBy?: string } | undefined;
+
+/** The text to show: what admins saved in rules.terms, else the built-in copy above. */
+export function termsOf(stored: StoredTerms) {
+  const pick = (v: string | undefined, def: string) => (v && v.trim() ? v : def);
+  const m = stored?.meta ?? {};
+  return {
+    appMd: pick(stored?.appMd, APP_TERMS_MD),
+    charterMd: pick(stored?.charterMd, CHARTER_MD),
+    meta: {
+      title: pick(m.title, CHARTER_META.title), titleVi: pick(m.titleVi, CHARTER_META.titleVi), version: pick(m.version, CHARTER_META.version),
+      status: pick(m.status, CHARTER_META.status), effective: pick(m.effective, CHARTER_META.effective),
+    },
+    updatedAt: stored?.updatedAt, updatedBy: stored?.updatedBy,
+  };
+}
 
 export type Block =
   | { kind: "h2" | "h3" | "h4" | "p"; text: string; id?: string }
