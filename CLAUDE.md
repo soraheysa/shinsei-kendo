@@ -163,6 +163,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   `notify(svc, rows)` (never insert into notifications directly), which also web-pushes it to the member's devices (sent after
   the response). Members turn it on per device on Inbox or My profile; iPhone needs the Home Screen app. sw.js handles push +
   click. VAPID keys are Vercel env vars (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`).
+- **Semester recap** (Sò 2026-12-16, `engine/recap.ts`, `lib/recapData.ts`, page `me/recap`, PNG `me/recap/card`): own recap per
+  semester (bouts, Elo change, best win = lowest-chance win, rival, ippon, check-ins, SHC in/out, medals) + share card.
+  Season reset sends everyone an Inbox/push note linking to it.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
