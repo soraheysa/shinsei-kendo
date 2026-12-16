@@ -17,7 +17,7 @@ import { challengeForecast } from "@/lib/challengeEstimate";
 import { CHALLENGE_KINDS, challengeKind } from "@/lib/engine/challengeKind";
 import { WinBar } from "./shiai/live/shared";
 import { BetForm } from "./challenges/forms";
-import { CheckInButton } from "./practice/forms";
+import { CheckInButton } from "./admin/practice/forms";
 import { GachaCard } from "@/components/Gacha";
 import { dateRange } from "./events/util";
 import { LadderView, PublicLadder } from "./ladder/LadderView";
@@ -62,7 +62,7 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
       ? { key: "practice", done: true, title: "Checked in to practice", note: `Today, ${w.start}–${w.end}` }
       : w.open
         ? { key: "practice", done: false, title: "Check in to practice", note: `Open until ${w.end}`, action: <CheckInButton dojo={dojo} /> }
-        : { key: "practice", done: false, title: "Practice check-in", note: w.reason === "off" ? "No practice today (off day)." : w.reason === "before" ? `Opens today at ${w.start}.` : w.reason === "after" ? "Today's practice is over." : "No practice today.", action: <Link href={`${base}/practice`} className="btn">Schedule</Link> });
+        : { key: "practice", done: false, title: "Practice check-in", note: w.reason === "off" ? "No practice today (off day)." : w.reason === "before" ? `Opens today at ${w.start}.` : w.reason === "after" ? "Today's practice is over." : "No practice today." });
   }
   const gachaNeed = g ? Math.max(g.rules.minBalance, worstCase(g.rules.table, g.rules.cost)) : 0;
   if (g?.ready && g.rules.enabled) {
