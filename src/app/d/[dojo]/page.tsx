@@ -19,6 +19,8 @@ import { WinBar } from "./shiai/live/shared";
 import { BetForm } from "./challenges/forms";
 import { CheckInButton } from "./admin/practice/forms";
 import { GachaCard } from "@/components/Gacha";
+import { TodoCarousel } from "@/components/TodoCarousel";
+import { PickQuest } from "./quests/forms";
 import { dateRange } from "./events/util";
 import { LadderView, PublicLadder } from "./ladder/LadderView";
 
@@ -53,7 +55,7 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
   const [g, ev, tr] = await Promise.all([live ? loadGacha(d) : null, loadEvents(d), mine?.bogu && live ? loadTraining(d, today) : null]);
 
   // ---------- To do ----------
-  type Todo = { key: string; done: boolean; title: string; note?: string; action?: React.ReactNode };
+  type Todo = { key: string; done: boolean; title: string; note?: string; action?: React.ReactNode; slide?: React.ReactNode };
   const todos: Todo[] = [];
   const practice = live ? myPractice(d, now) : null;
   if (practice?.ready && (practice.checkedIn || practice.window.open || practice.window.reason !== "not_today")) {
@@ -61,14 +63,16 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
     todos.push(practice.checkedIn
       ? { key: "practice", done: true, title: "Checked in to practice", note: `Today, ${w.start}–${w.end}` }
       : w.open
-        ? { key: "practice", done: false, title: "Check in to practice", note: `Open until ${w.end}`, action: <CheckInButton dojo={dojo} /> }
+        ? { key: "practice", done: false, title: "Check in to practice", note: `Open until ${w.end}`, action: <CheckInButton dojo={dojo} />,
+            slide: <SlideCard band="Practice is on" title="Check in to practice" text={`Tap to check in. Open until ${w.end}. Checking in counts as activity, so your ${cur} won't decay.`}><CheckInButton dojo={dojo} big /></SlideCard> }
         : { key: "practice", done: false, title: "Practice check-in", note: w.reason === "off" ? "No practice today (off day)." : w.reason === "before" ? `Opens today at ${w.start}.` : w.reason === "after" ? "Today's practice is over." : "No practice today." });
   }
   const gachaNeed = g ? Math.max(g.rules.minBalance, worstCase(g.rules.table, g.rules.cost)) : 0;
   if (g?.ready && g.rules.enabled) {
     todos.push(g.todayPull
       ? { key: "gacha", done: true, title: "Daily gacha pulled", note: `${g.todayPull.prizeLabel}. Next pull tomorrow.` }
-      : { key: "gacha", done: false, title: "Pull today's gacha", note: myBal < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} to pull.` : `${g.rules.cost} ${cur} a pull, once a day.`, action: <a href="#gacha" className="btn btn-primary">Pull</a> });
+      : { key: "gacha", done: false, title: "Pull today's gacha", note: myBal < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} to pull.` : `${g.rules.cost} ${cur} a pull, once a day.`,
+          slide: <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={myBal >= gachaNeed} why={myBal < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} in your wallet to pull.` : null} pulled={false} /> });
   }
   // Special training this week (bogu only): confirm, then check in when it opens.
   if (tr?.ready) {
@@ -77,13 +81,20 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
       const win = checkInWindow(s, now, tr.rules);
       const when = `${s.heldOn} ${s.startsAt.slice(0, 5)}–${s.endsAt.slice(0, 5)}`;
       if (a?.checkedInAt) todos.push({ key: `tr-${s.id}`, done: true, title: `Checked in: ${s.title}`, note: when });
-      else if (win === "open") todos.push({ key: `tr-${s.id}`, done: false, title: `Check in: ${s.title}`, note: when, action: <Link href={`${base}/training`} className="btn btn-primary">Check in</Link> });
-      else if (win === "early") todos.push({ key: `tr-${s.id}`, done: !!a?.confirmedAt, title: a?.confirmedAt ? `Confirmed: ${s.title}` : `Confirm special training: ${s.title}`, note: when, action: a?.confirmedAt ? undefined : <Link href={`${base}/training`} className="btn">Confirm</Link> });
+      else if (win === "open") todos.push({ key: `tr-${s.id}`, done: false, title: `Check in: ${s.title}`, note: when, action: <Link href={`${base}/training`} className="btn btn-primary">Check in</Link>,
+        slide: <SlideCard band="Special training" title={`Check in: ${s.title}`} text={`${when}${s.place ? ` · ${s.place}` : ""}. Check in more than ${tr.rules.lateAfterMin} minutes after the start counts as late.`}><Link href={`${base}/training`} className="btn btn-primary px-6 py-3 text-base">Check in</Link></SlideCard> });
+      else if (win === "early") todos.push({ key: `tr-${s.id}`, done: !!a?.confirmedAt, title: a?.confirmedAt ? `Confirmed: ${s.title}` : `Confirm special training: ${s.title}`, note: when, action: a?.confirmedAt ? undefined : <Link href={`${base}/training`} className="btn">Confirm</Link>,
+        slide: a?.confirmedAt ? undefined : <SlideCard band="Special training" title={`Confirm: ${s.title}`} text={`${when}${s.place ? ` · ${s.place}` : ""}. Confirm if you're coming; confirmed members who miss it are fined.`}><Link href={`${base}/training`} className="btn btn-primary px-6 py-3 text-base">Confirm</Link></SlideCard> });
     }
   }
   const incoming = d.challenges.filter((c) => c.status === "pending" && (c.team ? challengeFighters(c).includes(me) && !c.accepts?.[me] : c.opponent === me));
-  if (incoming.length) todos.push({ key: "challenges", done: false, title: `Answer ${incoming.length} challenge${incoming.length === 1 ? "" : "s"}`, note: incoming.slice(0, 3).map((c) => `from ${name(c.challenger)}`).join(", "), action: <Link href={`${base}/challenges`} className="btn">Open</Link> });
+  if (incoming.length) todos.push({ key: "challenges", done: false, title: `Answer ${incoming.length} challenge${incoming.length === 1 ? "" : "s"}`, note: incoming.slice(0, 3).map((c) => `from ${name(c.challenger)}`).join(", "), action: <Link href={`${base}/challenges`} className="btn">Open</Link>,
+    slide: <SlideCard band="Challenges" title={`${incoming.length} challenge${incoming.length === 1 ? "" : "s"} waiting for you`} text={incoming.slice(0, 3).map((c) => `From ${name(c.challenger)}${c.stake ? `, stake ${fmtNum(c.stake)} ${cur}` : ""}`).join(" · ")}><Link href={`${base}/challenges`} className="btn btn-primary px-6 py-3 text-base">Answer</Link></SlideCard> });
   const doneCount = todos.filter((t) => t.done).length;
+  // The right-hand card (Sò 2026-12-16): one slide per thing left to do, check-in first, then gacha, then the rest.
+  const PRIORITY = ["practice", "gacha"];
+  const prio = (k: string) => { const i = PRIORITY.indexOf(k); return i < 0 ? PRIORITY.length : i; };
+  const slides = todos.filter((t) => !t.done && t.slide).sort((a, b) => prio(a.key) - prio(b.key)).map((t) => ({ key: t.key, label: t.title, node: t.slide }));
 
   // ---------- Events ----------
   const endOf = (e: ClubEvent) => eventSpan(e.startsOn, e.endsOn, ev.activities.filter((a) => a.eventId === e.id));
@@ -148,10 +159,10 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
           )}
         </section>
 
-        {/* Gacha card, so the pull happens right here */}
-        {g?.ready && g.rules.enabled ? (
-          <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={myBal >= gachaNeed} why={myBal < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} in your wallet to pull.` : null} pulled={!!g.todayPull} />
-        ) : <div className="hidden lg:block" />}
+        {/* What's left to do, one swipeable slide each */}
+        <TodoCarousel slides={slides} empty={
+          <SlideCard band="Today" title={todos.length ? "All done for today ✓" : "Nothing to do right now"} text={todos.length ? "Nice work. Check the quests and bouts below, or come back tomorrow." : "Your check-in, gacha and other to-dos show up here."} />
+        } />
       </div>
 
       {/* Events */}
@@ -208,10 +219,11 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
             )}
           </div>
           <div className="card p-4">
-            <h3 className="font-semibold">New on the board</h3>
+            <div className="flex items-baseline justify-between gap-2"><h3 className="font-semibold">New on the board</h3>{used >= MAX_ACTIVE_QUESTS && <span className="text-xs text-ink-soft">All slots full: finish one to take another</span>}</div>
             {openQuests.length === 0 ? <p className="mt-2 text-sm text-ink-soft">No open quests right now.</p> : (
               <ul className="mt-2 divide-y divide-line">
-                {openQuests.map((t) => <QuestRow key={t.id} t={t} cur={cur} href={`${base}/quests?type=${t.category}`} />)}
+                {openQuests.map((t) => <QuestRow key={t.id} t={t} cur={cur} href={`${base}/quests?type=${t.category}`}
+                  take={live && t.category !== "bounty" && t.category !== "creative" ? <PickQuest dojo={dojo} task={t.id} compact disabled={!isTaikai(t) && used >= MAX_ACTIVE_QUESTS} /> : null} />)}
               </ul>
             )}
           </div>
@@ -268,12 +280,12 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
   );
 }
 
-function QuestRow({ t, cur, href, status }: { t: Task; cur: string; href: string; status?: string }) {
+function QuestRow({ t, cur, href, status, take }: { t: Task; cur: string; href: string; status?: string; take?: React.ReactNode }) {
   const ty = questType(t.category);
   const sub = questSubtype(t.category, t.subtype);
   return (
-    <li>
-      <Link href={href} className="flex items-center gap-3 py-2.5 hover:opacity-80">
+    <li className="flex items-center gap-2">
+      <Link href={href} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 hover:opacity-80">
         <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg" style={{ background: `color-mix(in srgb, ${ty.color} 18%, transparent)` }}>{ty.icon}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{t.title}</div>
@@ -281,6 +293,21 @@ function QuestRow({ t, cur, href, status }: { t: Task; cur: string; href: string
         </div>
         <span className="num shrink-0 text-sm font-bold text-shu">+{fmtNum(t.reward)} <span className="text-[10px]">{cur}{perUnit(t) ? ` / ${unitName(t)}` : ""}</span></span>
       </Link>
+      {take}
     </li>
+  );
+}
+
+/** One slide of the home to-do card: brand band, a short line and one big action. */
+function SlideCard({ band, title, text, children }: { band: string; title: string; text?: string; children?: React.ReactNode }) {
+  return (
+    <section className="card flex flex-col overflow-hidden">
+      <div className="brand-band px-4 py-2 text-sm font-semibold text-white">{band}</div>
+      <div className="flex flex-1 flex-col justify-center gap-3 p-5">
+        <p className="h-display text-xl font-semibold">{title}</p>
+        {text && <p className="text-sm text-ink-soft">{text}</p>}
+        {children && <div>{children}</div>}
+      </div>
+    </section>
   );
 }
