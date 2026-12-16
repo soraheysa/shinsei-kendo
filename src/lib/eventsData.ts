@@ -5,6 +5,7 @@
 import { can, isAdmin, isLevel3, type DojoData } from "./data";
 import { eventRules, typeOf, type CostMode, type EventKind, type KyuResult, type EventRules, type EventTypeDef, type RsvpLite } from "./engine/events";
 import { canExamine, type ScoreSheet } from "./engine/grading";
+import { allRows } from "./allRows";
 import { supabaseConfigured, supabaseService } from "./supabase/server";
 
 export interface ClubEvent {
@@ -91,7 +92,7 @@ export async function loadEvents(d: DojoData, opts: { id?: string; all?: boolean
   if (!ids.length) return { ...empty, ready: true };
   const [a, r, o] = await Promise.all([
     svc.from("event_activities").select("*").in("event_id", ids).order("day_no").order("starts_at", { nullsFirst: true }).order("created_at"),
-    svc.from("event_rsvps").select("*").in("event_id", ids).order("created_at"),
+    allRows((f, t) => svc.from("event_rsvps").select("*").in("event_id", ids).order("created_at").order("id").range(f, t)),
     svc.from("event_date_options").select("*, event_date_votes(member_id)").in("event_id", ids).order("starts_on"),
   ]);
   return {
