@@ -63,6 +63,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             ["#tools", "Settings & tools"],
           ].filter(([, l]) => l).map(([h, l]) => <a key={h} href={h!} className="rounded-full border border-line px-3 py-1 hover:bg-washi">{l}</a>)}
           {isPublisher(d) && <Link href={`/d/${dojo}/admin/events`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Event types →</Link>}
+          {(isAdmin || emb) && <Link href={`/d/${dojo}/admin/dashboard`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Activity dashboard →</Link>}
           {(isAdmin || emb) && <Link href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</Link>}
           {canManagePractice(d) && <Link href={`/d/${dojo}/admin/practice`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Practice schedule →</Link>}
         </nav>
@@ -278,6 +279,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
       <section id="tools" className="card p-4">
         <h2 className="h-display text-xl font-semibold">Settings &amp; tools</h2>
         <div className="mt-3 flex flex-wrap gap-2">
+          {(isAdmin || emb) && <Link className="btn" href={`/d/${dojo}/admin/dashboard`}>Activity dashboard</Link>}
           {(isAdmin || emb) && <Link className="btn" href={`/d/${dojo}/admin/transactions`}>Transaction history</Link>}
           {canShc && <Link className="btn" href={`/d/${dojo}/admin/market`}>Market prices</Link>}
           <Link className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</Link>
