@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { RegisterSW } from "@/components/RegisterSW";
+import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -32,6 +33,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {children}
         <RegisterSW />
         <PullToRefresh />
+        {/* Vercel Web Analytics (turned on 2026-12-16): cookieless page views, served by Vercel itself. */}
+        {process.env.VERCEL && <Script src="/_vercel/insights/script.js" strategy="afterInteractive" />}
       </body>
     </html>
   );

@@ -1,7 +1,8 @@
 import { lookOf } from "@/lib/skinData";
 import { fmtElo } from "@/lib/format";
 import { notFound } from "next/navigation";
-import { balances, fmtNum, loadDojo, standings, isListed, titleOf, materialOf } from "@/lib/data";
+import Link from "next/link";
+import { balances, fmtNum, loadDojo, loadPublicTop, standings, isListed, titleOf, materialOf } from "@/lib/data";
 import { PlayerLink, Stat, TierBadge } from "@/components/ui";
 import { plateFor } from "@/lib/plateData";
 
@@ -11,6 +12,8 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
   const { dojo } = await params;
   const d = await loadDojo(dojo);
   if (!d) notFound();
+  // Signed-out visitors (and logins that aren't members) can't read members under RLS: show the top 3 and ask them to sign in.
+  if (d.mode === "live" && !d.me?.memberId) return <PublicLadder dojo={dojo} top={await loadPublicTop(dojo, 3)} signedIn={Boolean(d.me)} />;
   const table = standings(d);
   const plate = (id: string) => plateFor(d, id, table);
   const bal = balances(d);
@@ -109,6 +112,42 @@ export default async function Ladder({ params }: { params: Promise<{ dojo: strin
           </table>
         </section>
       </div>
+    </div>
+  );
+}
+
+function PublicLadder({ dojo, top, signedIn }: { dojo: string; top: Awaited<ReturnType<typeof loadPublicTop>>; signedIn: boolean }) {
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="h-display text-4xl font-semibold">The Ladder</h1>
+        <p className="mt-2 text-ink-soft">Official rank is the Kendo Elo rating. Here are the top three right now.</p>
+      </div>
+      {top.length ? (
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {top.map((r, i) => (
+            <li key={r.name + i} className="card flex items-center gap-3 p-4">
+              <span className="h-display text-3xl text-ink-soft">{ROMAN[i]}</span>
+              <div className="min-w-0">
+                <div className="truncate font-semibold">{r.name}</div>
+                <div className="mt-1 flex items-center gap-2"><TierBadge tier={r.tier} small /><span className="num text-sm font-semibold">{fmtElo(r.rating)} Elo</span></div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <section className="card p-6 text-center">
+        <h2 className="h-display text-2xl font-semibold">See the whole ladder</h2>
+        <p className="mt-2 text-sm text-ink-soft">The full rank list, SHC rich list, ippon leaders and every player profile are for club members.</p>
+        {signedIn ? (
+          <div className="mt-4"><Link href={`/d/${dojo}/join`} className="btn btn-primary">Apply to join</Link></div>
+        ) : (
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Link href={`/login?next=/d/${dojo}`} className="btn btn-primary">Sign in to see all of the ladder</Link>
+            <Link href={`/login?mode=join&next=/d/${dojo}/join`} className="btn">Join Shinsei Challengers</Link>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
