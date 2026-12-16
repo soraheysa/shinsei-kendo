@@ -102,3 +102,32 @@ export function bountyCollector(
 export function bountyEligible(hunterElo: number, targetElo: number): boolean {
   return Math.round(hunterElo) < Math.round(targetElo);
 }
+
+/**
+ * Quest posting history (Sò, 2026-12-16): where a posted quest stands now, and what it paid out.
+ * Status: waiting (for board approval), rejected, open (on the board), expired (taikai day over),
+ * done (a personal quest paid and closed itself), withdrawn (personal, taken off by the poster), removed (taken off by the board).
+ */
+export type PostedStatus = "waiting" | "rejected" | "open" | "expired" | "done" | "withdrawn" | "removed";
+export const POSTED_STATUS_LABEL: Record<PostedStatus, string> = {
+  waiting: "Waiting for approval", rejected: "Rejected", open: "On the board", expired: "Expired", done: "Completed", withdrawn: "Withdrawn", removed: "Taken off",
+};
+export interface PostedQuest { category: string; reward: number; active: boolean; approval: string; postedAs: string; escrow: number; eventOn?: string | null }
+export interface QuestClaimLite { status: string; memberId: string; units?: number | null; paidUnits?: number | null }
+export function postedStatus(t: PostedQuest, claims: QuestClaimLite[], today: string): PostedStatus {
+  if (t.approval === "pending") return "waiting";
+  if (t.approval === "rejected") return "rejected";
+  if (t.active) return taikaiExpired(t, today) ? "expired" : "open";
+  if (t.postedAs === "self") return claims.some((c) => c.status === "approved") && t.escrow === 0 ? "done" : "withdrawn";
+  return "removed";
+}
+/** Takers (members who ever took it, abandoned included), confirmed completions, and SHC paid out. */
+export function postedTally(t: PostedQuest, claims: QuestClaimLite[]) {
+  const ok = claims.filter((c) => c.status === "approved");
+  return {
+    takers: new Set(claims.map((c) => c.memberId)).size,
+    done: ok.length,
+    working: claims.filter((c) => holdsSlot(c.status)).length,
+    paid: ok.reduce((a, c) => a + claimPay(t, c), 0),
+  };
+}
