@@ -178,7 +178,7 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - 0030 coach remarks (sql-setup/31) written 2026-12-11, see memory `shinsei-coach-remarks` for whether it ran.
 - 0031 events (sql-setup/32) written and run 2026-12-15.
 - 0032 exam grading scores (sql-setup/33) written 2026-12-15, see memory `shinsei-events` for whether it ran.
-- 0033 practice check-in + push subscriptions (sql-setup/34) written 2026-12-16; ask Sò whether it ran.
+- 0033 practice check-in + push subscriptions (sql-setup/34) written and run 2026-12-16 (tables checked).
 - Next new migration: **0034_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/35_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
