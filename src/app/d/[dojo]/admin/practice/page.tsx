@@ -4,6 +4,7 @@ import { loadDojo } from "@/lib/data";
 import { cancelledDays, DAY_NAMES, nextPractice } from "@/lib/engine/practice";
 import { canManagePractice, myPractice, practiceRulesOf } from "@/lib/practiceData";
 import { Notice } from "@/components/ui";
+import { isOfficial } from "@/lib/data";
 import { CheckInButton, OffDaysForm, RemoveOff, ScheduleForm } from "./forms";
 
 const dayLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -15,21 +16,23 @@ export default async function Practice({ params }: { params: Promise<{ dojo: str
   if (!d) notFound();
   const rules = practiceRulesOf(d);
   const { window: w, checkedIn, ready } = myPractice(d);
-  const manage = d.mode === "live" && canManagePractice(d);
+  // Admin Panel only (Sò 2026-12-16): owner, admin, EMB and BoT. Members just get the check-in pop-up.
+  if (d.mode === "live" && !(isOfficial(d.me) && canManagePractice(d))) return <Notice tone="warn">Only EMB, BoT, admins and the owner can manage practice.</Notice>;
+  const manage = d.mode === "live";
   const next = nextPractice(rules, w.date);
   const cancelled = cancelledDays(rules, w.date, 60);
   const offNow = rules.off.filter((o) => o.to >= w.date);
   const names = new Map(d.members.map((m) => [m.id, m.name]));
   const today = (d.practiceCheckIns ?? []).filter((c) => c.on === w.date).sort((a, b) => a.at.localeCompare(b.at));
-  const mine = (d.practiceCheckIns ?? []).filter((c) => c.memberId === d.me?.memberId).length;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="h-display text-4xl font-semibold">Practice</h1>
+        <p className="text-sm"><a className="underline" href={`/d/${dojo}/admin`}>← Admin Panel</a></p>
+        <h1 className="h-display text-4xl font-semibold">Practice schedule</h1>
         <p className="mt-2 text-ink-soft">
           Regular practice: <b>{rules.days.map((i) => DAY_NAMES[i]).join(", ") || "no days set"}</b>, {rules.start}–{rules.end}.
-          Check in when you arrive. A check-in counts as activity, so it keeps your SHC from decaying.
+          Members check in from the pop-up that appears when they open the app during practice hours. A check-in counts as activity, so it keeps their SHC from decaying.
         </p>
       </div>
       {!ready && d.mode === "live" && <Notice tone="warn">Practice check-in switches on once SQL 34 has been run.</Notice>}
@@ -39,7 +42,7 @@ export default async function Practice({ params }: { params: Promise<{ dojo: str
         {w.open ? (
           checkedIn ? <p className="mt-2 text-ok font-medium">You&apos;re checked in for today. Enjoy practice!</p>
             : d.me?.memberId ? <div className="mt-3"><CheckInButton dojo={dojo} big /></div>
-              : <p className="mt-2 text-sm text-ink-soft"><Link className="underline" href={`/login?next=/d/${dojo}/practice`}>Sign in</Link> to check in.</p>
+              : <p className="mt-2 text-sm text-ink-soft"><Link className="underline" href={`/login?next=/d/${dojo}/admin/practice`}>Sign in</Link> to check in.</p>
         ) : (
           <p className="mt-2 text-sm text-ink-soft">
             {w.reason === "off" ? `No practice today${w.off?.reason ? `: ${w.off.reason}` : ""}.`
@@ -49,7 +52,6 @@ export default async function Practice({ params }: { params: Promise<{ dojo: str
             {next && next !== w.date ? ` Next practice: ${dayLabel(next)}, ${rules.start}.` : ""}
           </p>
         )}
-        {d.me?.memberId && <p className="mt-3 text-xs text-ink-soft">You have checked in {mine} {mine === 1 ? "time" : "times"} so far.</p>}
       </section>
 
       {cancelled.length > 0 && (

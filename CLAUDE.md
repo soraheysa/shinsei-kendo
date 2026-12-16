@@ -155,8 +155,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - **Terms & Charter** (Sò 2026-12-16, `lib/charter.ts`, page `terms/`, public): Part 1 app terms (draft, Sò to confirm),
   Part 2 = full Club Charter v2.0 (adopted 14 May 2026). Linked from footer, More menu, join consent. Part 1 approved by Sò.
   Live text is edited by owner/admin at admin/terms (rules.terms, no SQL, live preview); blank = built-in copy in charter.ts.
-- **Practice check-in** (Sò 2026-12-16, SQL 34, `engine/practice.ts`, `lib/practiceData.ts`, page `practice/`): any member checks in
-  once per practice day (default Mon/Wed/Fri 17:00-21:00 VN) via a pop-up when they open the app in that window, or on the page.
+- **Practice check-in** (Sò 2026-12-16, SQL 34, `engine/practice.ts`, `lib/practiceData.ts`, page `admin/practice` (Admin Panel, managers only)): any member checks in
+  once per practice day (default Mon/Wed/Fri 17:00-21:00 VN) via a pop-up when they open the app in that window (closing it leaves a corner "Check in" button).
   Schedule + off days (rules.practice, no SQL) edited by owner/admin/EMB/BoT; they also see today's list. Counts as decay activity.
   Honor system (no location check).
 - **Push notifications** (Sò 2026-12-16, SQL 34, `lib/push.ts`, `components/PushToggle.tsx`): every Inbox note is saved with

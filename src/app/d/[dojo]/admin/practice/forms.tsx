@@ -17,22 +17,29 @@ export function CheckInButton({ dojo, big }: { dojo: string; big?: boolean }) {
   );
 }
 
-/** Pops up when a member opens the app during practice hours and hasn't checked in yet. */
+/** Pops up when a member opens the app during practice hours and hasn't checked in yet.
+ *  Closing it leaves a small "Check in" button in the corner until practice ends (members have no practice page). */
 export function QuickCheckIn({ dojo, date, end }: { dojo: string; date: string; end: string }) {
-  const key = `practice-dismissed-${date}`;
-  const [open, setOpen] = useState(false);
-  useEffect(() => { setOpen(sessionStorage.getItem(key) !== "1"); }, [key]);
-  if (!open) return null;
+  const key = `practice-mini-${date}`;
+  const [mini, setMini] = useState(false);
+  useEffect(() => { setMini(sessionStorage.getItem(key) === "1"); }, [key]);
+  const pos = "fixed z-40 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-4";
+  if (mini) return (
+    <button type="button" data-no-pull onClick={() => { sessionStorage.removeItem(key); setMini(false); }}
+      className={`${pos} right-3 rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white shadow-lg md:right-4`}>
+      Check in to practice
+    </button>
+  );
   return (
     <div role="dialog" aria-modal="true" aria-label="Practice check-in" data-no-pull
-      className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 px-3 pb-3 md:bottom-4 md:left-auto md:right-4 md:w-96 md:px-0 md:pb-0">
+      className={`${pos} inset-x-0 px-3 pb-3 md:left-auto md:right-4 md:w-96 md:px-0 md:pb-0`}>
       <div className="card border-[var(--brand)] p-4 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="h-display text-lg font-semibold">Practice is on</div>
             <p className="text-sm text-ink-soft">Tap to check in. Open until {end}.</p>
           </div>
-          <button type="button" className="text-ink-soft" aria-label="Close" onClick={() => { sessionStorage.setItem(key, "1"); setOpen(false); }}>✕</button>
+          <button type="button" className="text-ink-soft" aria-label="Later" onClick={() => { sessionStorage.setItem(key, "1"); setMini(true); }}>✕</button>
         </div>
         <div className="mt-3"><CheckInButton dojo={dojo} big /></div>
       </div>
