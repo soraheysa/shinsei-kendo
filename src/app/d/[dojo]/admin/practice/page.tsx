@@ -28,7 +28,7 @@ export default async function Practice({ params }: { params: Promise<{ dojo: str
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm"><a className="underline" href={`/d/${dojo}/admin`}>← Admin Panel</a></p>
+        <p className="text-sm"><Link className="underline" href={`/d/${dojo}/admin`}>← Admin Panel</Link></p>
         <h1 className="h-display text-4xl font-semibold">Practice schedule</h1>
         <p className="mt-2 text-ink-soft">
           Regular practice: <b>{rules.days.map((i) => DAY_NAMES[i]).join(", ") || "no days set"}</b>, {rules.start}–{rules.end}.

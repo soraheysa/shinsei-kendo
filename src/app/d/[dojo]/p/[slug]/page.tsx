@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { lookOf } from "@/lib/skinData";
 import { nameGradient } from "@/lib/engine/skins";
 import { fmtElo } from "@/lib/format";
@@ -81,7 +82,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
               {titles.map((t, i) => <span key={i} className="rounded-full border border-[color-mix(in_srgb,var(--shu)_40%,transparent)] px-2 py-0.5 text-xs" title={`${t.seasonName} season`}><TitleIcon icon={titleIconOf(d, t.title)} /> {t.titleName} <span className="text-ink-soft">· {t.seasonName}</span></span>)}
             </div>
           )}
-          {d.me?.memberId === member.id && <a href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</a>}
+          {d.me?.memberId === member.id && <Link href={`/d/${dojo}/me`} className="text-sm underline">Edit my profile</Link>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <TierBadge tier={s.tier} />
             <span>{gradeLabel(member.grade ?? (member.dan ? `${member.dan}dan` : null))}{member.grade && !member.gradeVerified && d.mode === "live" && <span className="text-xs text-ink-soft" title="Entered by the member; not yet verified by the Board of Training"> (unverified)</span>}</span>
@@ -125,7 +126,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
       <section className="card p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="h-display text-xl font-semibold">Achievements <span className="text-base font-normal text-ink-soft">{medals} of {ach.length} · {ach.reduce((t, a) => t + medalPoints(a.medal), 0)} pts</span></h2>
-          <a className="text-sm underline" href={`/d/${dojo}/achievements`}>All achievements</a>
+          <Link className="text-sm underline" href={`/d/${dojo}/achievements`}>All achievements</Link>
         </div>
         <AchievementGrid items={ach} tiers={d.rules.tiers} />
       </section>

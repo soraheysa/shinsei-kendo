@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useActionState } from "react";
 import { deleteSemester, saveSemester } from "../actions";
 
@@ -19,7 +20,7 @@ export function SemesterRow({ dojo, s, current, season }: { dojo: string; s?: { 
         <button className="btn btn-primary py-1 text-xs" disabled={pending} aria-busy={pending}>{s ? "Save" : "Add"}</button>
         {s && <button formAction={removeAction} formNoValidate className="btn py-1 text-xs" disabled={pending || removing}
           onClick={(e) => { if (!confirm(`Remove ${s.name}?`)) e.preventDefault(); }}>Remove</button>}
-        {season && <a className="btn py-1 text-xs" href={season.href}>{season.label}</a>}
+        {season && <Link className="btn py-1 text-xs" href={season.href}>{season.label}</Link>}
       </div>
       {state.error && <p className="text-xs text-shu sm:col-span-4">{state.error}</p>}
       {state.ok && <p className="text-xs text-ok sm:col-span-4">{state.ok}</p>}
