@@ -424,7 +424,7 @@ export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: st
     <form action={action} className="space-y-2 text-sm">
       <Hidden v={{ dojo, event: eventId }} />
       <table className="w-full text-left">
-        <thead className="text-xs text-ink-soft"><tr><th className="py-1">Candidate</th><th>Grade</th><th className="text-right">Result</th></tr></thead>
+        <thead className="text-xs text-ink-soft"><tr><th className="py-1">Candidate</th><th>Grade</th><th className="text-right">Final kyu / result</th></tr></thead>
         <tbody className="divide-y divide-line">
           {rows.map((r) => (
             <tr key={r.memberId}>
@@ -437,8 +437,8 @@ export function ResultsForm({ dojo, eventId, rows }: { dojo: string; eventId: st
                     <select name={`bogu_${r.memberId}`} className="input py-1" defaultValue={(r.kyu ? r.kyu.bogu : r.suggestion?.kind === "kyu" && r.suggestion.bogu) ? "yes" : "no"} aria-label="Bogu">
                       <option value="no">No bogu</option><option value="yes">Bogu allowed</option>
                     </select>
-                    <select name={`kyu_${r.memberId}`} className="input py-1" defaultValue={r.result === "absent" ? "absent" : r.kyu ? r.kyu.grade ?? "none" : r.suggestion?.kind === "kyu" ? r.suggestion.grade ?? "none" : ""} aria-label="Kyu assigned">
-                      <option value="">Kyu…</option><option value="none">No kyu</option>
+                    <select name={`kyu_${r.memberId}`} className="input py-1" defaultValue={r.result === "absent" ? "absent" : r.kyu ? r.kyu.grade ?? "none" : r.suggestion?.kind === "kyu" ? r.suggestion.grade ?? "none" : ""} aria-label="Final kyu">
+                      <option value="">Final kyu…</option><option value="none">No kyu</option>
                       {KYU_AWARDS.map((g) => <option key={g} value={g}>{examTargetLabel(g)}</option>)}
                       <option value="absent">Absent</option>
                     </select>
