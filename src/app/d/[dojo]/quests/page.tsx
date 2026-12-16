@@ -58,7 +58,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const name = (id: string) => d.members.find((m) => m.id === id)?.name ?? "—";
   const task = (id: string) => d.tasks.find((t) => t.id === id);
   const today = clubToday();
-  // A taikai quest not reported by the end of its tournament day has expired (Sò, 2026-12-16): it moves to history.
+  // A taikai quest expires once its tournament day is over (Sò, 2026-12-16): it leaves the board and My quests for the
+  // Expired list, where the members on it can still report it.
   const expired = (c: { taskId: string; status: string }) => claimExpired(task(c.taskId), c.status, today);
   const mineOpen = me ? d.taskClaims.filter((c) => c.memberId === me && holdsSlot(c.status) && !expired(c)) : [];
   // Taikai quests don't take a slot (Sò, 2026-12-05).
@@ -119,7 +120,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
   // The quest giver confirms (Sò, 2026-12-04): see confirmsQuest.
   const visibleClaim = (taskId: string) => { const t = task(taskId); return live && !!t && confirmsQuest(d, t, d.me); };
   const toConfirm = d.taskClaims.filter((c) => c.status === "pending" && visibleClaim(c.taskId));
-  const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId) && !expired(c));
+  const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
   // Creative entries waiting for the owner/admin (Sò, 2026-12-15): shown here too, each opens in a pop-up.
   const creative = admin && live ? (await loadSubmissions(d, { status: "pending" })).subs : [];
   const postAs = !me ? [] : [
@@ -128,7 +129,9 @@ export default async function Quests({ params, searchParams }: { params: Promise
     ...(isLevel3(d.me) ? [{ key: "club", label: `Club: paid by the house${admin ? "" : "; a board Head, the owner or an admin approves"}` }] : []),
   ];
   const posterName = (t: Task) => (t.posterMember ? name(t.posterMember) : null);
-  const history = me ? d.taskClaims.filter((c) => c.memberId === me && (!holdsSlot(c.status) || expired(c))) : [];
+  const history = me ? d.taskClaims.filter((c) => c.memberId === me && !holdsSlot(c.status)) : [];
+  const expiredList = d.tasks.filter((t) => t.active && t.approval === "approved" && taikaiExpired(t, today) && (!type || t.category === type) && ((!!me && t.forMembers.includes(me)) || manages(t)))
+    .sort((a, b) => (b.eventOn ?? "").localeCompare(a.eventOn ?? ""));
   const roster = d.members.filter((m) => isListed(m)).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name));
   const members = roster.filter((m) => m.id !== me);
   const reason = (t: Task) => {
@@ -167,7 +170,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
         <p className="mt-1 max-w-3xl text-ink-soft">
           Take a quest, do it, and report it. Whoever gave the quest confirms it and the {cur} goes to your wallet: the member who posted a personal quest, anyone on the board for a board quest, the owner or an admin for a club quest (they can confirm board quests too). You can hold {MAX_ACTIVE_QUESTS} quests at a time.
           Chores run a week at a time: report one after its week, and any board member (Level 3+) confirms it. Donations pay per unit: report how many you gave, and the confirmer sets how many count.
-          🏆 Taikai quests are for members the board picks for an outside tournament: they land in your quests straight away, don&apos;t use a slot, are reported on the tournament day (they expire once that day is over), and dropping one is free.
+          🏆 Taikai quests are for members the board picks for an outside tournament: they land in your quests straight away, don&apos;t use a slot, can be reported from the tournament day, and dropping one is free. Once the tournament day is over the quest expires: it leaves the board for the Expired list, where you can still report it.
           Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
         </p>
       </div>
@@ -191,11 +194,11 @@ export default async function Quests({ params, searchParams }: { params: Promise
               if (!t) return null;
               const pen = abandonPenalty(t.reward, abandoned);
               return (
-                <Plate key={c.id} t={t} cur={cur} tone={c.status === "pending" ? "pending" : "active"} target={isTaikai(t) && t.eventOn ? <p className="text-sm">Tournament day <b className="num">{t.eventOn}</b>{c.status === "active" && t.eventOn === today ? <span className="text-xs text-shu"> · report today, it expires tonight</span> : null}</p> : undefined}>
+                <Plate key={c.id} t={t} cur={cur} tone={c.status === "pending" ? "pending" : "active"} target={isTaikai(t) && t.eventOn ? <p className="text-sm">Tournament day <b className="num">{t.eventOn}</b>{t.eventOn === today ? <span className="text-xs text-ink-soft"> · expires tonight (still reportable after)</span> : null}</p> : undefined}>
                   {c.status === "active" ? (
                     <>
                       {isChore(t) && <p className="text-xs text-ink-soft">Week runs to <b>{choreWeekLabel(c.createdAt)}</b>. Report it after that; a board member confirms the week.</p>}
-                      {isTaikai(t) && !taikaiOpen(t, today) && <p className="text-xs text-ink-soft">Report it on the tournament day; it expires after that day. Doesn&apos;t use a quest slot.</p>}
+                      {isTaikai(t) && !taikaiOpen(t, today) && <p className="text-xs text-ink-soft">Report it from the tournament day on. Doesn&apos;t use a quest slot.</p>}
                       <FinishQuest dojo={dojo} claim={c.id} locked={(isChore(t) && !choreWeekOver(c.createdAt)) || (isTaikai(t) && !taikaiOpen(t, today))} units={perUnit(t) ? { name: unitName(t), max: t.maxUnits } : undefined} />
                       <form action={abandonQuest}>{hid(c.id)}<button className="text-xs text-ink-soft underline">{isTaikai(t) ? "Can't make it (free)" : `Abandon (${pen ? `costs ${fmtNum(pen)} ${cur}` : "free"})`}</button></form>
                     </>
@@ -318,6 +321,40 @@ export default async function Quests({ params, searchParams }: { params: Promise
         </div>
       </section>
 
+      {expiredList.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="h-display text-2xl font-semibold">Expired <span className="num text-ink-soft">{expiredList.length}</span></h2>
+          <p className="text-sm text-ink-soft">Taikai quests whose tournament day is over. They can&apos;t be taken or given any more, but members on them can still report them.</p>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {expiredList.map((t) => {
+              const mine = me ? d.taskClaims.find((c) => c.taskId === t.id && c.memberId === me && holdsSlot(c.status)) : undefined;
+              const doneBy = d.taskClaims.filter((c) => c.taskId === t.id && c.status === "approved").length;
+              return (
+                <Plate key={t.id} t={t} cur={cur} tone="off" target={bountyTarget(t)}>
+                  <p className="text-xs text-ink-soft">Expired after {t.eventOn} · {doneBy}/{t.forMembers.length} confirmed</p>
+                  {mine?.status === "active" && (
+                    <>
+                      <FinishQuest dojo={dojo} claim={mine.id} locked={false} units={perUnit(t) ? { name: unitName(t), max: t.maxUnits } : undefined} />
+                      <form action={abandonQuest}>{hid(mine.id)}<button className="text-xs text-ink-soft underline">Didn&apos;t go (free)</button></form>
+                    </>
+                  )}
+                  {mine?.status === "pending" && <p className="text-sm text-ink-soft">Reported {mine.doneAt?.slice(0, 10)}, waiting for confirmation.</p>}
+                  {manages(t) && (
+                    <details className="border-t border-line pt-2 text-sm">
+                      <summary className="cursor-pointer text-ink-soft">Board: edit or remove</summary>
+                      <div className="mt-2 space-y-3">
+                        <QuestEditor dojo={dojo} quest={t} roster={roster} />
+                        <form action={toggleTask}>{hid(t.id)}<button className="btn py-1 text-xs">Take off the board</button></form>
+                      </div>
+                    </details>
+                  )}
+                </Plate>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {me && live && (
         <section className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
@@ -346,7 +383,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
               <tr key={c.id}>
                 <td className="num text-ink-soft">{(c.decidedAt ?? c.createdAt).slice(0, 10)}</td>
                 <td>{task(c.taskId)?.title ?? "Quest"}</td>
-                <td>{expired(c) ? `Expired (tournament ${task(c.taskId)?.eventOn})` : STATUS[c.status] ?? c.status}{c.status === "approved" ? ` · +${fmtNum(task(c.taskId) ? claimPay(task(c.taskId)!, c) : 0)}${c.paidUnits ? ` (${c.paidUnits} × ${fmtNum(task(c.taskId)?.reward ?? 0)})` : ""}` : ""}{c.penalty ? ` · −${fmtNum(c.penalty)} ${cur}` : ""}</td>
+                <td>{STATUS[c.status] ?? c.status}{c.status === "approved" ? ` · +${fmtNum(task(c.taskId) ? claimPay(task(c.taskId)!, c) : 0)}${c.paidUnits ? ` (${c.paidUnits} × ${fmtNum(task(c.taskId)?.reward ?? 0)})` : ""}` : ""}{c.penalty ? ` · −${fmtNum(c.penalty)} ${cur}` : ""}</td>
               </tr>
             ))}
           </tbody></table>

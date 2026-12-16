@@ -2233,8 +2233,6 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
   return tryState(async () => {
     const { dojo, d, me } = await questCtx(f);
     const q = questFields(f, d);
-    // Taikai quests expire after the tournament day (Sò, 2026-12-16), so a past day would post it already expired.
-    if (isTaikai(q) && q.event_on && q.event_on < clubToday()) throw new Error("That tournament day has passed. Pick today or a later day.");
     const as = (["self", "emb", "boa", "bot", "club"].includes(str(f, "as")) ? str(f, "as") : "self") as PostedAs;
     if (q.category === "taikai" && as === "self") throw new Error("Taikai quests are posted for a board or the club, not as a personal quest.");
     const admin = isAdmin(me);
@@ -2298,7 +2296,6 @@ async function decideQuestPost(f: FormData, ok: boolean) {
   if (t.posterMember === me.memberId) throw new Error("Someone else approves a quest you proposed.");
   if (!questApprovers(d, t.postedAs, t.posterMember).includes(me.memberId)) throw new Error(t.postedAs === "club" ? "A board Head, the owner or an admin approves club quests." : `Only the Head of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"} (or the owner or an admin) approves this.`);
   const w = questWallet(d, t.postedAs);
-  if (ok && taikaiExpired(t, clubToday())) throw new Error(`The tournament on ${t.eventOn} is over, so this quest has expired. Edit the day or reject it.`);
   if (ok && w && (balances(d).get(w.id) ?? 0) < questCost(t)) throw new Error(`The ${w.name} can't cover the ${fmtNum(questCost(t))} ${isTaikai(t) ? "in rewards" : "reward"} right now. Fund it first.`);
   const svc = supabaseService();
   await svc.from("tasks").update({ approval: ok ? "approved" : "rejected", active: ok, approved_by: me.profileId }).eq("id", t.id);
@@ -2321,8 +2318,6 @@ export async function updateTask(_: unknown, f: FormData): Promise<{ error?: str
     if (!t) throw new Error("Quest not found.");
     if (!canManageQuest(d, t, me)) throw new Error("You can't edit this quest.");
     const q = questFields(f, d);
-    // Taikai quests expire after the tournament day (Sò, 2026-12-16): moving it to another past day changes nothing.
-    if (isTaikai(q) && q.event_on && q.event_on !== t.eventOn && q.event_on < clubToday()) throw new Error("That tournament day has passed. Pick today or a later day.");
     if (t.postedAs === "self") {
       // What's held is fixed: the reward, and for a donation quest the per-unit pay and the unit cap.
       if (perUnit(t) !== perUnit(q)) throw new Error("A personal quest can't switch to or from Donation: withdraw it and post a new one.");
@@ -2391,6 +2386,7 @@ const slotsUsed = (d: Dojo, memberId: string) => d.taskClaims.filter((c) => c.me
 /** Can this member take this quest? Returns a reason when not. */
 function pickProblem(d: Dojo, t: { id: string; active: boolean; repeatable: boolean; approval: string; postedAs: string; posterMember: string | null; category: string; forMembers: string[]; eventOn: string | null }, memberId: string, who: string, assigning = false): string | null {
   if (!t.active || t.approval !== "approved") return "That quest is off the board.";
+  // An expired taikai quest (tournament day over) can't be taken or given any more (Sò, 2026-12-16).
   if (taikaiExpired(t, clubToday())) return `The tournament on ${t.eventOn} is over: this quest has expired.`;
   if (isTaikai(t) && !assigning && !t.forMembers.includes(memberId)) return "This taikai quest is only for the members picked for the tournament.";
   if (t.category === "creative") return "Creative quests take artwork in the Creative studio.";
@@ -2459,8 +2455,8 @@ export async function finishQuest(_: unknown, f: FormData): Promise<{ error?: st
   return tryState(async () => {
     const { dojo, d, me, c, t } = await myClaim(f, "active");
     if (isChore(t) && !choreWeekOver(c.createdAt)) throw new Error(`This chore's week runs to ${choreWeekLabel(c.createdAt)}. Report it after that.`);
-    if (isTaikai(t) && !taikaiOpen(t, clubToday())) throw new Error(`Report this on the tournament day, ${t.eventOn}.`);
-    if (taikaiExpired(t, clubToday())) throw new Error(`The tournament on ${t.eventOn} is over: this quest expired at the end of that day.`);
+    // Reportable from the tournament day on, also after the quest has expired (Sò, 2026-12-16).
+    if (isTaikai(t) && !taikaiOpen(t, clubToday())) throw new Error(`Report this from the tournament day, ${t.eventOn}.`);
     const upd: Record<string, unknown> = { status: "pending", note: str(f, "note").slice(0, 300) || null, done_at: new Date().toISOString() };
     if (perUnit(t)) {
       // How many units were donated (Sò, 2026-12-04): one report covers them all.
