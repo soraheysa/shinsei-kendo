@@ -540,41 +540,86 @@ export function TypesEditor({ dojo, types, kinds }: { dojo: string; types: Event
 
 // ---------- Exam grading sheet (Sò, 2026-12-15) ----------
 
-/** One candidate's sheet for one examiner: tap 1-10 per item, plus a comment. */
-export function ScoreForm({ dojo, eventId, candidate, sheet, mine, locked }: {
-  dojo: string; eventId: string; candidate: string; sheet: Criterion[]; mine?: { scores: Record<string, number>; comment: string | null }; locked?: boolean;
+/**
+ * Score matrix for one examiner (Sò, 2026-12-16): first row = the sheet's criteria, first column = the examinees,
+ * a 1-10 number in each cell, a comment per row. One Save stores every complete row.
+ */
+export function ScoreMatrix({ dojo, eventId, sheetKey, sheet, rows, locked }: {
+  dojo: string; eventId: string; sheetKey: SheetKey; sheet: Criterion[]; locked?: boolean;
+  rows: { id: string; name: string; target: string; mine?: { scores: Record<string, number>; comment: string | null } }[];
 }) {
   const [state, action, pending] = useActionState(saveScores, {} as S);
-  const [vals, setVals] = useState<Record<string, number>>(mine?.scores ?? {});
-  const done = sheet.filter((c) => vals[c.key]).length;
-  let lastGroup: string | undefined;
+  const [vals, setVals] = useState<Record<string, string>>(() => {
+    const v: Record<string, string> = {};
+    for (const r of rows) for (const c of sheet) if (r.mine?.scores[c.key] != null) v[`${r.id}_${c.key}`] = String(r.mine.scores[c.key]);
+    return v;
+  });
+  const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.id, r.mine?.comment ?? ""])));
+  const ok = (x: string | undefined) => { const n = Number(x); return x !== undefined && x !== "" && Number.isInteger(n) && n >= SCORE_MIN && n <= SCORE_MAX; };
+  const groups: { name: string; span: number }[] = [];
+  for (const c of sheet) { const g = c.group ?? ""; if (groups.length && groups[groups.length - 1].name === g) groups[groups.length - 1].span++; else groups.push({ name: g, span: 1 }); }
+  const hasGroups = groups.some((g) => g.name);
+  const complete = rows.filter((r) => sheet.every((c) => ok(vals[`${r.id}_${c.key}`]))).length;
+  const stick = "sticky left-0 z-10 bg-paper";
   return (
     <form action={action} className="space-y-2 text-sm">
-      <Hidden v={{ dojo, event: eventId, candidate }} />
-      {sheet.map((c) => {
-        const head = c.group && c.group !== lastGroup ? c.group : null;
-        lastGroup = c.group;
-        return (
-          <div key={c.key}>
-            {head && <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{head}</div>}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="w-44 shrink-0">{c.label}{c.throughout && <span className="block text-xs text-ink-soft">throughout the test</span>}</span>
-              <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={c.label}>
-                {Array.from({ length: SCORE_MAX - SCORE_MIN + 1 }, (_, i) => SCORE_MIN + i).map((n) => (
-                  <label key={n} className={`${chip(vals[c.key] === n)} w-9 px-0 py-1 text-center`}>
-                    <input type="radio" className="sr-only" name={`s_${c.key}`} value={n} checked={vals[c.key] === n} disabled={locked}
-                      onChange={() => setVals((v) => ({ ...v, [c.key]: n }))} />{n}
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
-        );
-      })}
-      <textarea name="comment" className="input min-h-16 w-full" maxLength={1000} defaultValue={mine?.comment ?? ""} placeholder="Comment for the candidate (optional)" disabled={locked} />
+      <Hidden v={{ dojo, event: eventId, sheet: sheetKey, candidates: rows.map((r) => r.id).join(",") }} />
+      <div className="overflow-x-auto rounded-lg border border-line" data-no-pull>
+        <table className="w-full border-collapse text-sm">
+          <thead className="text-xs text-ink-soft">
+            {hasGroups && (
+              <tr>
+                <th className={`${stick} border-b border-line`} />
+                {groups.map((g, i) => <th key={i} colSpan={g.span} className={`border-b border-line px-1 pt-1 text-center font-semibold uppercase tracking-wide ${g.name ? "border-x" : ""}`}>{g.name}</th>)}
+                <th className="border-b border-line" colSpan={2} />
+              </tr>
+            )}
+            <tr>
+              <th className={`${stick} min-w-28 sm:min-w-36 border-b border-line px-2 py-1 text-left`}>Examinee</th>
+              {sheet.map((c) => (
+                <th key={c.key} className="min-w-16 border-b border-line px-1 py-1 text-center align-bottom font-medium" title={c.throughout ? "Assessed throughout the test" : undefined}>
+                  {c.label}{c.throughout && <span className="text-ink-soft">*</span>}
+                </th>
+              ))}
+              <th className="border-b border-line px-1 py-1 text-center">Avg</th>
+              <th className="min-w-48 border-b border-line px-1 py-1 text-left">Comment</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => {
+              const nums = sheet.map((c) => vals[`${r.id}_${c.key}`]).filter(ok).map(Number);
+              const avg = nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10 : null;
+              const done = nums.length === sheet.length;
+              return (
+                <tr key={r.id}>
+                  <th className={`${stick} px-2 py-1 text-left font-medium`}>
+                    {r.name}<span className="block text-xs font-normal text-ink-soft">{examTargetLabel(r.target)}{r.mine ? " · saved" : ""}</span>
+                  </th>
+                  {sheet.map((c) => {
+                    const k = `${r.id}_${c.key}`, v = vals[k] ?? "";
+                    return (
+                      <td key={c.key} className="px-1 py-1 text-center">
+                        <input name={`s_${k}`} type="number" inputMode="numeric" min={SCORE_MIN} max={SCORE_MAX} step={1} value={v} disabled={locked}
+                          aria-label={`${r.name}: ${c.label}`}
+                          onChange={(ev) => setVals((p) => ({ ...p, [k]: ev.target.value }))}
+                          className={`input w-12 px-1 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${v && !ok(v) ? "!border-shu !text-shu" : ""}`} />
+                      </td>
+                    );
+                  })}
+                  <td className={`px-1 text-center tabular-nums ${done ? "font-semibold" : "text-ink-soft"}`}>{avg ?? "—"}</td>
+                  <td className="px-1 py-1">
+                    <input name={`c_${r.id}`} className="input w-full" maxLength={1000} value={notes[r.id] ?? ""} disabled={locked} placeholder="Optional"
+                      onChange={(ev) => setNotes((p) => ({ ...p, [r.id]: ev.target.value }))} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {!locked && <div className="flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary" disabled={pending || done < sheet.length}>{mine ? "Update scores" : "Submit scores"}</button>
-        <span className="text-xs text-ink-soft">{done}/{sheet.length} scored</span><Msg s={state} />
+        <button className="btn btn-primary" disabled={pending || !complete}>Save scores</button>
+        <span className="text-xs text-ink-soft">{complete}/{rows.length} rows complete · {SCORE_MIN}–{SCORE_MAX} per cell · * = throughout the test</span><Msg s={state} />
       </div>}
     </form>
   );
