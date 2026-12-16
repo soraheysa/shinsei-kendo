@@ -684,9 +684,13 @@ export async function saveEventTypes(_: unknown, f: FormData): Promise<S> {
 
 // ---------- Exam grading sheets (Sò, 2026-12-15; SQL 33) ----------
 
-/** A panel examiner scores one candidate 1-10 per sheet item, plus a comment. Editable until the results are approved. */
+/**
+ * A panel examiner saves the score matrix of one sheet (Sò, 2026-12-16): one row per candidate, one 1-10 number per sheet
+ * item, plus a comment. Fully blank rows are skipped; rows with some items missing are not saved and are named back.
+ * Editable until the results are approved.
+ */
 export async function saveScores(_: unknown, f: FormData): Promise<S> {
-  const dojo = str(f, "dojo"), id = str(f, "event"), candidate = str(f, "candidate");
+  const dojo = str(f, "dojo"), id = str(f, "event"), sheetKey = str(f, "sheet") as SheetKey;
   const ctx = await live(dojo);
   if ("error" in ctx) return ctx;
   const { d } = ctx;
@@ -695,22 +699,38 @@ export async function saveScores(_: unknown, f: FormData): Promise<S> {
   if (!isExaminer(d, got.e)) return { error: "Only examiners on this exam's panel score candidates." };
   if (got.e.resultsStatus === "approved") return { error: "The results are approved; scores are closed." };
   if (!got.e.startsOn || got.e.startsOn > clubToday()) return { error: "Scoring opens on the exam day." };
-  if (candidate === d.me!.memberId) return { error: "You can't score yourself." };
-  const reg = got.data.rsvps.find((r) => r.memberId === candidate && r.status === "going");
-  const sheetKey = sheetFor(reg?.examTarget);
-  if (!reg || !sheetKey) return { error: "This candidate has no grading sheet." };
   const sheet = rulesOf(d).grading.sheets[sheetKey];
-  const raw: Record<string, unknown> = {};
-  for (const c of sheet) raw[c.key] = str(f, `s_${c.key}`);
-  const clean = cleanScores(sheet, raw);
-  if ("error" in clean) return clean;
-  const { error } = await supabaseService().from("event_scores").upsert({
-    dojo_id: d.dojo.id, event_id: id, candidate, examiner: d.me!.memberId, scores: clean.scores,
-    comment: str(f, "comment").slice(0, 1000) || null, updated_at: new Date().toISOString(),
-  }, { onConflict: "event_id,candidate,examiner" });
-  if (error) return { error: error.message.includes("event_scores") ? "Grading isn't set up yet (SQL 33 not run)." : error.message };
-  revalidatePath(`${pageOf(dojo, id)}/grade`);
-  return { ok: "Saved." };
+  if (!sheet) return { error: "Unknown grading sheet." };
+  const me = d.me!.memberId!;
+  const nameOf = (mid: string) => d.members.find((m) => m.id === mid)?.name ?? "a candidate";
+  const rows: { dojo_id: string; event_id: string; candidate: string; examiner: string; scores: Record<string, number>; comment: string | null; updated_at: string }[] = [];
+  const partial: string[] = [], bad: string[] = [];
+  const now = new Date().toISOString();
+  for (const candidate of str(f, "candidates").split(",").filter(Boolean)) {
+    if (candidate === me) continue;
+    const reg = got.data.rsvps.find((r) => r.memberId === candidate && r.status === "going");
+    if (!reg || sheetFor(reg.examTarget) !== sheetKey) continue;
+    const raw: Record<string, unknown> = {};
+    for (const c of sheet) raw[c.key] = str(f, `s_${candidate}_${c.key}`);
+    const comment = str(f, `c_${candidate}`).slice(0, 1000) || null;
+    const filled = sheet.filter((c) => String(raw[c.key] ?? "").trim() !== "").length;
+    if (!filled) continue;
+    if (filled < sheet.length) { partial.push(nameOf(candidate)); continue; }
+    const clean = cleanScores(sheet, raw);
+    if ("error" in clean) { bad.push(`${nameOf(candidate)} (${clean.error})`); continue; }
+    rows.push({ dojo_id: d.dojo.id, event_id: id, candidate, examiner: me, scores: clean.scores, comment, updated_at: now });
+  }
+  if (rows.length) {
+    const { error } = await supabaseService().from("event_scores").upsert(rows, { onConflict: "event_id,candidate,examiner" });
+    if (error) return { error: error.message.includes("event_scores") ? "Grading isn't set up yet (SQL 33 not run)." : error.message };
+    revalidatePath(`${pageOf(dojo, id)}/grade`);
+  }
+  const notes = [
+    partial.length ? `Not saved, fill every item: ${partial.join(", ")}.` : "",
+    bad.length ? `Not saved: ${bad.join("; ")}` : "",
+  ].filter(Boolean).join(" ");
+  if (!rows.length) return { error: notes || "Nothing to save yet. Type a score in every item of a row." };
+  return notes ? { error: `Saved ${rows.length} row${rows.length === 1 ? "" : "s"}. ${notes}` } : { ok: `Saved ${rows.length} row${rows.length === 1 ? "" : "s"}.` };
 }
 
 /** Grading sheet items and score → result bands. Head of BoT, owner and admins. */

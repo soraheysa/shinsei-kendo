@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadDojo } from "@/lib/data";
 import { examTargetLabel } from "@/lib/engine/events";
-import { SHEET_LABEL, sheetFor, suggest, tally, type Suggestion } from "@/lib/engine/grading";
+import { SHEET_LABEL, sheetFor, suggest, tally, type SheetKey, type Suggestion } from "@/lib/engine/grading";
 import { clubToday } from "@/lib/engine/semester";
 import { canOpenSheet, isExaminer, kindOf, loadEvents, loadScores } from "@/lib/eventsData";
 import { Notice } from "@/components/ui";
-import { ScoreForm } from "../../forms";
+import { ScoreMatrix } from "../../forms";
 import { dateRange } from "../../util";
 
 const said = (s: Suggestion | null) => (!s ? "—" : s.kind === "kyu" ? `${s.bogu ? "Bogu ✓" : "No bogu"} · ${s.grade ? examTargetLabel(s.grade) : "no kyu"}` : s.pass ? "Pass" : "Fail");
@@ -15,6 +15,7 @@ const said = (s: Suggestion | null) => (!s ? "—" : s.kind === "kyu" ? `${s.bog
  * Exam grading sheet (Sò, 2026-12-15; SQL 33). Panel examiners (verified 3 dan+, picked by BoT on the exam) score each
  * candidate 1-10 per item plus a comment; they see the other examiners' scores for a candidate once they have submitted
  * their own. BoT and above see everything. The average suggests a result that BoT confirms on the event page.
+ * Layout (Sò, 2026-12-16): one matrix per sheet, criteria across the top, examinees down the side, numbers in the cells.
  */
 export default async function GradePage({ params }: { params: Promise<{ dojo: string; id: string }> }) {
   const { dojo, id } = await params;
@@ -46,7 +47,7 @@ export default async function GradePage({ params }: { params: Promise<{ dojo: st
         <h1 className="h-display text-4xl font-semibold">Grading sheet</h1>
         <p className="text-sm">{dateRange(e)} · Panel: {panel.length ? panel.map(name).join(", ") : "no examiners picked yet (edit the event)"}</p>
         <p className="max-w-3xl text-sm text-ink-soft">
-          Score every item from 1 to 10 and add a comment if you like. You see the other examiners&apos; scores for a candidate after you submit yours.
+          Type a score from 1 to 10 in each cell (criteria across, examinees down) and add a comment if you like. Save stores every complete row. You see the other examiners&apos; scores for a candidate after you submit yours.
           The average suggests a result; the Board of Training picks the final result on the event page, then the Head of BoT approves it.
           Candidates see their averages and comments once the results are approved.
         </p>
@@ -56,40 +57,84 @@ export default async function GradePage({ params }: { params: Promise<{ dojo: st
       {!examiner && <Notice>You&apos;re viewing as the Board of Training. Only panel examiners score.</Notice>}
       {!candidates.length && <Notice>No one has registered for a test with a grading sheet.</Notice>}
 
-      {candidates.map((c) => {
-        const sk = sheetFor(c.examTarget)!;
+      {(["kyu", "2kyu"] as SheetKey[]).map((sk) => {
+        const group = candidates.filter((c) => sheetFor(c.examTarget) === sk);
+        if (!group.length) return null;
         const sheet = r.sheets[sk];
-        const all = scores[c.memberId] ?? [];
-        const mine = all.find((x) => x.examiner === myId);
-        const seeAll = !examiner || !!mine;
-        const t = tally(sheet, all);
+        const rows = group.map((c) => {
+          const all = scores[c.memberId] ?? [];
+          const mine = all.find((x) => x.examiner === myId);
+          return { c, all, mine, seeAll: !examiner || !!mine, t: tally(sheet, all) };
+        });
+        const shown = rows.filter((x) => x.seeAll && x.all.length);
+        const hidden = examiner ? rows.filter((x) => !x.mine && x.all.length).length : 0;
+        const scorable = rows.filter((x) => x.c.memberId !== myId);
+        const cell = "px-1 py-1 text-center tabular-nums";
         return (
-          <section key={c.memberId} className="card space-y-3 p-4" id={`c-${c.memberId}`}>
+          <section key={sk} className="card space-y-3 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="h-display text-xl font-semibold">{name(c.memberId)}</div>
-              <div className="text-xs text-ink-soft">{examTargetLabel(c.examTarget!)} · {SHEET_LABEL[sk]} sheet · {all.length}/{panel.length || "?"} examiners in</div>
+              <h2 className="h-display text-xl font-semibold">{SHEET_LABEL[sk]} sheet</h2>
+              <span className="text-xs text-ink-soft">{group.length} examinee{group.length === 1 ? "" : "s"}</span>
             </div>
-            {examiner && c.memberId !== myId && <ScoreForm dojo={dojo} eventId={e.id} candidate={c.memberId} sheet={sheet} mine={mine} locked={locked} />}
-            {seeAll && all.length > 0 && (
-              <div className="overflow-x-auto" data-no-pull>
-                <table className="w-full text-left text-sm">
-                  <thead className="text-xs text-ink-soft">
-                    <tr><th className="py-1">Item</th>{all.map((x) => <th key={x.examiner} className="px-1 text-right">{name(x.examiner).split(" ")[0]}</th>)}<th className="px-1 text-right">Avg</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {sheet.map((it) => (
-                      <tr key={it.key}><td className="py-1">{it.group ? `${it.group}: ` : ""}{it.label}</td>
-                        {all.map((x) => <td key={x.examiner} className="px-1 text-right">{x.scores[it.key] ?? "—"}</td>)}
-                        <td className="px-1 text-right font-semibold">{t.byItem[it.key] ?? "—"}</td></tr>
-                    ))}
-                    <tr><td className="py-1 font-semibold">Overall</td>{all.map((x) => <td key={x.examiner} />)}<td className="px-1 text-right font-semibold">{t.average ?? "—"}</td></tr>
-                  </tbody>
-                </table>
-                <p className="mt-1 text-sm">Suggested: <b>{said(suggest(r, c.examTarget!, t.average))}</b></p>
-                {all.filter((x) => x.comment).map((x) => <p key={x.examiner} className="mt-1 whitespace-pre-line rounded-md bg-washi p-2 text-sm"><b>{name(x.examiner)}:</b> {x.comment}</p>)}
+            {examiner && scorable.length > 0 && (
+              <ScoreMatrix dojo={dojo} eventId={e.id} sheetKey={sk} sheet={sheet} locked={locked}
+                rows={scorable.map((x) => ({ id: x.c.memberId, name: name(x.c.memberId), target: x.c.examTarget!, mine: x.mine ? { scores: x.mine.scores, comment: x.mine.comment } : undefined }))} />
+            )}
+            {shown.length > 0 && (
+              <div className="space-y-2">
+                <div className="h-display text-base font-semibold">Panel averages</div>
+                <div className="overflow-x-auto rounded-lg border border-line" data-no-pull>
+                  <table className="w-full border-collapse text-sm">
+                    <thead className="text-xs text-ink-soft">
+                      <tr>
+                        <th className="sticky left-0 z-10 min-w-36 border-b border-line bg-paper px-2 py-1 text-left">Examinee</th>
+                        {sheet.map((it) => <th key={it.key} className="border-b border-line px-1 py-1 text-center align-bottom font-medium">{it.label}</th>)}
+                        <th className="border-b border-line px-1 py-1 text-center">Overall</th>
+                        <th className="border-b border-line px-1 py-1 text-left">Suggested</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {shown.map((x) => (
+                        <tr key={x.c.memberId} id={`c-${x.c.memberId}`}>
+                          <th className="sticky left-0 z-10 bg-paper px-2 py-1 text-left font-medium">
+                            {name(x.c.memberId)}<span className="block text-xs font-normal text-ink-soft">{examTargetLabel(x.c.examTarget!)} · {x.all.length}/{panel.length || "?"} examiners</span>
+                          </th>
+                          {sheet.map((it) => <td key={it.key} className={cell} title={x.all.map((s) => `${name(s.examiner)}: ${s.scores[it.key] ?? "—"}`).join("\n")}>{x.t.byItem[it.key] ?? "—"}</td>)}
+                          <td className={`${cell} font-semibold`}>{x.t.average ?? "—"}</td>
+                          <td className="px-1 py-1 text-left">{said(suggest(r, x.c.examTarget!, x.t.average))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-ink-soft">Each examiner&apos;s scores and comments</summary>
+                  <div className="mt-2 overflow-x-auto rounded-lg border border-line" data-no-pull>
+                    <table className="w-full border-collapse text-sm">
+                      <thead className="text-xs text-ink-soft">
+                        <tr>
+                          <th className="sticky left-0 z-10 border-b border-line bg-paper px-2 py-1 text-left">Examinee</th>
+                          <th className="border-b border-line px-1 py-1 text-left">Examiner</th>
+                          {sheet.map((it) => <th key={it.key} className="border-b border-line px-1 py-1 text-center align-bottom font-medium">{it.label}</th>)}
+                          <th className="border-b border-line px-1 py-1 text-left">Comment</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {shown.flatMap((x) => x.all.map((s, i) => (
+                          <tr key={`${x.c.memberId}-${s.examiner}`}>
+                            <th className="sticky left-0 z-10 bg-paper px-2 py-1 text-left font-medium">{i === 0 ? name(x.c.memberId) : ""}</th>
+                            <td className="px-1 py-1">{name(s.examiner)}</td>
+                            {sheet.map((it) => <td key={it.key} className={cell}>{s.scores[it.key] ?? "—"}</td>)}
+                            <td className="min-w-48 whitespace-pre-line px-1 py-1">{s.comment ?? ""}</td>
+                          </tr>
+                        )))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
               </div>
             )}
-            {examiner && !mine && all.length > 0 && <p className="text-xs text-ink-soft">{all.length} other examiner{all.length === 1 ? " has" : "s have"} scored. Submit yours to see them.</p>}
+            {hidden > 0 && <p className="text-xs text-ink-soft">Other examiners have scored {hidden} examinee{hidden === 1 ? "" : "s"} you haven&apos;t yet. Save your row to see theirs.</p>}
           </section>
         );
       })}
