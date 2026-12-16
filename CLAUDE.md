@@ -152,6 +152,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   (waza out, Kihon Waza Keiko Ho + Jigeiko in); 1 kyu+ = no sheet, outside venue required (details.venue). Average suggests the
   result (bands are placeholders) and prefills ResultsForm; candidate sees own averages + comments after approval. Host can be a board (details.hostBoard emb/boa/bot/club):
   every seat of that board (club = L1/L2) manages it; hostMember = person in charge. Activity kind can be several (comma list).
+- **Terms & Charter** (Sò 2026-12-16, `lib/charter.ts`, page `terms/`, public): Part 1 app terms (draft, Sò to confirm),
+  Part 2 = full Club Charter v2.0 (adopted 14 May 2026) as a markdown string. Linked from footer, More menu, join consent.
+  Charter amendments: replace CHARTER_MD and bump CHARTER_META.
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
