@@ -62,6 +62,7 @@ src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
                            market, modifiers, ranks, season, bogu
   challenges/ (MatchMaker) quests/ (+ gacha/ admin rate table) wallet/ shop/ guild/ boards/ inbox/
                            achievements/ creative/ (+ spec, template/[type]) game/ research/  (tasks/ → quests)
+  grading/                 Grading section (BoT+): exam list, [id] = score matrix + final kyu
   events/                  club Events (own actions.ts, forms.tsx; [id] page, [id]/edit, [id]/ics, new)
   training/                special training: vote grid, confirm slot, check-in, BoT review (own actions.ts)
   shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
@@ -156,9 +157,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
   deadline. Real-money paid tracking (host/co-host/approvers/EMB CFO), VietQR, Google Calendar + .ics, Directions =
   Google Maps URLs (no key). Check-in counts as decay activity / Event-goer achievement per type toggle. Report: host,
   co-hosts, EMB+ write; L3+ read. Types editable at admin/events. Delete event (Sò 2026-12-15): managers, type DELETE; an exam
-  with approved results only L1/L2. **Exam grading sheet** (SQL 33, `engine/grading.ts`, events/[id]/grade, rules.events.grading,
+  with approved results only L1/L2. **Exam grading sheet** (SQL 33, `engine/grading.ts`, own section `grading/` (list of exams, BoT+ nav link; Sò 2026-12-16) + `grading/[id]` (old events/[id]/grade redirects), rules.events.grading,
   editor at admin/events for Head of BoT/L1/L2): panel = details.examinerIds (verified 3 dan+, picked by BoT+); each scores 1-10 per
-  item + comment (table event_scores; page = one matrix per sheet, criteria across, examinees down, number cells, Sò 2026-12-16; BoT+ confirm the final kyu/bogu in a Final result section there too, same ResultsForm as the event page), sees others after submitting; sheets "kyu" (4 throughout + Kirikaeshi + 5 waza) and "2kyu"
+  item + comment (table event_scores; page = one matrix per sheet, criteria across, examinees down, number cells, Sò 2026-12-16; BoT+ confirm the final kyu/bogu in a Final result section there too, the only place ResultsForm is used; event page links there), sees others after submitting; sheets "kyu" (4 throughout + Kirikaeshi + 5 waza) and "2kyu"
   (waza out, Kihon Waza Keiko Ho + Jigeiko in); 1 kyu+ = no sheet, outside venue required (details.venue). Average suggests the
   result (bands are placeholders) and prefills ResultsForm; candidate sees own averages + comments after approval. Host can be a board (details.hostBoard emb/boa/bot/club):
   every seat of that board (club = L1/L2) manages it; hostMember = person in charge. Activity kind can be several (comma list).
