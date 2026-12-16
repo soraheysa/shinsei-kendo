@@ -13,8 +13,7 @@ import { GachaCard } from "@/components/Gacha";
 import { ItemDialog } from "@/components/ItemDialog";
 import { loadSubmissions } from "@/lib/creativeData";
 import { EntryReview } from "../creative/EntryReview";
-import { loadGacha } from "@/lib/gachaData";
-import { worstCase } from "@/lib/engine/gacha";
+import { gachaCard, loadGacha } from "@/lib/gachaData";
 
 /** The plate a quest sits on: brand band with its type, the reward as a stamp. */
 function Plate({ t, cur, children, tone, poster, target }: { t: Task; cur: string; children?: React.ReactNode; tone?: "active" | "pending" | "off"; poster?: string | null; target?: React.ReactNode }) {
@@ -76,9 +75,9 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const st = standings(d);
   // Daily gacha (Sò, 2026-12-08; SQL 29).
   const g = me && live ? await loadGacha(d) : null;
-  const gachaNeed = g ? Math.max(g.rules.minBalance, worstCase(g.rules.table, g.rules.cost)) : 0;
-  const gachaWhy = !g ? null : !g.ready ? "The gacha opens soon." : !g.rules.enabled ? "The gacha is switched off." : (bal.get(me!) ?? 0) < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} in your wallet to pull.` : null;
-  const prizeIcon = (k: string) => g?.rules.table.find((p) => p.key === k)?.icon ?? "🎁";
+  const gachaProps = g ? gachaCard(g, bal.get(me!) ?? 0, cur) : null;
+  const prizeIcon = (k: string) => [...(g?.rules.table ?? []), ...(g?.rules.free.table ?? [])].find((p) => p.key === k)?.icon ?? "🎁";
+  const PAID: Record<string, string> = { free: "free", shc: "paid", bundle: "bundle", ticket: "ticket" };
   // Side tabs (Sò, 2026-12-08): the quest board and the member's own gacha history.
   const tabs = me && live ? (
     <nav className="flex gap-1 overflow-x-auto border-b border-line text-sm" aria-label="Quest page sections">
@@ -99,17 +98,18 @@ export default async function Quests({ params, searchParams }: { params: Promise
             <h2 className="h-display text-2xl font-semibold">Gacha history</h2>
             {g.mine.length > 0 && <span className="text-sm text-ink-soft">Last {g.mine.length} pulls: <b className={`num ${total > 0 ? "text-ok" : total < 0 ? "text-shu" : "text-ink"}`}>{sign(total)} {cur}</b></span>}
           </div>
-          {g.mine.length === 0 ? <p className="text-sm text-ink-soft">No pulls yet. <Link href={`/d/${dojo}/quests#gacha`} className="underline">Pull today&apos;s gacha</Link>.</p> : (
+          {g.mine.length === 0 ? <p className="text-sm text-ink-soft">No pulls yet. <Link href={`/d/${dojo}/quests#gacha`} className="underline">Pull the gacha</Link>.</p> : (
             <ul className="card divide-y divide-line text-sm">
               {g.mine.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                  <span><span className="num text-ink-soft">{p.pulledOn}</span> · <span aria-hidden>{prizeIcon(p.prizeKey)}</span> {p.prizeLabel}{p.item ? ` · ${p.item.name} (in your inventory)` : ""}{p.kind === "secret" ? " · Sò will hand it over" : ""}</span>
+                  <span><span className="num text-ink-soft">{p.pulledOn}</span> · <span aria-hidden>{prizeIcon(p.prizeKey)}</span> {p.prizeLabel}{p.kind === "duty" ? ` · ${p.item?.name ?? "hayasuburi owed"}` : p.item ? ` · ${p.item.name} (in your inventory)` : ""}{p.tickets ? ` · +${p.tickets} ticket${p.tickets > 1 ? "s" : ""}` : ""}{p.kind === "secret" ? " · Sò will hand it over" : ""}
+                    <span className="ml-1 rounded-full border border-line px-1.5 text-[10px] uppercase tracking-wider text-ink-soft">{PAID[p.paid] ?? p.paid}</span>{p.pity && <span className="ml-1 rounded-full bg-[#fff6e6] px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#A16207]">pity</span>}</span>
                   <span className={`num font-semibold ${p.net > 0 ? "text-ok" : p.net < 0 ? "text-shu" : ""}`}>{p.kind === "secret" ? "🌟" : `${sign(p.net)} ${cur}`}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-ink-soft">Net = what your balance changed by, including the {g.rules.cost} {cur} ticket. {cur} prizes are already in your <Link href={`/d/${dojo}/wallet`} className="underline">wallet</Link>.</p>
+          <p className="text-xs text-ink-soft">Net = what you got minus what the pull cost (free pulls cost 0, a bundle pull {Math.round(g.rules.bundle.price / g.rules.bundle.count)}, a ticket counts as {g.rules.cost}); items and tickets count at their {cur} value. {cur} prizes are already in your <Link href={`/d/${dojo}/wallet`} className="underline">wallet</Link>.</p>
         </section>
       </div>
     );
@@ -285,8 +285,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
       {!live && <Notice>Preview: quests switch on once the database is connected.</Notice>}
 
       {tabs}
-      {g && (g.rules.enabled || g.todayPull) && (
-        <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={!gachaWhy} why={gachaWhy} pulled={!!g.todayPull} admin={admin} />
+      {g && gachaProps && (g.rules.enabled || g.todayPull) && (
+        <GachaCard dojo={dojo} currency={cur} {...gachaProps} admin={admin} />
       )}
 
       {me && live && (

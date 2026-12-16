@@ -4,8 +4,7 @@ import { fmtElo } from "@/lib/format";
 import { balances, challengeFighters, challengeSides, fmtNum, loadDojo, loadPublicTop, standings, type Challenge, type Task } from "@/lib/data";
 import { Notice, TierBadge } from "@/components/ui";
 import { myPractice } from "@/lib/practiceData";
-import { loadGacha } from "@/lib/gachaData";
-import { worstCase } from "@/lib/engine/gacha";
+import { gachaCard, loadGacha } from "@/lib/gachaData";
 import { loadEvents, typeDefOf, hostBoardLabel, type ClubEvent } from "@/lib/eventsData";
 import { eventHeads, eventSpan } from "@/lib/engine/events";
 import { loadTraining } from "@/lib/trainingData";
@@ -67,12 +66,14 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
             slide: <SlideCard band="Practice is on" title="Check in to practice" text={`Tap to check in. Open until ${w.end}. Checking in counts as activity, so your ${cur} won't decay.`}><CheckInButton dojo={dojo} big /></SlideCard> }
         : { key: "practice", done: false, title: "Practice check-in", note: w.reason === "off" ? "No practice today (off day)." : w.reason === "before" ? `Opens today at ${w.start}.` : w.reason === "after" ? "Today's practice is over." : "No practice today." });
   }
-  const gachaNeed = g ? Math.max(g.rules.minBalance, worstCase(g.rules.table, g.rules.cost)) : 0;
   if (g?.ready && g.rules.enabled) {
-    todos.push(g.todayPull
-      ? { key: "gacha", done: true, title: "Daily gacha pulled", note: `${g.todayPull.prizeLabel}. Next pull tomorrow.` }
-      : { key: "gacha", done: false, title: "Pull today's gacha", note: myBal < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} to pull.` : `${g.rules.cost} ${cur} a pull, once a day.`,
-          slide: <GachaCard dojo={dojo} cost={g.rules.cost} currency={cur} canPull={myBal >= gachaNeed} why={myBal < gachaNeed ? `You need at least ${fmtNum(gachaNeed)} ${cur} in your wallet to pull.` : null} pulled={false} /> });
+    // Gacha v2 (Sò 2026-12-16): the to-do is the daily free pull; extra pulls stay on the card.
+    const freeDone = !g.rules.free.enabled || g.me.freeToday;
+    const free = g.mine.find((p) => p.pulledOn === g.today && p.paid === "free");
+    todos.push(freeDone
+      ? { key: "gacha", done: true, title: "Free gacha pull used", note: `${free ? `${free.prizeLabel}. ` : ""}Next free pull tomorrow.` }
+      : { key: "gacha", done: false, title: "Pull today's free gacha", note: "Free once a day; extra pulls cost SHC.",
+          slide: <GachaCard dojo={dojo} currency={cur} {...gachaCard(g, myBal, cur)} /> });
   }
   // Special training this week (bogu only): confirm, then check in when it opens.
   if (tr?.ready) {

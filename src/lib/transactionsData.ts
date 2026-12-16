@@ -40,5 +40,5 @@ export function filterTx(rows: TxRow[], f: TxFilter, nameOf: (id: string | null)
 export const KIND_LABELS: Record<string, string> = {
   opening: "Opening balance", match: "Shiai stake", purchase: "Market purchase", grant: "Grant / charge", buy_in: "Buy-in",
   refund: "Refund", adjustment: "Adjustment", transfer: "Transfer", bet: "Bet", income: "Semester income", decay: "Decay",
-  expiry: "Semester wipe", referral: "Referral reward", gacha: "Daily gacha", royalty: "Creator royalty",
+  expiry: "Semester wipe", referral: "Referral reward", gacha: "Gacha", royalty: "Creator royalty",
 };

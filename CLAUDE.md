@@ -130,12 +130,14 @@ docs/ARCHITECTURE.md       design, data model, rules history
   activity). Late = check-in >30 min after start. After the day ends BoT+ reviews, may excuse, approves:
   absent 10 / late 5 SHC × 1.2^(earlier consecutive misses), to the bank, capped at balance; on time
   resets the streak, excused skips it, walk-ins (no confirm) never fined. Defaults in `engine/training.ts`.
-- **Daily gacha** (SQL 29, `engine/gacha.ts`, rules.gacha): once per member per Vietnam day, 10 SHC ticket to the
-  Central Bank, then a prize on top from -20 (net -30) to +150 (jackpot 0.01%); scroll prizes = random market
-  buff/nerf for bogu members, SHC value for others; SECRET prize (new shinai, 0.000001%, Sò pays). Rates are
-  SECRET: page quests/gacha is owner/admin only (also the table editor); members see only the pull button and
-  Quests ?tab=gacha history; gacha_pulls RLS = own rows + owner/admin. Need 30 SHC; not decay activity.
-  Launch pop-up once a day for 10 days from rules.gacha.launchOn.
+- **Gacha v2** (Sò 2026-12-16, SQL 35, `engine/gacha.ts`, rules.gacha version 2; v1 SQL 29): 1 FREE pull per member per Vietnam day
+  (lighter free table, no punishments, ~3.5 SHC avg), then unlimited paid pulls 10 SHC or 5 for 45, plus free pull tickets won
+  from the gacha. Prizes have tiers (punish/blank/common/uncommon/rare/epic/legend/mythic) and kinds shc/item/ticket/skin/duty
+  (hayasuburi owed, honor system)/secret. Curses capped at balance. Two-step pity over all pulls (lands on paid pulls only): a
+  Rare ITEM within every 10, Epic (item or SHC) odds +5%/pull after 35, certain at 50; Legendary/Mythic never forced. State
+  (tickets, pity, free used) is replayed from gacha_pulls (paid, tier, tickets columns). Amounts are placeholders Sò will set.
+  Scrolls = buff/nerf for bogu, SHC value for others. SECRET rates: quests/gacha owner/admin only (also editor for both tables +
+  pity). A stored v1 table is ignored. Not decay activity. Launch pop-up from rules.gacha.launchOn.
 - **Skins & Creative quests** (SQL 30, `engine/skins.ts`, `creative/`): shop_items.category "skin" (product type; "card_pack"
   reserved for TCG), skin_type plate/badge/theme/name/banner/hanko/koban, art in public bucket `skins`. Owned = inventory_moves,
   worn = members.equipped {slot: item id}, read via `lib/skinData.ts` lookOf(). Creative quests (tasks.category "creative",
@@ -190,7 +192,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - 0031 events (sql-setup/32) written and run 2026-12-15.
 - 0032 exam grading scores (sql-setup/33) written 2026-12-15, see memory `shinsei-events` for whether it ran.
 - 0033 practice check-in + push subscriptions (sql-setup/34) written and run 2026-12-16 (tables checked).
-- Next new migration: **0034_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/35_*.sql`.
+- 0034 gacha v2 (sql-setup/35) written 2026-12-16, see memory `shinsei-daily-gacha` for whether it ran.
+- Next new migration: **0035_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/36_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment

@@ -3,15 +3,27 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { pullGacha } from "@/app/d/[dojo]/quests/gacha/actions";
 
-type Prize = { key: string; label: string; icon: string; net: number; payout: number; item?: string; kind: string };
-type S = { error?: string; ok?: string; prize?: Prize };
+type Prize = { key: string; label: string; icon: string; net: number; payout: number; item?: string; kind: string; tier?: string; tickets?: number; reps?: number; pity?: "rare" | "epic" | null };
+type S = { error?: string; ok?: string; prize?: Prize; prizes?: Prize[] };
+
+const fmt = (n: number) => n.toLocaleString("en-US");
+/** What a prize gave, in one line. */
+function line(p: Prize, currency: string, short = false): string {
+  if (p.kind === "secret") return short ? "Sò hands it over" : "You hit the secret prize! Sò will contact you to hand it over.";
+  if (p.kind === "duty") return short ? `${p.reps} hayasuburi owed` : `You owe ${p.reps} hayasuburi at your next practice. A Skip hayasuburi item can cancel it.`;
+  if (p.kind === "ticket") return short ? `+${p.tickets} ticket${(p.tickets ?? 1) > 1 ? "s" : ""}` : `${p.tickets} free pull ticket${(p.tickets ?? 1) > 1 ? "s" : ""} added. Use them for extra pulls.`;
+  if (p.item) return short ? p.item : `${p.item} is now in your inventory.`;
+  if (p.payout > 0) return short ? `+${fmt(p.payout)} ${currency}` : `${fmt(p.payout)} ${currency} sent to your wallet.`;
+  if (p.payout < 0) return short ? `${fmt(p.payout)} ${currency}` : `The curse takes ${fmt(-p.payout)} ${currency} more.`;
+  return short ? "nothing" : "No prize this time. Better luck next pull!";
+}
 
 const CONFETTI = ["#F2AF43", "#EA4607", "#B52025", "#ffffff", "#ffd36b"];
 /** Celebration for a prize (Sò, 2026-12-08): big prizes get confetti and sparkles, mid prizes confetti,
  *  small wins sparkles, a blank or a curse nothing. */
-export function effectFor(p: { key: string; kind: string; net: number; payout: number; item?: string }): "grand" | "confetti" | "sparkles" | null {
-  if (p.kind === "secret" || p.key === "jackpot" || p.key === "huge") return "grand";
-  if (p.kind === "item" || p.net >= 15) return "confetti";
+export function effectFor(p: Prize): "grand" | "confetti" | "sparkles" | null {
+  if (p.kind === "secret" || p.key === "jackpot" || p.key === "huge" || p.key === "f_jackpot") return "grand";
+  if (p.kind === "item" || p.kind === "skin" || p.kind === "ticket" || p.net >= 15) return "confetti";
   if (p.net >= 0 && p.payout > 0) return "sparkles";
   return null;
 }
@@ -51,7 +63,6 @@ function Celebration({ kind }: { kind: "grand" | "confetti" | "sparkles" }) {
   );
 }
 
-/** Prize award pop-up after a pull (Sò, 2026-12-08): the capsule cracks open and shows what you won. */
 /** Fun lines for a blank or a curse (Sò, 2026-12-08: "add something funky"). One is picked per pull. */
 const BLANK_QUIPS = [
   "Men… missed! The capsule was empty.",
@@ -84,43 +95,45 @@ function Gloom({ kind }: { kind: "blank" | "curse" }) {
   );
 }
 
-export function PrizePopup({ p, dojo, currency, onClose }: { p: Prize; dojo: string; currency: string; onClose: () => void }) {
+const RANK = ["punish", "blank", "common", "uncommon", "rare", "epic", "legend", "mythic"];
+export function PrizePopup({ prizes, dojo, currency, onClose }: { prizes: Prize[]; dojo: string; currency: string; onClose: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
-  const fmt = (n: number) => n.toLocaleString("en-US");
-  const good = p.kind === "secret" || p.net > 0 || !!p.item;
-  const line = p.kind === "secret" ? "You hit the secret prize! Sò will contact you to hand it over."
-    : p.item ? `${p.item} is now in your inventory.`
-    : p.kind === "item" ? `Worth ${fmt(p.payout)} ${currency}, sent to your wallet.`
-    : p.payout > 0 ? `${fmt(p.payout)} ${currency} sent to your wallet.`
-    : p.payout < 0 ? `The curse takes ${fmt(-p.payout)} ${currency} more.`
-    : "No prize this time. Better luck tomorrow!";
-  const fx = effectFor(p);
-  const gloom = p.kind === "shc" && p.payout < 0 ? "curse" : p.kind === "shc" && p.payout === 0 ? "blank" : null;
+  // A bundle shows its best prize as the headline and every result as a tile.
+  const multi = prizes.length > 1;
+  const p = multi ? [...prizes].sort((a, b) => RANK.indexOf(b.tier ?? "blank") - RANK.indexOf(a.tier ?? "blank") || b.payout - a.payout)[0] : prizes[0];
+  const good = p.kind === "secret" || p.net > 0 || !!p.item || p.kind === "ticket" || (multi && p.tier !== "blank" && p.tier !== "punish");
+  const fx = multi ? (prizes.map(effectFor).find((x) => x === "grand") ?? prizes.map(effectFor).find((x) => x === "confetti") ?? null) : effectFor(p);
+  const gloom = !good ? (p.tier === "punish" || p.payout < 0 ? "curse" : "blank") : null;
   const [pick] = useState(() => Math.random());
-  const quip = gloom === "curse" ? CURSE_QUIPS[Math.floor(pick * CURSE_QUIPS.length)].replace("{n}", `${fmt(-p.payout)} ${currency}`)
+  const quip = multi ? null : gloom === "curse" && p.payout < 0 ? CURSE_QUIPS[Math.floor(pick * CURSE_QUIPS.length)].replace("{n}", `${fmt(-p.payout)} ${currency}`)
     : gloom === "blank" ? BLANK_QUIPS[Math.floor(pick * BLANK_QUIPS.length)] : null;
+  const shc = prizes.reduce((s, x) => s + x.payout, 0);
   return (
     <>
     {fx && <Celebration kind={fx} />}
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="gacha-prize-title" onClick={onClose}>
-      {/* Leaves and ghosts drift behind the card so the text stays readable. */}
       {gloom && <Gloom kind={gloom} />}
-      <div className={`card ${gloom === "curse" ? "gacha-quake" : "gacha-pop"} relative w-full max-w-sm overflow-hidden text-center shadow-2xl`} onClick={(e) => e.stopPropagation()}>
+      <div className={`card ${gloom === "curse" ? "gacha-quake" : "gacha-pop"} relative max-h-[90vh] w-full ${multi ? "max-w-md" : "max-w-sm"} overflow-y-auto text-center shadow-2xl`} onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label="Close" className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/25 text-xl leading-none text-white hover:bg-black/40">×</button>
         <div className={`${good ? "gacha-banner" : "gacha-banner-soft"} relative overflow-hidden px-4 pb-6 pt-8 text-white`}>
           {gloom === "curse" && <div aria-hidden className="gacha-hex absolute inset-0" />}
           {good && <div aria-hidden className="gacha-rays absolute inset-0 opacity-30" />}
           {(fx === "grand" || fx === "sparkles") && <Sparkles count={fx === "grand" ? 18 : 12} />}
           <div className={`${gloom === "curse" ? "gacha-cackle" : gloom === "blank" ? "gacha-droop" : "gacha-reveal"} relative text-7xl leading-none`} aria-hidden>{p.icon}</div>
-          <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : good ? "You won" : gloom === "curse" ? "Oh no…" : gloom === "blank" ? "*cricket noises*" : "Today's pull"}</div>
+          <div className="relative mt-3 text-xs font-semibold uppercase tracking-[.3em] opacity-90">{p.kind === "secret" ? "Secret prize" : multi ? `Best of ${prizes.length}` : p.pity ? "Pity reward" : good ? "You won" : gloom === "curse" ? "Oh no…" : gloom === "blank" ? "*cricket noises*" : "Your pull"}</div>
           <h2 id="gacha-prize-title" className={`h-display relative mt-1 text-3xl font-semibold ${gloom === "curse" ? "gacha-flicker" : ""}`}>{p.label}</h2>
         </div>
         <div className="space-y-3 p-5">
-          <p className="text-base">{quip ?? line}</p>
+          {multi ? (
+            <>
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">{prizes.map((x, i) => <Tile key={i} p={x} currency={currency} i={i} />)}</ul>
+              <p className="text-sm">{shc >= 0 ? `${fmt(shc)} ${currency} in prizes sent to your wallet.` : `Curses took ${fmt(-shc)} ${currency} more.`} Items are in your inventory.</p>
+            </>
+          ) : <p className="text-base">{quip ?? line(p, currency)}</p>}
           <Link href={`/d/${dojo}/quests?tab=gacha`} className="btn w-full justify-center" onClick={onClose}>See my gacha history</Link>
         </div>
       </div>
@@ -149,49 +162,89 @@ export function GachaBall({ size = 96, className = "" }: { size?: number; classN
   );
 }
 
-/** The daily gacha on the Quests page (Sò, 2026-12-08): one pull per club day. Prizes go straight to the wallet
- *  and show in the Gacha history tab, not on this card. */
-export function GachaCard({ dojo, cost, currency, canPull, why, pulled, admin }: {
-  dojo: string; cost: number; currency: string; canPull: boolean; why?: string | null; pulled: boolean; admin?: boolean;
-}) {
+export interface GachaCardProps {
+  dojo: string; currency: string; cost: number; bundle: { count: number; price: number };
+  freeOn: boolean; freeToday: boolean; tickets: number; balance: number;
+  /** Pulls left to the Rare and Epic guarantees, or null to hide the pity bar. */
+  pity: { rare: number; epic: number; rareEvery: number; epicHard: number } | null;
+  why?: string | null; admin?: boolean;
+}
+
+/** One small result tile in a multi-pull reveal. */
+function Tile({ p, currency, i }: { p: Prize; currency: string; i: number }) {
+  const high = p.tier === "epic" || p.tier === "legend" || p.tier === "mythic";
+  const bad = p.tier === "punish";
+  return (
+    <li className={`gacha-pop rounded-xl border p-2 text-center ${high ? "border-[#F2AF43] bg-[#fff6e6]" : bad ? "border-shu/40 bg-shu/5" : "border-line"}`} style={{ animationDelay: `${i * 0.12}s` }}>
+      <div className="text-3xl leading-none" aria-hidden>{p.icon}</div>
+      <div className="mt-1 text-xs font-semibold leading-tight">{p.label}</div>
+      <div className="text-[11px] text-ink-soft">{line(p, currency, true)}</div>
+      {p.pity && <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#A16207]">pity</div>}
+    </li>
+  );
+}
+
+/** The gacha on the Quests page (Sò, 2026-12-16 v2): a free pull a day, then paid pulls, bundles and tickets.
+ *  Prizes go straight to the wallet/inventory and show in the Gacha history tab. */
+export function GachaCard({ dojo, currency, cost, bundle, freeOn, freeToday, tickets, balance, pity, why, admin }: GachaCardProps) {
   const [state, action, pending] = useActionState(pullGacha, {} as S);
   const [shaking, setShaking] = useState(false);
   useEffect(() => { if (pending) setShaking(true); else { const t = setTimeout(() => setShaking(false), 650); return () => clearTimeout(t); } }, [pending]);
-  const done = pulled || !!state.prize;
-  // Show the award once the drum stops shaking.
-  const [award, setAward] = useState<Prize | null>(null);
-  useEffect(() => { if (state.prize && !pending) { const t = setTimeout(() => setAward(state.prize!), 650); return () => clearTimeout(t); } }, [state.prize, pending]);
+  const [award, setAward] = useState<Prize[] | null>(null);
+  useEffect(() => { if (state.prizes?.length && !pending) { const t = setTimeout(() => setAward(state.prizes!), 650); return () => clearTimeout(t); } }, [state.prizes, pending]);
+  const btn = (mode: string, label: string, ok: boolean, primary = false) => (
+    <button name="mode" value={mode} className={`btn ${primary ? "btn-primary" : ""}`} disabled={!ok || pending || !!why}>{label}</button>
+  );
   return (
     <section id="gacha" className="card overflow-hidden">
       <div className="brand-band flex items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-white">
-        <span>Daily gacha</span>
-        {admin && <Link href={`/d/${dojo}/quests/gacha`} className="rounded-full bg-white/25 px-2 text-xs hover:bg-white/35">Rates (admin)</Link>}
+        <span>Gacha</span>
+        <span className="flex items-center gap-2">
+          {tickets > 0 && <span className="rounded-full bg-white/25 px-2 text-xs">🎟️ {tickets} ticket{tickets > 1 ? "s" : ""}</span>}
+          {admin && <Link href={`/d/${dojo}/quests/gacha`} className="rounded-full bg-white/25 px-2 text-xs hover:bg-white/35">Rates (admin)</Link>}
+        </span>
       </div>
       <div className="grid gap-4 p-4 sm:grid-cols-[auto_1fr] sm:items-center">
-        <GachaBall size={104} className={`mx-auto ${shaking ? "gacha-shake" : done ? "opacity-60" : ""}`} />
-        <div className="space-y-2 text-center sm:text-left">
-          {shaking ? (
-            <p className="h-display text-xl font-semibold">Drawing…</p>
-          ) : done ? (
+        <GachaBall size={104} className={`mx-auto ${shaking ? "gacha-shake" : ""}`} />
+        <div className="space-y-3 text-center sm:text-left">
+          {shaking ? <p className="h-display text-xl font-semibold">Drawing…</p> : (
             <>
-              <p className="h-display text-xl font-semibold">Today&apos;s pull is done</p>
-              <p className="text-sm text-ink-soft">Your prize went to your wallet. <Link href={`/d/${dojo}/quests?tab=gacha`} className="font-semibold text-ink underline">See your gacha history</Link>. Come back tomorrow for the next pull.</p>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-ink-soft">One pull a day for only <b className="num text-ink">{cost} {currency}</b>. Chance to win an extremely valuable prize.</p>
-              <form action={action}>
+              <p className="text-sm text-ink-soft">
+                {freeOn && !freeToday ? <>Your <b className="text-ink">free pull</b> for today is waiting. </> : freeOn ? <>Free pull used today, the next one comes after midnight. </> : null}
+                Extra pulls <b className="num text-ink">{cost} {currency}</b>, or <b className="num text-ink">{bundle.count} for {bundle.price}</b>. Chance to win an extremely valuable prize.
+              </p>
+              <form action={action} className="flex flex-wrap justify-center gap-2 sm:justify-start">
                 <input type="hidden" name="dojo" value={dojo} />
-                <button className="btn btn-primary" disabled={!canPull || pending}>{pending ? "Drawing…" : `Pull today's gacha`}</button>
+                {freeOn && !freeToday && btn("free", "Free pull", true, true)}
+                {tickets > 0 && btn("ticket", `Use a ticket 🎟️`, true, !freeOn || freeToday)}
+                {btn("single", `Pull ×1 · ${cost}`, balance >= cost, (!freeOn || freeToday) && tickets === 0)}
+                {btn("bundle", `Pull ×${bundle.count} · ${bundle.price}`, balance >= bundle.price)}
               </form>
               {why && <p className="text-xs text-ink-soft">{why}</p>}
             </>
           )}
+          {pity && (
+            <div className="space-y-1 text-xs text-ink-soft" aria-label="Pity">
+              <PityBar label="Rare item" left={pity.rare} of={pity.rareEvery} />
+              <PityBar label="Epic" left={pity.epic} of={pity.epicHard} />
+            </div>
+          )}
           {state.error && <p className="text-sm text-shu">{state.error}</p>}
-          {award && <PrizePopup p={award} dojo={dojo} currency={currency} onClose={() => setAward(null)} />}
+          {award && <PrizePopup prizes={award} dojo={dojo} currency={currency} onClose={() => setAward(null)} />}
         </div>
       </div>
     </section>
+  );
+}
+
+function PityBar({ label, left, of }: { label: string; left: number; of: number }) {
+  const done = Math.max(0, Math.min(1, (of - left) / of));
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-20 shrink-0 text-left">{label}</span>
+      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-[linear-gradient(90deg,#F2AF43,#EA4607)]" style={{ width: `${done * 100}%` }} /></span>
+      <span className="num w-28 shrink-0 text-right">{left === 1 ? "next pull" : `within ${left} pulls`}</span>
+    </div>
   );
 }
 
@@ -221,8 +274,8 @@ export function GachaPopup({ dojo, today, cost, currency }: { dojo: string; toda
           <h2 id="gacha-popup-title" className="h-display mt-1 text-3xl font-semibold">Daily gacha</h2>
         </div>
         <div className="space-y-4 p-5">
-          <p className="text-base">One pull a day for only <b className="num">{cost} {currency}</b>! Chance to win an <b>extremely valuable prize</b>.</p>
-          <Link href={`/d/${dojo}/quests#gacha`} className="btn btn-primary w-full justify-center" onClick={close}>Pull today&apos;s gacha</Link>
+          <p className="text-base">A <b>free pull every day</b>, extra pulls for <b className="num">{cost} {currency}</b>! Chance to win an <b>extremely valuable prize</b>.</p>
+          <Link href={`/d/${dojo}/quests#gacha`} className="btn btn-primary w-full justify-center" onClick={close}>Pull the gacha</Link>
         </div>
       </div>
     </div>
