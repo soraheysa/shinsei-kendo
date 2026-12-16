@@ -1364,6 +1364,9 @@ export async function runSeasonReset(_: unknown, f: FormData): Promise<{ error?:
     const { data: prof } = await supabaseService().from("members").select("id, profile_id").in("id", awards.map((a) => a.member));
     for (const a of awards) await notify(d.dojo.id, prof?.find((p) => p.id === a.member)?.profile_id, `You earned the title "${a.titleName}"`, `${sem.name} season`, `/d/${dojo}/achievements`);
   }
+  // Semester recap (Sò 2026-12-16): tell every member theirs is ready (Inbox + phone).
+  await saveNotes(supabaseService(), d.members.filter((m) => !m.isBank && m.profileId && m.active !== false)
+    .map((m) => ({ dojo_id: d.dojo.id, profile_id: m.profileId, title: `Your ${sem.name} recap is ready`, body: "Bouts, Elo, best win and medals, with a card to share.", link: `/d/${dojo}/me/recap?s=${sem.id}` })));
   revalidatePath(`/d/${dojo}`, "layout");
   const paid = lines.filter((l) => l.bonus > 0);
   return { ok: `${sem.name} closed. Rank bonus paid to ${paid.length} members (${paid.reduce((n, l) => n + l.bonus, 0)} ${d.dojo.currency}). ${awards.length} titles given${awards.length ? ` (${awards.map((a) => `${a.titleName}: ${name(a.member)}`).join(", ")})` : ""}. ${incomeNote}` };
