@@ -40,9 +40,10 @@ export default async function DojoLayout({ children, params }: { children: React
   const quickCheckIn = practice && practice.ready && practice.window.open && !practice.checkedIn ? practice.window : null;
   type Entry = { label: string; href: string; badge?: number; exact?: boolean } | { label: string; items: NavItem[] };
   const nav: Entry[] = [
+    ...(me?.memberId ? [{ label: "Home", href: base, exact: true }] : []),
     { label: "Shinsei Challengers", items: [
       { label: "Challenges & Bet", href: `${base}/challenges`, badge: pendingChallenges },
-      { label: "Ladder", href: base, exact: true },
+      { label: "Ladder", href: me?.memberId ? `${base}/ladder` : base, exact: !me?.memberId },
       // Shiai log moved here from its own nav link (Sò 2026-12-11); still shown only to those who record.
       // Back-filling a past bout stays a button on the Shiai log page.
       ...(isRecorder(me) ? [{ label: "Shiai Log", href: `${base}/shiai`, exact: true }] : []),
@@ -78,7 +79,7 @@ export default async function DojoLayout({ children, params }: { children: React
   ) : null;
   // Phones get a bottom tab bar for the pages opened most, and a menu sheet for everything else.
   const tabs = [
-    { label: "Ladder", href: base, exact: true, icon: "ladder" as const },
+    me?.memberId ? { label: "Home", href: base, exact: true, icon: "home" as const } : { label: "Ladder", href: base, exact: true, icon: "ladder" as const },
     { label: "Challenges", href: `${base}/challenges`, badge: pendingChallenges, icon: "swords" as const },
     { label: "Quests", href: `${base}/quests`, icon: "scroll" as const },
     { label: "Wallet", href: `${base}/wallet`, icon: "wallet" as const },
