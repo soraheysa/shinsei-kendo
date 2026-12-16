@@ -155,6 +155,10 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - **Terms & Charter** (Sò 2026-12-16, `lib/charter.ts`, page `terms/`, public): Part 1 app terms (draft, Sò to confirm),
   Part 2 = full Club Charter v2.0 (adopted 14 May 2026). Linked from footer, More menu, join consent. Part 1 approved by Sò.
   Live text is edited by owner/admin at admin/terms (rules.terms, no SQL, live preview); blank = built-in copy in charter.ts.
+- **Practice check-in** (Sò 2026-12-16, SQL 34, `engine/practice.ts`, `lib/practiceData.ts`, page `practice/`): any member checks in
+  once per practice day (default Mon/Wed/Fri 17:00-21:00 VN) via a pop-up when they open the app in that window, or on the page.
+  Schedule + off days (rules.practice, no SQL) edited by owner/admin/EMB/BoT; they also see today's list. Counts as decay activity.
+  Honor system (no location check).
 - **Season** = one RMIT semester; closing pays rank bonus and titles; Elo not reset.
 - **Auth:** email + password only (magic link refused), reset email kept, temporary passwords
   force `/account/password`. Orphan auth accounts are released (`lib/orphanLogin.ts`).
@@ -167,7 +171,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - 0030 coach remarks (sql-setup/31) written 2026-12-11, see memory `shinsei-coach-remarks` for whether it ran.
 - 0031 events (sql-setup/32) written and run 2026-12-15.
 - 0032 exam grading scores (sql-setup/33) written 2026-12-15, see memory `shinsei-events` for whether it ran.
-- Next new migration: **0033_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/34_*.sql`.
+- 0033 practice check-in + push subscriptions (sql-setup/34) written 2026-12-16; ask Sò whether it ran.
+- Next new migration: **0034_*.sql**, also copied to `/mnt/project-files/shinsei-challengers/sql-setup/35_*.sql`.
 - New tables need explicit GRANTs for API roles (see 0005) plus RLS policies.
 
 ## Deployment
@@ -196,7 +201,7 @@ Figma connector).
 
 ## Not built / waiting on Sò
 
-Phase 2 grading exams and discipline, general (non-bogu) check-in, homepage CMS (PRD draft), club gear
+Phase 2 grading exams and discipline, homepage CMS (PRD draft), club gear
 inventory "Kura" (PRD draft), market prices, buy-back ladder, referral reward amounts.
 
 ## Where to look deeper (only when needed)
