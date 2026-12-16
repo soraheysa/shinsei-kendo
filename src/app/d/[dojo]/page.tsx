@@ -104,11 +104,11 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
 
   // ---------- Quests ----------
   const task = (id: string) => d.tasks.find((t) => t.id === id);
-  // Expired taikai quests (tournament day over, not reported) drop off (Sò, 2026-12-16).
-  const myQuests = d.taskClaims.filter((c) => c.memberId === me && holdsSlot(c.status)).map((c) => ({ c, t: task(c.taskId) })).filter((x): x is { c: typeof x.c; t: Task } => !!x.t && !(x.c.status === "active" && taikaiExpired(x.t, today)));
+  const myQuests = d.taskClaims.filter((c) => c.memberId === me && holdsSlot(c.status)).map((c) => ({ c, t: task(c.taskId) })).filter((x): x is { c: typeof x.c; t: Task } => !!x.t);
   const used = myQuests.filter((x) => !isTaikai(x.t)).length;
   const onMine = new Set(myQuests.map((x) => x.t.id));
   const openQuests = d.tasks
+    // Expired taikai quests (tournament day over) aren't offered any more (Sò, 2026-12-16).
     .filter((t) => t.active && t.approval === "approved" && !taikaiExpired(t, today) && !onMine.has(t.id) && t.posterMember !== me && t.target !== me && (!isTaikai(t) || t.forMembers.includes(me)))
     .filter((t) => t.repeatable || !d.taskClaims.some((c) => c.taskId === t.id && c.memberId === me && c.status === "approved"))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
