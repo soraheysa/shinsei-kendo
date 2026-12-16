@@ -1,6 +1,7 @@
 /** Special training data (SQL 28), loaded only by the training page and its actions. */
 import { supabaseConfigured, supabaseServer } from "./supabase/server";
 import { trainingRules, type Outcome, type TrainingRules } from "./engine/training";
+import { allRows } from "./allRows";
 import type { DojoData } from "./data";
 
 export interface TrainingSession {
@@ -21,8 +22,8 @@ export async function loadTraining(d: DojoData, votesFrom: string): Promise<Trai
   if (d.mode !== "live" || !supabaseConfigured()) return { sessions: [], attendance: [], votes: [], rules, ready: false };
   const sb = await supabaseServer();
   const [s, a, v] = await Promise.all([
-    sb.from("training_sessions").select("*").eq("dojo_id", d.dojo.id).order("held_on").order("starts_at"),
-    sb.from("training_attendance").select("*").eq("dojo_id", d.dojo.id),
+    allRows((f, t) => sb.from("training_sessions").select("*").eq("dojo_id", d.dojo.id).order("held_on").order("starts_at").order("id").range(f, t)),
+    allRows((f, t) => sb.from("training_attendance").select("*").eq("dojo_id", d.dojo.id).order("id").range(f, t)),
     sb.from("training_votes").select("member_id, slot_on, hour").eq("dojo_id", d.dojo.id).gte("slot_on", votesFrom),
   ]);
   return {

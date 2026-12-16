@@ -10,6 +10,7 @@ import { SHC_DEFAULT_KEYS } from "./engine/shcStats";
 import { applySemester, clubToday } from "@/lib/engine/semester";
 import type { TeamPlan } from "@/lib/engine/team";
 import { cache } from "react";
+import { allRows } from "./allRows";
 import { SHINSEI_RULES, seedRatingFromLegacy } from "./engine/defaults";
 import { LEGACY_ROSTER, parseLegacyPsv, slugify } from "./engine/legacyImport";
 import { replay, type RatingAdjustment, type Standing } from "./engine/replay";
@@ -473,39 +474,40 @@ export const loadDojo = cache(async (slug: string): Promise<DojoData | null> => 
   const { data: dojo } = await sb.from("dojos").select("*").eq("slug", slug).maybeSingle();
   if (!dojo) return null;
   const { data: auth } = await sb.auth.getUser();
+  // Whole-table loads page past Supabase's silent 1,000-row cap (balances = sum of every ledger row).
   const [members, matches, ledger, shop, orders, season, assessments, bodyMetrics, buyBacks, regs, notes, details, teams, challenges, bets, adjustments, boards, claims, gradeEvents, inventory, tasks, taskClaims, queue, checkIns, eventCheckIns] = await Promise.all([
-    sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at"),
-    sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq"),
-    sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
-    sb.from("shop_items").select("*").eq("dojo_id", dojo.id).order("sort"),
-    sb.from("orders").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    allRows((f, t) => sb.from("members").select("*").eq("dojo_id", dojo.id).order("created_at").order("id").range(f, t)),
+    allRows((f, t) => sb.from("matches").select("*").eq("dojo_id", dojo.id).in("status", ["confirmed", "pending", "disputed"]).order("played_on").order("seq").order("id").range(f, t)),
+    allRows((f, t) => sb.from("ledger").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
+    allRows((f, t) => sb.from("shop_items").select("*").eq("dojo_id", dojo.id).order("sort").order("id").range(f, t)),
+    allRows((f, t) => sb.from("orders").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
     sb.from("seasons").select("id, season_entries(member_id, start_rating)").eq("dojo_id", dojo.id).eq("is_active", true).maybeSingle(),
-    sb.from("assessments").select("*").eq("dojo_id", dojo.id).order("assessed_on"),
-    sb.from("body_metrics").select("*").eq("dojo_id", dojo.id).order("measured_on"),
-    sb.from("buy_backs").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
-    sb.from("registrations").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    allRows((f, t) => sb.from("assessments").select("*").eq("dojo_id", dojo.id).order("assessed_on").order("id").range(f, t)),
+    allRows((f, t) => sb.from("body_metrics").select("*").eq("dojo_id", dojo.id).order("measured_on").order("id").range(f, t)),
+    allRows((f, t) => sb.from("buy_backs").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
+    allRows((f, t) => sb.from("registrations").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
     sb.from("notifications").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(150),
-    sb.from("member_details").select("*").eq("dojo_id", dojo.id),
+    allRows((f, t) => sb.from("member_details").select("*").eq("dojo_id", dojo.id).order("member_id").range(f, t)),
     sb.from("team_matches").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(50),
     sb.from("challenges").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(200),
     sb.from("bets").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(1000),
-    sb.from("rating_adjustments").select("*").eq("dojo_id", dojo.id).order("played_on").order("seq"),
-    sb.from("board_memberships").select("*").eq("dojo_id", dojo.id),
+    allRows((f, t) => sb.from("rating_adjustments").select("*").eq("dojo_id", dojo.id).order("played_on").order("seq").order("id").range(f, t)),
+    allRows((f, t) => sb.from("board_memberships").select("*").eq("dojo_id", dojo.id).order("id").range(f, t)),
     // Missing tables (migration 0012 not run yet) just mean no claims or history.
     sb.from("grade_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(300),
-    sb.from("grade_events").select("*").eq("dojo_id", dojo.id).order("created_at"),
+    allRows((f, t) => sb.from("grade_events").select("*").eq("dojo_id", dojo.id).order("created_at").order("id").range(f, t)),
     // Missing table (migration 0013 not run yet) just means empty inventories.
-    sb.from("inventory_moves").select("*").eq("dojo_id", dojo.id).order("created_at"),
+    allRows((f, t) => sb.from("inventory_moves").select("*").eq("dojo_id", dojo.id).order("created_at").order("id").range(f, t)),
     // Missing tables (migration 0014 not run yet) just mean no tasks.
-    sb.from("tasks").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
+    allRows((f, t) => sb.from("tasks").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(f, t)),
     sb.from("task_claims").select("*").eq("dojo_id", dojo.id).order("created_at", { ascending: false }).limit(500),
     // Matchmaking queue (SQL 23); missing table = empty.
-    sb.from("match_queue").select("*").eq("dojo_id", dojo.id).eq("status", "waiting").order("created_at"),
+    allRows((f, t) => sb.from("match_queue").select("*").eq("dojo_id", dojo.id).eq("status", "waiting").order("created_at").order("id").range(f, t)),
     // Special training check-ins (SQL 28); missing table = none.
-    sb.from("training_attendance").select("member_id, checked_in_at").eq("dojo_id", dojo.id).not("checked_in_at", "is", null),
+    allRows((f, t) => sb.from("training_attendance").select("member_id, checked_in_at").eq("dojo_id", dojo.id).not("checked_in_at", "is", null).order("id").range(f, t)),
     // Event check-ins (SQL 32; service-only tables, only ids and times leave here); missing table = none.
-    auth.user && process.env.SUPABASE_SERVICE_ROLE_KEY ? supabaseService().from("event_rsvps").select("member_id, checked_in_at, event_id, events!inner(counts_activity, counts_achievement, status)")
-      .eq("dojo_id", dojo.id).not("checked_in_at", "is", null).eq("events.status", "published") : Promise.resolve({ data: [] }),
+    auth.user && process.env.SUPABASE_SERVICE_ROLE_KEY ? allRows((f, t) => supabaseService().from("event_rsvps").select("member_id, checked_in_at, event_id, events!inner(counts_activity, counts_achievement, status)")
+      .eq("dojo_id", dojo.id).not("checked_in_at", "is", null).eq("events.status", "published").order("id").range(f, t)) : Promise.resolve({ data: [] }),
   ]);
   const boardRows: BoardSeat[] = (boards.data ?? []).map((b) => ({ memberId: b.member_id, board: b.board, position: b.position }));
   const startRatings = new Map<string, number | null>(
