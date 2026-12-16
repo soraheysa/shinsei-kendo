@@ -52,6 +52,9 @@ Keep Next.js on a patched version (Vercel blocks CVE-2025-66478 builds).
 ```
 src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   actions.ts               ALL server actions (grep, don't read whole)
+  page.tsx                 member Home (Sò 2026-12-16): Today to-do (practice check-in, gacha, special training, challenges to answer),
+                           gacha card, upcoming/ongoing events, my + new quests, betting board. Non-members still get the public top 3.
+  ladder/                  the full Ladder (LadderView.tsx, also used by the demo home)
   layout.tsx               desktop nav (`nav` array) + phone tab bar
   admin/                   panel (section jump bar), terms (Terms & Charter editor), events (event + activity types editor), members = Membership (add + approve, directory with
                            Access/Edit profile/Remove per row), members/[id], transactions (+ /export CSV),

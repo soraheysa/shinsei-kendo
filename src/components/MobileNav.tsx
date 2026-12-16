@@ -9,6 +9,7 @@ export type MobileEntry = NavItem | { label: string; items: NavItem[] };
 type Tab = NavItem & { icon: keyof typeof ICONS };
 
 const ICONS = {
+  home: <path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5" />,
   ladder: <path d="M4 20h4v-7H4zM10 20h4V4h-4zM16 20h4v-11h-4z" />,
   swords: <path d="M4 4l9 9M4 4v3M4 4h3M20 4l-9 9M20 4v3M20 4h-3M8 15l-3 3 1 1 3-3M16 15l3 3-1 1-3-3M7 13l4 4M17 13l-4 4" />,
   scroll: <path d="M7 4h11a2 2 0 0 1 2 2v1h-4M7 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7M7 4a2 2 0 0 1 2 2v0M9 10h6M9 14h6" />,
