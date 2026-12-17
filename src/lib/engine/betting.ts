@@ -9,6 +9,10 @@
  *  - Losing stakes stay with the house. Void: every bet is refunded.
  *  - Draw bets (Sò, 2026-12-03): priced from the draw chance. On a draw, draw
  *    bets win and red/white bets are refunded; otherwise draw bets lose.
+ *  - New-player damper (Sò, 2026-12-17): when any fighter in the bout has
+ *    fewer than newcomer.minBouts recorded ranked bouts, their Elo is still a
+ *    guess, so the winnings part of every odd on that bout is cut to
+ *    newcomer.factor (×4 becomes 1 + 3 × 0.4 = ×2.2). Fixed at bet time.
  */
 import type { Side } from "./live";
 import type { Outcome } from "./types";
@@ -22,16 +26,29 @@ export interface BettingParams {
   maxStake: number;
   /** Cap on odds (decimal, stake included). */
   maxOdds: number;
+  /** New-player damper: bouts with a fighter under minBouts ranked bouts pay factor × the usual winnings. */
+  newcomer?: { minBouts: number; factor: number };
 }
 
 export type BetSide = Side | "draw";
 export interface PlacedBet { id: string; member: string; side: BetSide; amount: number; odds: number }
 export interface BetSettlement { id: string; member: string; payout: number; tax: number; status: "won" | "lost" | "refunded" }
 
-/** Decimal odds for a side with win probability p (draws refund). */
-export function quoteOdds(p: number, params: Pick<BettingParams, "maxOdds">): number {
-  const raw = 1 / Math.max(p, 0.01);
-  return Math.round(Math.min(params.maxOdds, Math.max(1.01, raw)) * 100) / 100;
+/** Decimal odds for a side with win probability p (draws refund). damp (0-1] scales the winnings part. */
+export function quoteOdds(p: number, params: Pick<BettingParams, "maxOdds">, damp = 1): number {
+  const raw = Math.min(params.maxOdds, 1 / Math.max(p, 0.01));
+  const odds = 1 + (raw - 1) * Math.min(1, Math.max(0, damp));
+  return Math.round(Math.max(1.01, odds) * 100) / 100;
+}
+
+/**
+ * Winnings factor for a bout: newcomer.factor when any fighter has fewer than
+ * newcomer.minBouts ranked bouts, else 1. rankedBouts gives a member's count.
+ */
+export function betDamp(fighters: string[], rankedBouts: (id: string) => number, params: Pick<BettingParams, "newcomer">): number {
+  const n = params.newcomer;
+  if (!n || n.minBouts <= 0) return 1;
+  return fighters.some((id) => rankedBouts(id) < n.minBouts) ? n.factor : 1;
 }
 
 /** What a winning bet pays: stake back + winnings - tax on the winnings. */

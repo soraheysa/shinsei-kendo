@@ -12,7 +12,7 @@ import { NO_ENTRY_RATING, declarableGrades } from "@/lib/engine/entry";
 import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
-import { challengeForecast } from "@/lib/challengeEstimate";
+import { challengeBetDamp, challengeForecast } from "@/lib/challengeEstimate";
 import { DAIHYOSEN, teamBoutRules, teamStatus, type TeamBoutResult, type TeamFormat, type TeamPlan } from "@/lib/engine/team";
 import { countIppons, decideOutcome } from "@/lib/engine/ippon";
 import type { Outcome, RuleSet } from "@/lib/engine/types";
@@ -2059,7 +2059,8 @@ export async function placeBet(_: unknown, f: FormData): Promise<{ error?: strin
 function betQuote(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>, c: Challenge) {
   const t = standings(d);
   const s = betChances(challengeForecast(d, c, (id) => t.get(id)?.rating ?? d.rules.elo.defaultRating));
-  return { red: quoteOdds(s.red, d.rules.betting), white: quoteOdds(s.white, d.rules.betting), draw: quoteOdds(s.draw, d.rules.betting) };
+  const k = challengeBetDamp(d, c, t);
+  return { red: quoteOdds(s.red, d.rules.betting, k), white: quoteOdds(s.white, d.rules.betting, k), draw: quoteOdds(s.draw, d.rules.betting, k) };
 }
 
 /** Pay out (or refund) every open bet on a challenge. Uses the service key. */

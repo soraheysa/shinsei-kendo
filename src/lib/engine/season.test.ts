@@ -10,7 +10,7 @@ const bout = (playedOn: string, result: "W" | "L", before: number, after: number
   ratingBefore: before, ratingAfter: after, expected: 0.5, k: 20, multiplier: 1, shcDelta: 0, tierBefore: "Gold", strikes: { men },
 });
 const player = (id: string, history: BoutLine[], rating: number): Standing => ({
-  id, name: id, rating, peakRating: rating, tier: tiers[3], matches: history.length, wins: 0, draws: 0, losses: 0, ipponsFor: 0, ipponsAgainst: 0,
+  id, name: id, rating, peakRating: rating, tier: tiers[3], matches: history.length, rankedMatches: history.length, wins: 0, draws: 0, losses: 0, ipponsFor: 0, ipponsAgainst: 0,
   targets: { men: history.reduce((n, h) => n + (h.strikes?.men ?? 0), 0), kote: 0, do: 0, tsuki: 0, hansoku: 0 }, shcFromMatches: 0, history,
 });
 

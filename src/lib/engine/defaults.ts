@@ -112,7 +112,11 @@ export const SHINSEI_RULES: RuleSet = {
   },
   // Spectator betting against the house at fair odds from the win estimate;
   // 16% tax on winnings (Sò 2026-12-03). Stake limits and odds cap are placeholders.
-  betting: { enabled: true, winTax: 0.16, minStake: 1, maxStake: 100, maxOdds: 10 },
+  betting: {
+    enabled: true, winTax: 0.16, minStake: 1, maxStake: 100, maxOdds: 10,
+    // Sò 2026-12-17: a fighter with under 15 ranked bouts = winnings × 0.4 (factor is Claude's pick).
+    newcomer: { minBouts: 15, factor: 0.4 },
+  },
   // Legacy bands translated with rating = 1200 + 2 × Rank Points
   // (180 → 1560, 140 → 1480, 100 → 1400, 60 → 1320, 20 → 1240).
   tiers: [
