@@ -62,6 +62,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
             ["#credits", canShc || canElo || isAdmin ? `${d.dojo.currency} & Elo` : null],
             ["#tools", "Settings & tools"],
           ].filter(([, l]) => l).map(([h, l]) => <a key={h} href={h!} className="rounded-full border border-line px-3 py-1 hover:bg-washi">{l}</a>)}
+          {can(d.me, "grade") && <Link href={`/d/${dojo}/admin/grading`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Grading →</Link>}
           {isPublisher(d) && <Link href={`/d/${dojo}/admin/events`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Event types →</Link>}
           {(isAdmin || emb) && <Link href={`/d/${dojo}/admin/dashboard`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Activity dashboard →</Link>}
           {(isAdmin || emb) && <Link href={`/d/${dojo}/admin/transactions`} className="rounded-full border border-line px-3 py-1 hover:bg-washi">Transaction history →</Link>}
@@ -282,6 +283,7 @@ export default async function Admin({ params }: { params: Promise<{ dojo: string
           {(isAdmin || emb) && <Link className="btn" href={`/d/${dojo}/admin/dashboard`}>Activity dashboard</Link>}
           {(isAdmin || emb) && <Link className="btn" href={`/d/${dojo}/admin/transactions`}>Transaction history</Link>}
           {canShc && <Link className="btn" href={`/d/${dojo}/admin/market`}>Market prices</Link>}
+          {can(d.me, "grade") && <Link className="btn" href={`/d/${dojo}/admin/grading`}>Grading</Link>}
           <Link className="btn" href={`/d/${dojo}/admin/bogu`}>Bogu status</Link>
           {canManagePractice(d) && <Link className="btn" href={`/d/${dojo}/admin/practice`}>Practice schedule</Link>}
           <Link className="btn" href={`/d/${dojo}/quests`}>Quests</Link>
