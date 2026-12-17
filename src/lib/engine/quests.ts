@@ -77,6 +77,24 @@ export const postingFee = (reward: number, rate = POSTING_FEE) => (reward > 0 ? 
 export type PostedAs = "self" | "emb" | "boa" | "bot" | "club";
 export const POSTED_AS_LABEL: Record<PostedAs, string> = { self: "Personal", emb: "EMB", boa: "BoA", bot: "BoT", club: "Club" };
 
+/** Who can give a new quest (Sò, 2026-12-17): a board only. "self" (personal) and "club" stay readable for old quests. */
+export const BOARD_GIVERS = ["emb", "boa", "bot"] as const;
+export type BoardGiver = (typeof BOARD_GIVERS)[number];
+export const isBoardGiver = (as: string): as is BoardGiver => (BOARD_GIVERS as readonly string[]).includes(as);
+
+/**
+ * Which board gives a new quest of this type: chores always belong to EMB (Sò, 2026-12-17: chores are paid out of the
+ * EMB fund), any other type keeps the board the poster picked.
+ */
+export const giverFor = (category: string, picked: BoardGiver): BoardGiver => (category === "chore" ? "emb" : picked);
+
+/**
+ * The board wallet that pays a quest: chores from EMB's (any board or the club posted it), a board quest from its board's,
+ * nothing for an old personal quest (its reward was held from the poster) or an old club / creative quest (the house pays).
+ */
+export const payingBoard = (t: { postedAs: string; category: string }): BoardGiver | null =>
+  t.postedAs === "self" ? null : t.category === "chore" ? "emb" : isBoardGiver(t.postedAs) ? t.postedAs : null;
+
 /**
  * Who collects a bounty from this bout, if anyone: the target's opponent, when they beat the target ("win")
  * or score at least one ippon on them ("ippon"). The poster of the bounty never collects it.

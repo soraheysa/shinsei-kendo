@@ -120,8 +120,9 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - **SHC flows:** semester income 100 (bogu only) + board seat bonus; transfers 3% fee;
   decay 3%/day after 14 days inactive (active = bout or quest in 14 days), wipe at semester end;
   market buffs/nerfs/hayasuburi instant, club items need EMB CFO then Head of EMB.
-- **Quests:** personal (escrow + 5% fee), board/club (paid from board wallets, Head approval
-  unless L2+), bounty (only a fighter with lower Elo than the target collects, Elo going into the bout; Sò 2026-12-16), donation per unit, weekly chores, taikai (reported from the tournament day; once that day is over it expires: off the board,
+- **Quests:** every new quest is given by a board (Sò 2026-12-17): EMB/BoA/BoT, posted by a seat on it (L1/L2 any board),
+  paid from that board's wallet, Head approval unless L2+. Chores always EMB, paid from the EMB fund (`payingBoard`/`giverFor`
+  in engine/quests.ts; old club chores too). Personal and club posting removed (old ones still run; creative stays house-paid). Bounty (only a fighter with lower Elo than the target collects, Elo going into the bout; Sò 2026-12-16), donation per unit, weekly chores, taikai (reported from the tournament day; once that day is over it expires: off the board,
   into the Expired list, still reportable; computed from tasks.event_on, no SQL; Sò 2026-12-16). Confirmed by the quest giver,
   never the doer.
   Quests tabs (Sò 2026-12-16): My quest history (?tab=history: quests I took + quests I posted) and Posting history

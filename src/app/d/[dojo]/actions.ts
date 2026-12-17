@@ -28,7 +28,7 @@ import { needText } from "@/components/Achievements";
 import { supabaseServer, supabaseService } from "@/lib/supabase/server";
 import { zodiacOf } from "@/lib/engine/plates";
 import { RANKED_MIN_STAKE, balanceTeams, closestOpponent, myShare, poolProblem, randomOpponent, randomTeams, teamGroup, unevenShares, unevenTeams } from "@/lib/engine/matchmaking";
-import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, isTaikai, perUnit, postingFee, taikaiOpen, taikaiExpired, questType, unitName, type PostedAs } from "@/lib/engine/quests";
+import { MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, QUEST_TYPES, abandonPenalty, bountyCollector, choreWeekLabel, choreWeekOver, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, taikaiExpired, questType, unitName, type PostedAs, giverFor, isBoardGiver, payingBoard } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { withShc } from "@/lib/shcData";
 import { questApprovers, refLink, refOf } from "@/lib/pendingData";
@@ -2168,8 +2168,8 @@ const admins = (d: Dojo) => d.members.filter((m) => !m.isBank && (m.role === "ow
  * Who approves a quest a board member proposed (Sò, 2026-12-04): for a board quest, that board's Head;
  * for a club quest, any board Head; owner and admins always can. Never the poster.
  */
-/** The board wallet that pays a board quest (null for club and personal quests). */
-const questWallet = (d: Dojo, postedAs: string) => (["emb", "boa", "bot"].includes(postedAs) ? boardWallet(d, postedAs) : null);
+/** The board wallet that pays a quest (see payingBoard: chores from EMB's; null = old personal, club or creative quest). */
+const questWallet = (d: Dojo, t: { postedAs: string; category: string }) => { const b = payingBoard(t); return b ? boardWallet(d, b) : null; };
 
 function questFields(f: FormData, d?: Dojo) {
   const title = str(f, "title"), reward = Math.floor(Number(str(f, "reward").replace(/,/g, "")));
@@ -2223,19 +2223,20 @@ async function giveTaikai(d: Dojo, dojo: string, t: { id: string; title: string;
 }
 
 /**
- * Post a quest (Sò, 2026-12-04).
- *  - "self": any member; the reward is held from their wallet plus a 5% posting fee to the house. One completion. No approval.
- *  - "emb" / "boa" / "bot": Level 3+ for a board they sit on; paid from that board's wallet when each completion is confirmed.
- *  - "club": Level 3+; paid by the house.
- *  Board and club quests proposed by a board member wait for approval (that board's Head, any Head for a club quest,
- *  or owner/admin; never the poster). Owner and admins (Level 2+) post without approval.
+ * Post a quest. Every quest is given by a board (Sò, 2026-12-17): "emb" / "boa" / "bot", by a Level 3+ member who sits
+ * on that board (owner/admin for any board), paid from that board's wallet when each completion is confirmed.
+ * Chores always go to EMB and are paid from the EMB fund (Sò, 2026-12-17); any board member may propose one.
+ * Personal ("self") and club quests can no longer be posted; old ones still run to the end.
+ * A board member's quest waits for that board's Head (or owner/admin; never the poster). Owner and admins post without approval.
  */
 export async function createTask(_: unknown, f: FormData): Promise<{ error?: string; ok?: string }> {
   return tryState(async () => {
     const { dojo, d, me } = await questCtx(f);
     const q = questFields(f, d);
-    const as = (["self", "emb", "boa", "bot", "club"].includes(str(f, "as")) ? str(f, "as") : "self") as PostedAs;
-    if (q.category === "taikai" && as === "self") throw new Error("Taikai quests are posted for a board or the club, not as a personal quest.");
+    const picked = str(f, "as");
+    if (!isBoardGiver(picked)) throw new Error("Quests are given by a board: pick EMB, BoA or BoT.");
+    if (!isLevel3(me)) throw new Error("Quests are given by a board: only board members (Level 3) and above post them.");
+    const as: PostedAs = giverFor(q.category, picked);
     const admin = isAdmin(me);
     const svc = supabaseService();
     const row: Record<string, unknown> = { dojo_id: d.dojo.id, ...q, created_by: me.profileId, posted_as: as, poster_member: me.memberId };
@@ -2246,44 +2247,24 @@ export async function createTask(_: unknown, f: FormData): Promise<{ error?: str
       row.target_member = target.id;
     }
     let note = "";
-    if (as === "self") {
-      // A personal donation quest holds the reward for every unit it can pay (Sò, 2026-12-04).
-      if (q.category === "donation" && !q.max_units) throw new Error("Set the most units you'll pay for: that much is held from your wallet.");
-      const hold = q.reward * (q.max_units ?? 1);
-      const fee = postingFee(hold, d.rules.shc.questFee ?? POSTING_FEE);
-      const have = balances(d).get(me.memberId) ?? 0;
-      if (hold + fee > have) throw new Error(`Posting this costs ${fmtNum(hold + fee)} ${d.dojo.currency} (${fmtNum(hold)} reward held + ${fmtNum(fee)} fee); you have ${fmtNum(have)}.`);
-      Object.assign(row, { repeatable: false, escrow: hold, fee, approval: "approved" });
-      const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
-      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
-      const bank = d.members.find((m) => m.isBank);
-      const { error: le } = await svc.from("ledger").insert([
-        { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: hold, kind: "transfer", memo: `Quest reward held · ${q.title}`, created_by: me.profileId },
-        { dojo_id: d.dojo.id, from_member: me.memberId, to_member: bank?.id ?? null, amount: fee, kind: "purchase", memo: `Quest posting fee · ${q.title}`, created_by: me.profileId },
-      ]);
-      if (le) { await svc.from("tasks").delete().eq("id", task.id); throw new Error(le.message); }
-      note = ` ${fmtNum(hold)} ${d.dojo.currency} is held for the reward and the fee was ${fmtNum(fee)}.`;
-    } else {
-      if (!isLevel3(me)) throw new Error("Only board members (Level 3) and above post board or club quests.");
-      if (as !== "club") {
-        const seat = d.boards.find((b) => b.memberId === me.memberId && b.board === as);
-        if (!seat && !admin) throw new Error(`You don't sit on ${POSTED_AS_LABEL[as]}.`);
-        const w = questWallet(d, as);
-        if (!w) throw new Error("Run SQL 19 (board wallets) in Supabase first.");
-        const have = balances(d).get(w.id) ?? 0;
-        const cost = questCost(q);
-        if (cost > have) throw new Error(`The ${w.name} has ${fmtNum(have)} ${d.dojo.currency}, not enough for ${cost === q.reward ? `a ${fmtNum(q.reward)} reward` : `${fmtNum(cost)} (${fmtNum(q.reward)} for each of ${q.for_members!.length} members)`}. Ask an admin to fund it, or send ${d.dojo.currency} to it from your wallet.`);
-      }
-      row.approval = admin ? "approved" : "pending";
-      if (!admin) note = as === "club" ? " It goes on the board once a board Head, the owner or an admin approves." : ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} (or the owner or an admin) approves.`;
-      const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
-      if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
-      if (row.approval === "approved" && q.for_members) {
-        const n = await giveTaikai(d, dojo, { id: task.id, ...q }, q.for_members, me.profileId);
-        note = ` Given to ${n} member${n === 1 ? "" : "s"}.`;
-      }
-      if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, refLink(`/d/${dojo}/quests#approve-${task.id}`, "quest_post", task.id));
+    // A chore is EMB's whichever board proposes it; any other quest needs a seat on the board it's given by.
+    const seat = d.boards.find((b) => b.memberId === me.memberId && (q.category === "chore" || b.board === as));
+    if (!seat && !admin) throw new Error(`You don't sit on ${POSTED_AS_LABEL[as]}.`);
+    const w = questWallet(d, { postedAs: as, category: q.category });
+    if (!w) throw new Error("Run SQL 19 (board wallets) in Supabase first.");
+    const have = balances(d).get(w.id) ?? 0;
+    const cost = questCost(q);
+    if (cost > have) throw new Error(`The ${w.name} has ${fmtNum(have)} ${d.dojo.currency}, not enough for ${cost === q.reward ? `a ${fmtNum(q.reward)} reward` : `${fmtNum(cost)} (${fmtNum(q.reward)} for each of ${q.for_members!.length} members)`}. Ask an admin to fund it, or send ${d.dojo.currency} to it from your wallet.`);
+    row.approval = admin ? "approved" : "pending";
+    if (q.category === "chore" && picked !== "emb") note = " Chores are EMB quests, paid from the EMB fund.";
+    if (!admin) note += ` It goes on the board once the Head of ${POSTED_AS_LABEL[as]} (or the owner or an admin) approves.`;
+    const { data: task, error } = await svc.from("tasks").insert(row).select("id").single();
+    if (error) throw new Error(error.message.includes("posted_as") ? "Run SQL 18 (quest posting) in Supabase first." : sqlErr(error.message));
+    if (row.approval === "approved" && q.for_members) {
+      const n = await giveTaikai(d, dojo, { id: task.id, ...q }, q.for_members, me.profileId);
+      note = ` Given to ${n} member${n === 1 ? "" : "s"}.`;
     }
+    if (row.approval === "pending") await notifyMembers(d.dojo.id, questApprovers(d, as, me.memberId), `Quest to approve (${POSTED_AS_LABEL[as]})`, `${d.members.find((m) => m.id === me.memberId)?.name}: ${q.title} (+${fmtNum(q.reward)})`, refLink(`/d/${dojo}/quests#approve-${task.id}`, "quest_post", task.id));
     revalidatePath(`/d/${dojo}`, "layout");
     return `Posted “${q.title}”.${note}`;
   });
@@ -2296,7 +2277,7 @@ async function decideQuestPost(f: FormData, ok: boolean) {
   if (!t) throw new Error("That quest was already handled.");
   if (t.posterMember === me.memberId) throw new Error("Someone else approves a quest you proposed.");
   if (!questApprovers(d, t.postedAs, t.posterMember).includes(me.memberId)) throw new Error(t.postedAs === "club" ? "A board Head, the owner or an admin approves club quests." : `Only the Head of ${POSTED_AS_LABEL[t.postedAs as PostedAs] ?? "the board"} (or the owner or an admin) approves this.`);
-  const w = questWallet(d, t.postedAs);
+  const w = questWallet(d, t);
   if (ok && w && (balances(d).get(w.id) ?? 0) < questCost(t)) throw new Error(`The ${w.name} can't cover the ${fmtNum(questCost(t))} ${isTaikai(t) ? "in rewards" : "reward"} right now. Fund it first.`);
   const svc = supabaseService();
   await svc.from("tasks").update({ approval: ok ? "approved" : "rejected", active: ok, approved_by: me.profileId }).eq("id", t.id);
@@ -2427,7 +2408,7 @@ export async function assignQuest(_: unknown, f: FormData): Promise<{ error?: st
     const svc = supabaseService();
     // Giving a taikai quest to someone adds them to the members it's for.
     if (isTaikai(t) && !t.forMembers.includes(m.id)) {
-      const w = questWallet(d, t.postedAs);
+      const w = questWallet(d, t);
       if (w && (balances(d).get(w.id) ?? 0) < t.reward * (t.forMembers.length + 1)) throw new Error(`The ${w.name} can't cover another ${fmtNum(t.reward)} reward. Fund it first.`);
       const { error: fe } = await svc.from("tasks").update({ for_members: [...t.forMembers, m.id] }).eq("id", t.id);
       if (fe) throw new Error(sqlErr(fe.message));
@@ -2524,11 +2505,11 @@ async function settleBounties(dojo: string, matchId: string) {
   }
 }
 
-/** Pay a quest: a board quest from that board's wallet, anything else from the house. */
-async function payTask(d: Dojo, t: { title: string; postedAs: string }, amount: number, memberId: string, by: string | null, dojo: string, memo = t.title) {
+/** Pay a quest: from the board wallet that pays it (chores: EMB), anything else (old club / creative quests) from the house. */
+async function payTask(d: Dojo, t: { title: string; postedAs: string; category: string }, amount: number, memberId: string, by: string | null, dojo: string, memo = t.title) {
   const svc = supabaseService();
   const bank = d.members.find((m) => m.isBank);
-  const w = questWallet(d, t.postedAs);
+  const w = questWallet(d, t);
   const { error } = await svc.from("ledger").insert({ dojo_id: d.dojo.id, from_member: w?.id ?? bank?.id ?? null, to_member: memberId, amount, kind: "grant", memo: `Quest · ${memo}`, created_by: by });
   if (error) throw new Error(error.message);
   const { data: prof } = await svc.from("members").select("profile_id").eq("id", memberId).maybeSingle();
@@ -2552,7 +2533,7 @@ async function decideTask(f: FormData, approve: boolean) {
     if (t.maxUnits && units > t.maxUnits) throw new Error(`This quest pays for up to ${t.maxUnits}.`);
   }
   const amount = units ? t.reward * units : t.reward;
-  const w = approve ? questWallet(d, t.postedAs) : null;
+  const w = approve ? questWallet(d, t) : null;
   if (w && (balances(d).get(w.id) ?? 0) < amount) throw new Error(`The ${w.name} has only ${fmtNum(balances(d).get(w.id) ?? 0)} ${d.dojo.currency}; fund it before confirming this ${fmtNum(amount)} quest.`);
   const svc = supabaseService();
   const { data: upd, error: ue } = await svc.from("task_claims").update({ status: approve ? "approved" : "rejected", decided_by: me.profileId, decided_at: new Date().toISOString(), ...(units ? { paid_units: units } : {}) }).eq("id", c.id).eq("status", c.status).select("id");

@@ -19,7 +19,7 @@ function Tile({ name, value, checked, onChange, icon, label, small, color }: { n
   );
 }
 
-export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, currency = "SHC", players = [], roster = players }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; feeRate?: number; balance?: number; currency?: string; players?: { id: string; name: string }[]; roster?: { id: string; name: string }[] }) {
+export function QuestEditor({ dojo, quest, postAs, choreNote, feeRate = 0.05, balance, currency = "SHC", players = [], roster = players }: { dojo: string; quest?: QuestInfo; postAs?: { key: string; label: string }[]; choreNote?: string; feeRate?: number; balance?: number; currency?: string; players?: { id: string; name: string }[]; roster?: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(quest ? updateTask : createTask, {} as S);
   const [cat, setCat] = useState(quest?.category ?? "stamina");
   const [as, setAs] = useState(quest?.postedAs ?? postAs?.[0]?.key ?? "self");
@@ -42,8 +42,11 @@ export function QuestEditor({ dojo, quest, postAs, feeRate = 0.05, balance, curr
     <form action={action} className="grid gap-2 text-sm sm:grid-cols-2">
       <input type="hidden" name="dojo" value={dojo} />
       {quest && <input type="hidden" name="id" value={quest.id} />}
-      {!quest && postAs && (
-        <label className="space-y-1 sm:col-span-2">Post as
+      {!quest && postAs && cat === "chore" && (
+        <p className="text-xs text-ink-soft sm:col-span-2"><input type="hidden" name="as" value="emb" />🧹 {choreNote ?? "Chores are EMB quests, paid from the EMB wallet."}</p>
+      )}
+      {!quest && postAs && cat !== "chore" && (
+        <label className="space-y-1 sm:col-span-2">Given by
           <select name="as" className="input" value={asShown} onChange={(e) => setAs(e.target.value)}>
             {(taikai ? boardAs : postAs).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>

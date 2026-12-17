@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen, taikaiExpired, claimExpired, postedStatus, postedTally } from "./quests";
+import { postingFee, abandonPenalty, questSubtype, questType, bountyCollector, isTaikai, taikaiOpen, taikaiExpired, claimExpired, postedStatus, postedTally, giverFor, payingBoard, isBoardGiver } from "./quests";
 
 describe("quests", () => {
   it("abandoning is free 3 times, then 10% of the reward", () => {
@@ -100,5 +100,24 @@ describe("quest posting history (Sò, 2026-12-16)", () => {
     const claims = [{ status: "approved", memberId: "a" }, { status: "approved", memberId: "a" }, { status: "abandoned", memberId: "b" }, { status: "active", memberId: "c" }];
     expect(postedTally(base, claims)).toEqual({ takers: 3, done: 2, working: 1, paid: 40 });
     expect(postedTally({ ...base, category: "donation", reward: 5 }, [{ status: "approved", memberId: "a", paidUnits: 3 }]).paid).toBe(15);
+  });
+});
+
+describe("quests come from a board; chores paid by EMB (Sò, 2026-12-17)", () => {
+  it("only the three boards give new quests", () => {
+    expect(["emb", "boa", "bot"].every(isBoardGiver)).toBe(true);
+    expect(isBoardGiver("self")).toBe(false);
+    expect(isBoardGiver("club")).toBe(false);
+  });
+  it("a chore always goes to EMB, other types keep the picked board", () => {
+    expect(giverFor("chore", "bot")).toBe("emb");
+    expect(giverFor("stamina", "bot")).toBe("bot");
+  });
+  it("chores are paid from the EMB wallet, even old club or BoT ones", () => {
+    expect(payingBoard({ postedAs: "club", category: "chore" })).toBe("emb");
+    expect(payingBoard({ postedAs: "bot", category: "chore" })).toBe("emb");
+    expect(payingBoard({ postedAs: "boa", category: "donation" })).toBe("boa");
+    expect(payingBoard({ postedAs: "club", category: "creative" })).toBeNull();
+    expect(payingBoard({ postedAs: "self", category: "chore" })).toBeNull();
   });
 });
