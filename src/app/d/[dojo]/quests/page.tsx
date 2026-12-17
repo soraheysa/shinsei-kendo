@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { balances, fmtNum, isAdmin, standings, isLevel3, isListed, loadDojo, type Task } from "@/lib/data";
 import { Notice } from "@/components/ui";
-import { FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, bountyEligible, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, taikaiExpired, claimExpired, questSubtype, questType, unitName, postedStatus, postedTally, POSTED_STATUS_LABEL, type PostedStatus } from "@/lib/engine/quests";
+import { BOARD_GIVERS, FREE_ABANDONS, MAX_ACTIVE_QUESTS, POSTED_AS_LABEL, POSTING_FEE, QUEST_TYPES, type PostedAs, abandonPenalty, bountyEligible, choreWeekLabel, choreWeekOver, claimPay, holdsSlot, isChore, isTaikai, perUnit, taikaiOpen, taikaiExpired, claimExpired, questSubtype, questType, unitName, postedStatus, postedTally, POSTED_STATUS_LABEL, type PostedStatus } from "@/lib/engine/quests";
 import { abandonsThisSemester, confirmsQuest } from "@/lib/questsData";
 import { abandonQuest, approveQuestPost, approveTaskClaim, deleteTask, rejectQuestPost, rejectTaskClaim, toggleTask } from "../actions";
 import { GuildPlate } from "@/components/GuildPlate";
@@ -221,7 +221,7 @@ export default async function Quests({ params, searchParams }: { params: Promise
         <section className="space-y-3">
           <h2 className="h-display text-2xl font-semibold">Quests I posted</h2>
           <p className="text-sm text-ink-soft">Personal quests and the ones you posted for a board or the club.</p>
-          {mine.length === 0 ? <p className="card p-4 text-sm text-ink-soft">You haven&apos;t posted a quest yet. <Link href={`/d/${dojo}/quests#post`} className="underline">Post one</Link>.</p> : postedRows(mine, false)}
+          {mine.length === 0 ? <p className="card p-4 text-sm text-ink-soft">You haven&apos;t posted a quest yet.{isLevel3(d.me) && <> <Link href={`/d/${dojo}/quests#post`} className="underline">Post one</Link>.</>}</p> : postedRows(mine, false)}
         </section>
       </div>
     );
@@ -235,11 +235,12 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
   // Creative entries waiting for the owner/admin (Sò, 2026-12-15): shown here too, each opens in a pop-up.
   const creative = await creativeP;
-  const postAs = !me ? [] : [
-    { key: "self", label: `Personal: paid from my wallet (+${Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% fee)` },
-    ...(isLevel3(d.me) ? d.boards.filter((b) => b.memberId === me).map((b) => ({ key: b.board, label: `${POSTED_AS_LABEL[b.board as PostedAs]}: paid from the ${POSTED_AS_LABEL[b.board as PostedAs]} wallet (${fmtNum(bal.get(d.boardWallets.find((w) => w.board === b.board)?.id ?? "") ?? 0)} ${cur})${admin ? "" : `; Head of ${POSTED_AS_LABEL[b.board as PostedAs]} approves`}` })) : []),
-    ...(isLevel3(d.me) ? [{ key: "club", label: `Club: paid by the house${admin ? "" : "; a board Head, the owner or an admin approves"}` }] : []),
-  ];
+  // Every quest is given by a board (Sò, 2026-12-17): board members post for a board they sit on, owner/admin for any board.
+  const walletOf = (b: string) => `${fmtNum(bal.get(d.boardWallets.find((w) => w.board === b)?.id ?? "") ?? 0)} ${cur}`;
+  const postAs = !me || !isLevel3(d.me) ? [] : BOARD_GIVERS.filter((b) => admin || d.boards.some((x) => x.memberId === me && x.board === b))
+    .map((b) => ({ key: b as string, label: `${POSTED_AS_LABEL[b]}: paid from the ${POSTED_AS_LABEL[b]} wallet (${walletOf(b)})${admin ? "" : `; Head of ${POSTED_AS_LABEL[b]} approves`}` }));
+  // Chores are paid out of the EMB fund (Sò, 2026-12-17), whichever board proposes them.
+  const choreNote = `Chores are EMB quests, paid from the EMB wallet (${walletOf("emb")})${admin ? "" : "; Head of EMB approves"}.`;
   const posterName = (t: Task) => (t.posterMember ? name(t.posterMember) : null);
   const expiredList = d.tasks.filter((t) => t.active && t.approval === "approved" && taikaiExpired(t, today) && (!type || t.category === type) && ((!!me && t.forMembers.includes(me)) || manages(t)))
     .sort((a, b) => (b.eventOn ?? "").localeCompare(a.eventOn ?? ""));
@@ -278,8 +279,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
       <div>
         <h1 className="h-display text-4xl font-semibold">Quest board</h1>
         <p className="mt-1 max-w-3xl text-ink-soft">
-          Take a quest, do it, and report it. Whoever gave the quest confirms it and the {cur} goes to your wallet: the member who posted a personal quest, anyone on the board for a board quest, the owner or an admin for a club quest (they can confirm board quests too). You can hold {MAX_ACTIVE_QUESTS} quests at a time.
-          Chores run a week at a time: report one after its week, and any board member (Level 3+) confirms it. Donations pay per unit: report how many you gave, and the confirmer sets how many count.
+          Take a quest, do it, and report it. Every quest is given by a board (EMB, BoA or BoT) and paid from that board&apos;s wallet; anyone on that board, the owner or an admin confirms it and the {cur} goes to your wallet. You can hold {MAX_ACTIVE_QUESTS} quests at a time.
+          Chores are EMB quests paid from the EMB fund and run a week at a time: report one after its week, and any board member (Level 3+) confirms it. Donations pay per unit: report how many you gave, and the confirmer sets how many count.
           🏆 Taikai quests are for members the board picks for an outside tournament: they land in your quests straight away, don&apos;t use a slot, can be reported from the tournament day, and dropping one is free. Once the tournament day is over the quest expires: it leaves the board for the Expired list, where you can still report it.
           Abandoning is free {FREE_ABANDONS} times each semester; after that it costs 10% of the quest&apos;s reward. Nobody confirms their own quest.
         </p>
@@ -465,11 +466,11 @@ export default async function Quests({ params, searchParams }: { params: Promise
         </section>
       )}
 
-      {me && live && (
+      {me && live && postAs.length > 0 && (
         <section id="post" className="card space-y-3 p-4">
           <h2 className="h-display text-xl font-semibold">Post a quest</h2>
-          <p className="text-sm text-ink-soft">Anyone can post a personal quest: the reward is held from your wallet and a {Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% posting fee goes to the house. Board members (Level 3) can post for their board (paid from the board&apos;s wallet) or for the club (paid by the house); those wait for the board&apos;s Head, or the owner or an admin, to approve. Owner and admins don&apos;t need approval, and nobody approves their own. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: only fighters with a lower Elo than that player can collect it, the first one whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: board members pick who it&apos;s for, and each one is paid once when the board or an admin confirms. 🎨 Creative quests (artwork for market skins) are posted by the owner or an admin in the <Link className="underline" href={`/d/${dojo}/creative`}>Creative studio</Link>.</p>
-          <QuestEditor dojo={dojo} postAs={postAs} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} roster={roster} />
+          <p className="text-sm text-ink-soft">Every quest is given by a board. Board members (Level 3) post for a board they sit on, paid from that board&apos;s wallet; it waits for that board&apos;s Head, or the owner or an admin, to approve. Owner and admins post for any board without approval, and nobody approves their own. 🧹 Chores always belong to EMB and are paid from the EMB fund, whichever board proposes them. A 🎯 bounty is a reward for beating a player, or scoring an ippon on them: only fighters with a lower Elo than that player can collect it, the first one whose recorded bout meets it gets the claim, and the bounty giver confirms it. A 🏆 taikai quest is for a tournament outside the club: the board picks who it&apos;s for, and each one is paid once when the board or an admin confirms. 🎨 Creative quests (artwork for market skins) are posted by the owner or an admin in the <Link className="underline" href={`/d/${dojo}/creative`}>Creative studio</Link>.</p>
+          <QuestEditor dojo={dojo} postAs={postAs} choreNote={choreNote} feeRate={d.rules.shc.questFee ?? POSTING_FEE} balance={bal.get(me) ?? 0} currency={cur} players={members} roster={roster} />
           {removed.length > 0 && (
             <div className="border-t border-line pt-3 text-sm">
               <div className="mb-1 text-ink-soft">Off the board</div>
