@@ -12,7 +12,7 @@
  *  - New-player damper (Sò, 2026-12-17): when any fighter in the bout has
  *    fewer than newcomer.minBouts recorded ranked bouts, their Elo is still a
  *    guess, so the winnings part of every odd on that bout is cut to
- *    newcomer.factor (×4 becomes 1 + 3 × 0.4 = ×2.2). Fixed at bet time.
+ *    newcomer.factor (×4 becomes 1 + 3 × 0.25 = ×1.75). Fixed at bet time.
  */
 import type { Side } from "./live";
 import type { Outcome } from "./types";
