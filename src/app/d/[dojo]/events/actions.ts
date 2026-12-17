@@ -16,7 +16,7 @@ import {
 import { clubToday } from "@/lib/engine/semester";
 import { cleanScores, needsVenue, parseSheet, sheetFor, type GradingRules, type SheetKey } from "@/lib/engine/grading";
 import {
-  approverIds, canApprove, canDelete, eligibleExaminers, isExaminer, canCreateType, canManage, canRecordResults, canSee, canTrackPay, canWriteReport, examApproverIds, isExamApprover,
+  approverIds, canApprove, canDelete, registrationFrozen, resultsFinal, eligibleExaminers, isExaminer, canCreateType, canManage, canRecordResults, canSee, canTrackPay, canWriteReport, examApproverIds, isExamApprover,
   hostableBoards, isPublisher, kindOf, loadEvents, publishesDirectly, rulesOf, typeDefOf, type ClubEvent, type EventDetails, type HostBoard,
 } from "@/lib/eventsData";
 import { grantBogu, setGrade } from "@/lib/gradeWrite";
@@ -201,6 +201,7 @@ export async function updateEvent(_: unknown, f: FormData): Promise<S> {
   const { d } = ctx;
   const got = await oneEvent(d, id);
   if (!got || !canManage(d, got.e)) return { error: "Only the host, co-hosts and approvers edit this event." };
+  if (resultsFinal(got.e)) return { error: "The exam results are approved and final; this exam can't be edited." };
   if (got.e.status === "cancelled" || got.e.status === "rejected") return { error: "This event is closed." };
   const parsed = eventRow(d, f, got.e);
   if ("error" in parsed) return parsed;
@@ -250,6 +251,7 @@ export async function cancelEvent(_: unknown, f: FormData): Promise<S> {
   const { d } = ctx;
   const got = await oneEvent(d, id);
   if (!got || !canManage(d, got.e)) return { error: "Only the host, co-hosts and approvers cancel this event." };
+  if (resultsFinal(got.e)) return { error: "The exam results are approved and final; this exam can't be cancelled." };
   const svc = supabaseService();
   if (got.e.status === "pending") {
     await svc.from("events").update({ status: "cancelled" }).eq("id", id);
@@ -270,7 +272,7 @@ export async function deleteEvent(_: unknown, f: FormData): Promise<S> {
   const { d } = ctx;
   const got = await oneEvent(d, id);
   if (!got) return { error: "Event not found." };
-  if (!canDelete(d, got.e)) return { error: got.e.resultsStatus === "approved" ? "Only the owner and admins delete an exam whose results are approved." : "Only the host, co-hosts and approvers delete this event." };
+  if (!canDelete(d, got.e)) return { error: resultsFinal(got.e) ? "The exam results are approved and final; this exam can't be deleted." : "Only the host, co-hosts and approvers delete this event." };
   if (str(f, "confirm").toLowerCase() !== "delete") return { error: "Type DELETE to confirm." };
   const svc = supabaseService();
   const { error } = await svc.from("events").delete().eq("id", id).eq("dojo_id", d.dojo.id);
@@ -347,6 +349,7 @@ export async function rsvp(_: unknown, f: FormData): Promise<S> {
   if (!got || !canSee(d, got.e)) return { error: "Event not found." };
   const { e, data } = got;
   if (e.status !== "published") return { error: "This event isn't open for RSVP." };
+  if (registrationFrozen(e)) return { error: resultsFinal(e) ? "The exam results are approved and final; registrations can't change." : "The results are with the Head of BoT; registrations can't change now." };
   const manager = canManage(d, e);
   if (e.rsvpDeadline && Date.now() > Date.parse(e.rsvpDeadline) && !manager) return { error: "RSVP has closed. Ask the host." };
   const span = eventSpan(e.startsOn, e.endsOn, data.activities);
@@ -561,7 +564,8 @@ export async function saveResults(_: unknown, f: FormData): Promise<S> {
   if (!canRecordResults(d)) return { error: "Only the Board of Training and above record exam results." };
   const got = await oneEvent(d, id);
   if (!got || kindOf(d, got.e) !== "exam") return { error: "Exam not found." };
-  if (got.e.resultsStatus === "approved") return { error: "These results are already approved." };
+  if (resultsFinal(got.e)) return { error: "These results are approved and final; they can't be changed." };
+  if (got.e.resultsStatus === "pending") return { error: "These results are already with the Head of BoT. They can send them back if something needs fixing." };
   if (!got.e.startsOn || got.e.startsOn > clubToday()) return { error: "Record results on or after the exam day." };
   const regs = got.data.rsvps.filter((r) => r.status === "going" && r.examTarget);
   const svc = supabaseService();
@@ -587,14 +591,14 @@ export async function saveResults(_: unknown, f: FormData): Promise<S> {
     await svc.from("event_rsvps").update({ exam_result: result }).eq("id", r.id);
   }
   await svc.from("events").update({ details: { ...got.e.details, kyuResults } }).eq("id", id);
-  revalidatePath(`/d/${dojo}/grading`, "layout");
+  revalidatePath(`/d/${dojo}/admin/grading`, "layout");
   if (n < regs.length) return { error: `Saved ${n} of ${regs.length}. Give every candidate a result, then submit.` };
   await svc.from("events").update({ results_status: "pending", results_by: d.me!.profileId }).eq("id", id);
   await notifyMembers(d.dojo.id, examApproverIds(d).filter((x) => x !== d.me!.memberId), `Exam results to approve: ${got.e.title}`,
     `${passed} passed (bogu or a grade) out of ${regs.length}. Approving updates their grades and bogu.`,
     refLink(pageOf(dojo, id), "exam_results", id));
   revalidatePath(pageOf(dojo, id));
-  revalidatePath(`/d/${dojo}/grading`, "layout");
+  revalidatePath(`/d/${dojo}/admin/grading`, "layout");
   return { ok: "Results sent to the Head of BoT for approval." };
 }
 
@@ -725,7 +729,7 @@ export async function saveScores(_: unknown, f: FormData): Promise<S> {
   if (rows.length) {
     const { error } = await supabaseService().from("event_scores").upsert(rows, { onConflict: "event_id,candidate,examiner" });
     if (error) return { error: error.message.includes("event_scores") ? "Grading isn't set up yet (SQL 33 not run)." : error.message };
-    revalidatePath(`/d/${dojo}/grading`, "layout");
+    revalidatePath(`/d/${dojo}/admin/grading`, "layout");
   }
   const notes = [
     partial.length ? `Not saved, fill every item: ${partial.join(", ")}.` : "",

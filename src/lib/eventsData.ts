@@ -154,7 +154,13 @@ export function canSee(d: DojoData, e: ClubEvent): boolean {
 /** Edit details and activities, cancel, pick the date, mark attendance: host, co-hosts, publishers (and exam approvers for exams). */
 export const canManage = (d: DojoData, e: ClubEvent) => isHost(d, e) || canApprove(d, e) || isPublisher(d);
 /** Delete for good (Sò, 2026-12-15): whoever manages it; an exam whose results are approved only owner/admin (it changed grades). */
-export const canDelete = (d: DojoData, e: ClubEvent) => (e.resultsStatus === "approved" ? isAdmin(d.me) : canManage(d, e));
+/**
+ * Exam results are final once the Head of BoT approves them (Sò, 2026-12-17): nobody edits, cancels or deletes the exam,
+ * changes a registration, re-records results or re-scores after that. Registrations also freeze while results are pending.
+ */
+export const resultsFinal = (e: ClubEvent) => e.resultsStatus === "approved";
+export const registrationFrozen = (e: ClubEvent) => !!e.resultsStatus;
+export const canDelete = (d: DojoData, e: ClubEvent) => !resultsFinal(e) && canManage(d, e);
 /** Mark who paid: managers and the EMB CFO. */
 export const canTrackPay = (d: DojoData, e: ClubEvent) => canManage(d, e) || mySeats(d).some((s) => s.board === "emb" && s.position === "cfo");
 /** Write the after-event report: host, co-hosts, EMB and up. */

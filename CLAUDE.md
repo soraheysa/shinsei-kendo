@@ -59,10 +59,9 @@ src/app/d/[dojo]/          all club pages (dojo slug = "shinsei")
   layout.tsx               desktop nav (`nav` array) + phone tab bar
   admin/                   panel (section jump bar), terms (Terms & Charter editor), events (event + activity types editor), members = Membership (add + approve, directory with
                            Access/Edit profile/Remove per row), members/[id], transactions (+ /export CSV),
-                           market, modifiers, ranks, season, bogu
+                           market, modifiers, ranks, season, bogu, grading (BoT+: exam list, [id] = score matrix + final kyu)
   challenges/ (MatchMaker) quests/ (+ gacha/ admin rate table) wallet/ shop/ guild/ boards/ inbox/
                            achievements/ creative/ (+ spec, template/[type]) game/ research/  (tasks/ → quests)
-  grading/                 Grading section (BoT+): exam list, [id] = score matrix + final kyu
   events/                  club Events (own actions.ts, forms.tsx; [id] page, [id]/edit, [id]/ics, new)
   training/                special training: vote grid, confirm slot, check-in, BoT review (own actions.ts)
   shiai/live/              LiveRecorder.tsx, Bout.tsx;  shiai/new = back-fill
@@ -161,8 +160,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   budget/pax = sum. RSVP going/maybe/declined, whole or picked activities, +1 guests, capacity + waitlist auto-promote,
   deadline. Real-money paid tracking (host/co-host/approvers/EMB CFO), VietQR, Google Calendar + .ics, Directions =
   Google Maps URLs (no key). Check-in counts as decay activity / Event-goer achievement per type toggle. Report: host,
-  co-hosts, EMB+ write; L3+ read. Types editable at admin/events. Delete event (Sò 2026-12-15): managers, type DELETE; an exam
-  with approved results only L1/L2. **Exam grading sheet** (SQL 33, `engine/grading.ts`, own section `grading/` (list of exams, BoT+ nav link; Sò 2026-12-16) + `grading/[id]` (old events/[id]/grade redirects), rules.events.grading,
+  co-hosts, EMB+ write; L3+ read. Types editable at admin/events. Delete event (Sò 2026-12-15): managers, type DELETE. Approved exam results are FINAL (Sò 2026-12-17, `resultsFinal`):
+  no edit/cancel/delete/re-record/re-score/RSVP change; RSVPs also frozen while results are pending. **Exam grading sheet** (SQL 33, `engine/grading.ts`, `admin/grading/` (list of exams, BoT+, in Admin Panel; Sò 2026-12-17) + `admin/grading/[id]` (old grading/ and events/[id]/grade redirect), rules.events.grading,
   editor at admin/events for Head of BoT/L1/L2): panel = details.examinerIds (verified 3 dan+, picked by BoT+); each scores 1-10 per
   item + comment (table event_scores; page = one matrix per sheet, criteria across, examinees down, number cells, Sò 2026-12-16; BoT+ confirm the final kyu/bogu in a Final result section there too, the only place ResultsForm is used; event page links there), sees others after submitting; sheets "kyu" (4 throughout + Kirikaeshi + 5 waza) and "2kyu"
   (waza out, Kihon Waza Keiko Ho + Jigeiko in); 1 kyu+ = no sheet, outside venue required (details.venue). Average suggests the

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { can, isEmb, isOfficial, isRecorder, loadDojo, seesBoardWallet } from "@/lib/data";
+import { isEmb, isOfficial, isRecorder, loadDojo, seesBoardWallet } from "@/lib/data";
 import { Notice } from "@/components/ui";
 import { NavGroup, NavLink, type NavItem } from "@/components/NavLink";
 import { BottomTabs, MobileMenu } from "@/components/MobileNav";
@@ -60,8 +60,6 @@ export default async function DojoLayout({ children, params }: { children: React
     ] },
     // Events tab (Sò 2026-12-15): top-level on desktop, in the phone menu; the tab bar stays as it is.
     { label: "Events", href: `${base}/events` },
-    // Grading: its own section for the Board of Training and above (Sò, 2026-12-16).
-    ...(d.mode === "live" && can(me, "grade") ? [{ label: "Grading", href: `${base}/grading` }] : []),
     { label: "More", items: [
       { label: "Kendo Game", href: `${base}/game` },
       { label: "Research", href: `${base}/research` },

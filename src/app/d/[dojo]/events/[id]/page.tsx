@@ -9,7 +9,7 @@ import { questType, taikaiExpired } from "@/lib/engine/quests";
 import { sheetFor, tally } from "@/lib/engine/grading";
 import { clubToday } from "@/lib/engine/semester";
 import {
-  canApprove, canDelete, canManage, canOpenSheet, loadScores, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, hostBoardLabel, isExamApprover, kindOf, loadEvents, typeDefOf,
+  canApprove, canDelete, canManage, registrationFrozen, resultsFinal, canOpenSheet, loadScores, canReadReport, canRecordResults, canSeeEmergency, canTrackPay, canWriteReport, hostBoardLabel, isExamApprover, kindOf, loadEvents, typeDefOf,
 } from "@/lib/eventsData";
 import { Notice, Stat } from "@/components/ui";
 import { deleteActivity, markAttendance, pickDates, toggleDateVote } from "../actions";
@@ -102,7 +102,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
           {e.description && <p className="whitespace-pre-line text-sm">{e.description}</p>}
           {(manager || canDelete(d, e)) && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {manager && e.status !== "cancelled" && e.status !== "rejected" && <>
+              {manager && e.status !== "cancelled" && e.status !== "rejected" && !resultsFinal(e) && <>
                 <Link href={`/d/${dojo}/events/${e.id}/edit`} className="btn text-xs">Edit event</Link>
                 <CancelForm dojo={dojo} id={e.id} />
               </>}
@@ -176,7 +176,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
               return <div><b>Venue:</b> {[v.name, v.address].filter(Boolean).join(", ") || "see map"} {dir && <a className="btn btn-primary ml-1 px-3 py-1 text-xs" href={dir} target="_blank" rel="noreferrer">🧭 Directions</a>}</div>;
             })()}
             {e.status === "published" && canOpenSheet(d, e) && examRegs.some((x) => sheetFor(x.examTarget)) && (
-              <div className="pt-1"><Link href={`/d/${dojo}/grading/${e.id}`} className="btn btn-primary text-xs">📝 Open in Grading →</Link></div>
+              <div className="pt-1"><Link href={`/d/${dojo}/admin/grading/${e.id}`} className="btn btn-primary text-xs">📝 Open in Grading →</Link></div>
             )}
             {e.details.fee ? <div><b>Exam fee:</b> {vnd(e.details.fee)}</div> : null}
             <div className="text-xs text-ink-soft">Anyone may take the bogu &amp; kyu test; its result says whether you may wear bogu and which kyu (9 to 3) you get. 2 kyu and up need the verified grade directly below. Results update grades and bogu once the Head of BoT approves them.</div>
@@ -257,7 +257,8 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             {e.deposit > 0 && mine.status === "going" && (mine.paid >= e.deposit ? <span className="ml-2 font-medium text-ok">Deposit paid</span> : <span className="ml-2 font-medium text-shu">Deposit {vnd(e.deposit)} not received yet</span>)}</p>}
           {ci === "open" && !mine?.checkedInAt && <CheckInButton dojo={dojo} eventId={e.id} />}
           {mine?.checkedInAt && <p className="text-sm font-medium text-ok">Checked in {when(mine.checkedInAt)}{e.countsActivity ? ". Counts as activity for SHC decay." : "."}</p>}
-          {ended ? <p className="text-sm text-ink-soft">This event is over.</p>
+          {kind === "exam" && registrationFrozen(e) ? <p className="text-sm text-ink-soft">{resultsFinal(e) ? "Results are approved and final. Registrations are closed." : "Results are with the Head of BoT. Registrations are closed."}</p>
+            : ended ? <p className="text-sm text-ink-soft">This event is over.</p>
             : deadlinePassed && !manager ? <p className="text-sm text-ink-soft">RSVP closed {when(e.rsvpDeadline!)}. Ask the host for changes.</p>
             : (
               <RsvpForm dojo={dojo} eventId={e.id} kind={kind} maxGuests={e.maxGuests} mandatory={e.mandatory}
@@ -326,11 +327,12 @@ export default async function EventPage({ params, searchParams }: { params: Prom
       {kind === "exam" && e.status === "published" && (canRecordResults(d) || e.resultsStatus === "approved") && (
         <section className="card space-y-3 p-4">
           <H>Exam results</H>
-          {e.resultsStatus === "approved" ? (
+          {e.resultsStatus === "approved" ? (<>
+            <p className="text-xs text-ink-soft">Approved by the Head of BoT. These results are final.</p>
             <ul className="text-sm">
               {examRegs.map((x) => <li key={x.id}>{who(x.memberId)} · {examTargetLabel(x.examTarget!)}: <b className={x.examResult === "pass" ? "text-ok" : "text-shu"}>{resultText(x)}</b></li>)}
             </ul>
-          ) : e.resultsStatus === "pending" ? (
+          </>) : e.resultsStatus === "pending" ? (
             <div className="space-y-2">
               <p className="text-sm">Waiting for the Head of BoT: {examRegs.filter((x) => x.examResult === "pass").length} pass of {examRegs.length}.</p>
               <ul className="text-sm">{examRegs.map((x) => <li key={x.id}>{name(x.memberId)} · {examTargetLabel(x.examTarget!)}: {resultText(x)}</li>)}</ul>
@@ -338,7 +340,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             </div>
           ) : examRegs.length === 0 ? <p className="text-sm text-ink-soft">No one has registered yet.</p>
             : !e.startsOn || e.startsOn > clubToday() ? <p className="text-sm text-ink-soft">{examRegs.length} registered. Record results on the exam day.</p>
-            : <p className="text-sm">{examRegs.length} registered. The Board of Training confirms the final kyu in <Link className="underline" href={`/d/${dojo}/grading/${e.id}#final`}>Grading →</Link></p>}
+            : <p className="text-sm">{examRegs.length} registered. The Board of Training confirms the final kyu in <Link className="underline" href={`/d/${dojo}/admin/grading/${e.id}#final`}>Grading →</Link></p>}
         </section>
       )}
 
