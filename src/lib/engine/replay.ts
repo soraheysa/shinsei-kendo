@@ -46,6 +46,8 @@ export interface Standing {
   peakRating: number;
   tier: Tier;
   matches: number;
+  /** Ranked bouts only (Normal bouts left out); drives the new-player bet damper. */
+  rankedMatches: number;
   wins: number;
   draws: number;
   losses: number;
@@ -72,7 +74,7 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
         rating,
         peakRating: rating,
         tier: tierFor(rating, rules.tiers),
-        matches: 0, wins: 0, draws: 0, losses: 0,
+        matches: 0, rankedMatches: 0, wins: 0, draws: 0, losses: 0,
         ipponsFor: 0, ipponsAgainst: 0,
         targets: { men: 0, kote: 0, do: 0, tsuki: 0, hansoku: 0 },
         shcFromMatches: 0,
@@ -141,6 +143,7 @@ export function replay(players: PlayerSeed[], matches: MatchRecord[], rules: Rul
       });
       const line = s.history[s.history.length - 1];
       s.matches += 1;
+      if (!unranked) s.rankedMatches += 1;
       if (score === 1) s.wins += 1; else if (score === 0.5) s.draws += 1; else s.losses += 1;
       s.ipponsFor += forI;
       s.ipponsAgainst += agI;

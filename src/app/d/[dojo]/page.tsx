@@ -12,7 +12,7 @@ import { checkInWindow, reviewOpen } from "@/lib/engine/training";
 import { clubToday } from "@/lib/engine/semester";
 import { holdsSlot, isTaikai, taikaiExpired, perUnit, questSubtype, questType, unitName, MAX_ACTIVE_QUESTS } from "@/lib/engine/quests";
 import { betChances, poolTotals, quoteOdds } from "@/lib/engine/betting";
-import { challengeForecast } from "@/lib/challengeEstimate";
+import { challengeBetDamp, challengeForecast } from "@/lib/challengeEstimate";
 import { CHALLENGE_KINDS, challengeKind } from "@/lib/engine/challengeKind";
 import { WinBar } from "./shiai/live/shared";
 import { BetForm } from "./challenges/forms";
@@ -243,7 +243,8 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
             {upcoming.map((c) => {
               const f = challengeForecast(d, c, rating);
               const shares = betChances(f);
-              const odds = { red: quoteOdds(shares.red, bp), white: quoteOdds(shares.white, bp), draw: quoteOdds(shares.draw, bp) };
+              const damp = challengeBetDamp(d, c, table);
+              const odds = { red: quoteOdds(shares.red, bp, damp), white: quoteOdds(shares.white, bp, damp), draw: quoteOdds(shares.draw, bp, damp) };
               const sd = challengeSides(c, (id) => name(id));
               const bets = d.bets.filter((b) => b.challengeId === c.id);
               const pool = poolTotals(bets.map((b) => ({ id: b.id, member: b.memberId, side: b.side, amount: b.amount, odds: b.odds })));
@@ -262,6 +263,7 @@ export default async function Home({ params }: { params: Promise<{ dojo: string 
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${c.status === "live" ? "bg-shu text-white" : "border border-line text-ink-soft"}`}>{c.status === "live" ? "On court" : "Betting open"}</span>
                   </div>
                   <WinBar f={f} redName={sd.red} whiteName={sd.white} compact />
+                  {damp < 1 && <p className="text-xs font-semibold text-shu">New player in this bout (under {bp.newcomer?.minBouts} ranked bouts): odds pay {Math.round(damp * 100)}% of the usual winnings.</p>}
                   <div className="grid grid-cols-3 gap-2 text-sm">
                     <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">On {sd.red}</div><b className="num">{fmtNum(pool.red)}</b> <span className="text-xs">×{odds.red.toFixed(2)}</span></div>
                     <div className="rounded-lg bg-washi p-2"><div className="text-xs text-ink-soft">Draw</div><b className="num">{fmtNum(pool.draw)}</b> <span className="text-xs">×{odds.draw.toFixed(2)}</span></div>

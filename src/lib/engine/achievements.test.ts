@@ -11,7 +11,7 @@ const bout = (i: number, result: "W" | "D" | "L", f: number, a: number, expected
 describe("achievements", () => {
   const history = [bout(0, "W", 2, 0, 0.3), bout(1, "W", 2, 0), bout(2, "W", 1, 0, 0.5, 1490), bout(3, "L", 0, 1), bout(4, "W", 1, 1)];
   const st: Standing = {
-    id: "a", name: "A", rating: 1400, peakRating: 1490, tier: SHINSEI_RULES.tiers[2], matches: 5, wins: 4, draws: 0, losses: 1,
+    id: "a", name: "A", rating: 1400, peakRating: 1490, tier: SHINSEI_RULES.tiers[2], matches: 5, rankedMatches: 5, wins: 4, draws: 0, losses: 1,
     ipponsFor: 6, ipponsAgainst: 2, targets: { men: 5, kote: 1, do: 0, tsuki: 0, hansoku: 0 }, shcFromMatches: 0, history,
   };
   const a = Object.fromEntries(computeAchievements(st, SHINSEI_RULES.tiers, { challengesSent: ["2027-01-02"], betsWon: [{ on: "2027-01-03", odds: 5.2 }] }).map((x) => [x.def.key, x]));

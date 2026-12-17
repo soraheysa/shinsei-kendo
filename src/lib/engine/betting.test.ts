@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { betReturn, quoteOdds, settleBets, type BettingParams, type PlacedBet } from "./betting";
+import { betDamp, betReturn, quoteOdds, settleBets, type BettingParams, type PlacedBet } from "./betting";
 import { shiaiStake } from "./stake";
 import { SHINSEI_RULES } from "./defaults";
+import { replay } from "./replay";
 
 const P: BettingParams = { enabled: true, winTax: 0.16, minStake: 1, maxStake: 100, maxOdds: 10 };
 const B = (id: string, side: "red" | "white" | "draw", amount: number, odds = 2): PlacedBet => ({ id, member: id, side, amount, odds });
@@ -52,5 +53,29 @@ describe("rating adjustments in replay", () => {
     const base = replay(players, [], SHINSEI_RULES);
     const t = replay(players, [], SHINSEI_RULES, [{ id: "x", member: "a", delta: 150, playedOn: "2026-12-03", seq: 1 }]);
     expect(t.get("a")!.rating - base.get("a")!.rating).toBe(150);
+  });
+});
+
+describe("new-player damper (Sò 2026-12-17)", () => {
+  const n = { newcomer: { minBouts: 15, factor: 0.4 } };
+  it("cuts the winnings part of the odds", () => {
+    expect(quoteOdds(0.25, { maxOdds: 10 }, 0.4)).toBe(2.2); // ×4 → 1 + 3 × 0.4
+    expect(quoteOdds(0.05, { maxOdds: 10 }, 0.4)).toBe(4.6); // cap ×10 first
+    expect(quoteOdds(0.99, { maxOdds: 10 }, 0.4)).toBe(1.01);
+    expect(quoteOdds(0.25, { maxOdds: 10 })).toBe(4);
+  });
+  it("applies when any fighter has under 15 ranked bouts", () => {
+    const bouts: Record<string, number> = { a: 30, b: 14, c: 15 };
+    const f = (id: string) => bouts[id] ?? 0;
+    expect(betDamp(["a", "c"], f, n)).toBe(1);
+    expect(betDamp(["a", "b"], f, n)).toBe(0.4);
+    expect(betDamp(["a", "x"], f, n)).toBe(0.4);
+    expect(betDamp(["a", "b"], f, {})).toBe(1);
+  });
+  it("counts only ranked bouts in replay", () => {
+    const m = (id: string, ranked: boolean) => ({ id, playedOn: "2026-12-10", seq: Number(id.slice(1)), red: "a", white: "b", redMarks: ["M"], whiteMarks: [], durationSec: 60, encho: false, bet: 0, ranked });
+    const t = replay([{ id: "a", name: "A", startShc: 0 }, { id: "b", name: "B", startShc: 0 }], [m("m1", true), m("m2", false), m("m3", true)] as never, SHINSEI_RULES);
+    expect(t.get("a")!.matches).toBe(3);
+    expect(t.get("a")!.rankedMatches).toBe(2);
   });
 });
