@@ -145,6 +145,8 @@ docs/ARCHITECTURE.md       design, data model, rules history
   subtype = skin type) are posted only by owner/admin in /creative; entries (creative_submissions, private bucket `creative`)
   are file-checked against SKIN_SPECS, reviewed by owner/admin (approve pays reward from bank), then published with a price.
   Sale: buyer pays bank, bank pays creator rules.skins.creatorShare (default 30%, per-skin override) as ledger kind "royalty".
+  Creative quest cards on the Quests board have the submit form + "My entries" with confirmation details (`creative/MyEntries.tsx`: sent, file check,
+  reviewer + time, note, reward paid); submitting shows an "Entry received" receipt (Sò 2026-12-17).
   Drive archive (Sò 2026-12-16, `lib/gdrive.ts`, `lib/creativeArchive.ts`, no SQL): pending entries stay in Supabase; once sent back,
   withdrawn or published, the original moves to "Shinsei Creative entries" on Sò's Drive (file_info.drive, shown via creative/file/[id]).
   Env GOOGLE_DRIVE_CLIENT_ID/SECRET/REFRESH_TOKEN (OAuth, drive.file scope); unset = files stay in Supabase.

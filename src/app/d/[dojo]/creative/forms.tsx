@@ -4,7 +4,8 @@ import { SKIN_SPECS, THEME_TOKENS, exampleFileName, fmtBytes, nameColorProblems,
 import { SkinPreview } from "@/components/SkinPreview";
 import { archiveReviewed, buySkin, postCreativeQuest, publishSkin, reviewSubmission, submitArtwork, updateSkin } from "./actions";
 
-type S = { error?: string; ok?: string };
+type Receipt = { name: string; quest: string; type: string; file?: string; at: string; pending: number; max: number };
+type S = { error?: string; ok?: string; receipt?: Receipt };
 const Msg = ({ s }: { s: S }) => (s?.error ? <p className="text-sm text-shu" role="alert">{s.error}</p> : s?.ok ? <p className="text-sm text-ok">{s.ok}</p> : null);
 
 export function PostCreativeQuest({ dojo, currency }: { dojo: string; currency: string }) {
@@ -105,8 +106,22 @@ export function SubmitArtwork({ dojo, task, type, handle }: { dojo: string; task
       {live.length > 0 && <ul className="list-inside list-disc text-xs text-shu">{live.map((p) => <li key={p}>{p}</li>)}</ul>}
       <div className="flex items-center gap-3">
         <button className="btn btn-primary" disabled={pending || live.length > 0} aria-busy={pending}>{pending ? "Checking…" : "Send for review"}</button>
-        <Msg s={s} />
+        {!s?.receipt && <Msg s={s} />}
       </div>
+      {s?.receipt && !pending && (
+        // Submission confirmation (Sò, 2026-12-17): what was received, and what happens next.
+        <div className="rounded-lg border border-ok/40 bg-ok/5 p-3 text-sm" role="status">
+          <p className="font-semibold text-ok">✓ Entry received</p>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt className="text-ink-soft">Entry</dt><dd className="font-semibold">{s.receipt.name}</dd>
+            <dt className="text-ink-soft">Quest</dt><dd>{s.receipt.quest} · {s.receipt.type}</dd>
+            {s.receipt.file && <><dt className="text-ink-soft">File check</dt><dd>{s.receipt.file} ✓ meets the spec</dd></>}
+            <dt className="text-ink-soft">Sent</dt><dd className="num">{s.receipt.at}</dd>
+            <dt className="text-ink-soft">Status</dt><dd>Waiting for review ({s.receipt.pending}/{s.receipt.max} entries waiting on this quest)</dd>
+          </dl>
+          <p className="mt-2 text-xs text-ink-soft">The owner or an admin reviews it. You get an Inbox note when it&apos;s approved (reward paid) or sent back with a reason. You can withdraw it while it waits.</p>
+        </div>
+      )}
     </form>
   );
 }
