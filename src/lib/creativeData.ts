@@ -5,7 +5,7 @@ import { supabaseService } from "./supabase/server";
 export type Submission = {
   id: string; task_id: string | null; member_id: string; skin_type: string; name: string; description: string | null; file_path: string | null;
   file_info: { format?: string; width?: number; height?: number; bytes?: number; original?: string; drive?: { id: string; link: string | null; at: string } | null; gone?: boolean } | null; meta: Record<string, unknown> | null; suggested_price: number | null;
-  status: string; review_note: string | null; shop_item_id: string | null; created_at: string; url?: string | null;
+  status: string; review_note: string | null; reviewed_by?: string | null; reviewed_at?: string | null; shop_item_id: string | null; created_at: string; url?: string | null;
 };
 
 /**

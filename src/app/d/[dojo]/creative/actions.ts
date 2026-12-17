@@ -10,11 +10,11 @@ import { archiveEntry, archiveEntryById, waitingForArchive } from "@/lib/creativ
 import { driveConfigured } from "@/lib/gdrive";
 import { notify } from "@/lib/push";
 import { balances, fmtNum, isAdmin, loadDojo, type DojoData } from "@/lib/data";
-import { EXT_MIME, checkArtwork, isSkinType, nameColorProblems, royaltySplit, skinRules, skinSpec, themeProblems, THEME_TOKENS, type ThemeMeta } from "@/lib/engine/skins";
+import { EXT_MIME, checkArtwork, fmtBytes, isSkinType, nameColorProblems, royaltySplit, skinRules, skinSpec, themeProblems, THEME_TOKENS, type ThemeMeta } from "@/lib/engine/skins";
 import { ownsSkin } from "@/lib/skinData";
 import { supabaseService } from "@/lib/supabase/server";
 
-type S = { error?: string; ok?: string };
+type S = { error?: string; ok?: string; receipt?: { name: string; quest: string; type: string; file?: string; at: string; pending: number; max: number } };
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const NEED_SQL = "Run SQL 30 (skins and creative quests) in Supabase first.";
 const sqlErr = (m: string) => (/creative_submissions|skin_type|asset_path|equipped|creator_|royalty|invalid input value for enum/.test(m) ? NEED_SQL : m);
@@ -119,7 +119,9 @@ export async function submitArtwork(_: unknown, f: FormData): Promise<S> {
   if (error) return { error: sqlErr(error.message) };
   await notifyAdmins(d, "Creative entry to review", `${d.members.find((m) => m.id === memberId)?.name}: ${name} (${spec.label}) for “${t.title}”`, `/d/${dojo}/creative#review`);
   refresh(dojo);
-  return { ok: `Sent “${name}”. The owner or an admin will review it.` };
+  const fi = row.file_info as { format: string; width: number; height: number; bytes: number } | undefined;
+  const at = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+  return { ok: `Sent “${name}”. The owner or an admin will review it.`, receipt: { name, quest: t.title, type: spec.label, file: fi ? `${fi.format.toUpperCase()}, ${fi.width} × ${fi.height} px, ${fmtBytes(fi.bytes)}` : undefined, at, pending: (mine?.length ?? 0) + 1, max: MAX_PENDING } };
 }
 
 export async function withdrawSubmission(f: FormData) {
