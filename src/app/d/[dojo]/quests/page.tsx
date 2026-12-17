@@ -11,7 +11,10 @@ import { clubToday } from "@/lib/engine/semester";
 import { AssignQuest, FinishQuest, PickQuest, QuestEditor } from "./forms";
 import { GachaCard } from "@/components/Gacha";
 import { ItemDialog } from "@/components/ItemDialog";
-import { loadSubmissions } from "@/lib/creativeData";
+import { loadSubmissions, type Submission } from "@/lib/creativeData";
+import { isSkinType, skinSpec } from "@/lib/engine/skins";
+import { SubmitArtwork } from "../creative/forms";
+import { MyEntries } from "../creative/MyEntries";
 import { EntryReview } from "../creative/EntryReview";
 import { gachaCard, loadGacha } from "@/lib/gachaData";
 
@@ -76,6 +79,9 @@ export default async function Quests({ params, searchParams }: { params: Promise
   // Daily gacha (Sò, 2026-12-08; SQL 29).
   // Gacha state and pending creative entries load side by side (speed pass, Sò 2026-12-16).
   const creativeP = admin && live ? loadSubmissions(d, { status: "pending" }).then((r) => r.subs) : Promise.resolve([]);
+  // The member's own Creative entries, shown with their review details on each Creative quest card (Sò, 2026-12-17).
+  const hasCreative = d.tasks.some((t) => t.category === "creative" && t.active && t.approval === "approved");
+  const myEntriesP = me && live && hasCreative ? loadSubmissions(d).then((r) => r.subs.filter((s) => s.member_id === me && s.status !== "withdrawn")) : Promise.resolve([] as Submission[]);
   const g = me && live ? await loadGacha(d) : null;
   const gachaProps = g ? gachaCard(g, bal.get(me!) ?? 0, cur) : null;
   const prizeIcon = (k: string) => [...(g?.rules.table ?? []), ...(g?.rules.free.table ?? [])].find((p) => p.key === k)?.icon ?? "🎁";
@@ -235,6 +241,8 @@ export default async function Quests({ params, searchParams }: { params: Promise
   const inProgress = d.taskClaims.filter((c) => c.status === "active" && visibleClaim(c.taskId));
   // Creative entries waiting for the owner/admin (Sò, 2026-12-15): shown here too, each opens in a pop-up.
   const creative = await creativeP;
+  const myEntries = await myEntriesP;
+  const handle = me ? (d.members.find((m) => m.id === me)?.slug ?? "yourhandle") : "yourhandle";
   const postAs = !me ? [] : [
     { key: "self", label: `Personal: paid from my wallet (+${Math.round((d.rules.shc.questFee ?? POSTING_FEE) * 100)}% fee)` },
     ...(isLevel3(d.me) ? d.boards.filter((b) => b.memberId === me).map((b) => ({ key: b.board, label: `${POSTED_AS_LABEL[b.board as PostedAs]}: paid from the ${POSTED_AS_LABEL[b.board as PostedAs]} wallet (${fmtNum(bal.get(d.boardWallets.find((w) => w.board === b.board)?.id ?? "") ?? 0)} ${cur})${admin ? "" : `; Head of ${POSTED_AS_LABEL[b.board as PostedAs]} approves`}` })) : []),
@@ -412,7 +420,32 @@ export default async function Quests({ params, searchParams }: { params: Promise
             return (
               <Plate key={t.id} t={t} cur={cur} poster={t.postedAs === "self" ? posterName(t) : null} target={bountyTarget(t)}>
                 {on > 0 && <p className="text-xs text-ink-soft">{on} member{on > 1 ? "s" : ""} on it now</p>}
-                {t.category === "creative" && <Link href={`/d/${dojo}/creative#q-${t.id}`} className="btn btn-primary w-full justify-center py-1.5 text-sm">Send artwork in the Creative studio</Link>}
+                {t.category === "creative" && (() => {
+                  // Submit right here, with the member's entries and their review details (Sò, 2026-12-17).
+                  const spec = isSkinType(t.subtype) ? skinSpec(t.subtype) : null;
+                  const closed = !!t.eventOn && today > t.eventOn;
+                  const entries = myEntries.filter((s) => s.task_id === t.id);
+                  return (
+                    <div className="space-y-2">
+                      {spec && <p className="text-xs text-ink-soft">{spec.shows} <Link className="underline" href={`/d/${dojo}/creative/spec#${spec.key}`}>File spec</Link>{spec.input === "file" && <> · <a className="underline" href={`/d/${dojo}/creative/template/${spec.key}`} download>Template</a></>}</p>}
+                      {live && me && spec && !closed && (
+                        <details className="rounded-lg border border-line p-2">
+                          <summary className="cursor-pointer text-sm font-semibold">📤 Submit an entry</summary>
+                          <div className="mt-3"><SubmitArtwork dojo={dojo} task={t.id} type={spec.key} handle={handle} /></div>
+                        </details>
+                      )}
+                      {closed && <p className="text-xs text-ink-soft">Closed on {t.eventOn}: no new entries.</p>}
+                      {!me && <p className="text-xs text-ink-soft">Sign in as a member to send artwork.</p>}
+                      {entries.length > 0 && (
+                        <details className="rounded-lg border border-line p-2" open>
+                          <summary className="cursor-pointer text-sm font-semibold">My entries ({entries.length})</summary>
+                          <div className="mt-2"><MyEntries d={d} dojo={dojo} subs={entries} single /></div>
+                        </details>
+                      )}
+                      <Link href={`/d/${dojo}/creative#q-${t.id}`} className="block text-xs underline">Open in the Creative studio</Link>
+                    </div>
+                  );
+                })()}
                 {live && t.category !== "bounty" && t.category !== "creative" && !(isTaikai(t) && !t.forMembers.includes(me ?? "")) && <PickQuest dojo={dojo} task={t.id} disabled={!!r} reason={r} />}
                 {t.category === "bounty" && <p className="text-xs text-ink-soft">{t.target === me ? "This bounty is on you. Stay sharp." : `Only players with a lower Elo than ${name(t.target!)} (${Math.round(st.get(t.target!)?.rating ?? 0)}) can collect it${me && st.get(me) && st.get(t.target!) && !bountyEligible(st.get(me)!.rating, st.get(t.target!)!.rating) ? ", so not you right now" : ""}. No need to pick it: a recorded bout that meets it claims it, then the bounty giver confirms.`}</p>}
                 {manages(t) && (t.category !== "creative" || admin) && (

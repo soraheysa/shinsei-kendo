@@ -6,9 +6,9 @@ import { SkinPreview } from "@/components/SkinPreview";
 import { skinRules, skinSpec, isSkinType } from "@/lib/engine/skins";
 import { loadSubmissions, type Submission } from "@/lib/creativeData";
 import { EntryReview } from "./EntryReview";
+import { MyEntries } from "./MyEntries";
 import { waitingForArchive } from "@/lib/creativeArchive";
 import { driveConfigured } from "@/lib/gdrive";
-import { withdrawSubmission } from "./actions";
 import { ArchiveButton, PostCreativeQuest, PublishForm, SkinEditRow, SubmitArtwork } from "./forms";
 
 /**
@@ -41,7 +41,6 @@ export default async function Creative({ params }: { params: Promise<{ dojo: str
   const toArchive = admin && live && ready ? (await waitingForArchive(d)).length : 0;
   const royalties = me ? d.ledger.filter((l) => l.kind === "royalty" && l.to === me).reduce((a, l) => a + l.amount, 0) : 0;
   const myProducts = me ? d.skins.filter((s) => s.creatorId === me) : [];
-  const STATUS: Record<string, string> = { pending: "Waiting for review", approved: "Approved", rejected: "Sent back", withdrawn: "Withdrawn" };
 
   return (
     <div className="space-y-8">
@@ -101,17 +100,7 @@ export default async function Creative({ params }: { params: Promise<{ dojo: str
       {mine.length > 0 && (
         <section className="space-y-3">
           <h2 className="h-display text-2xl font-semibold">My entries</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {mine.map((s) => (
-              <div key={s.id} className="card space-y-2 p-3">
-                <SkinPreview type={s.skin_type} url={s.url} meta={s.meta} name={name(me)} />
-                <div className="text-sm"><b>{s.name}</b> · {skinSpec(s.skin_type)?.label}</div>
-                <div className={`text-xs font-semibold ${s.status === "rejected" ? "text-shu" : s.status === "approved" ? "text-ok" : "text-ink-soft"}`}>{s.shop_item_id ? "In the market" : STATUS[s.status] ?? s.status}</div>
-                {s.review_note && <p className="text-xs text-ink-soft">“{s.review_note}”</p>}
-                {s.status === "pending" && <form action={withdrawSubmission}><input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="id" value={s.id} /><button className="text-xs underline">Withdraw</button></form>}
-              </div>
-            ))}
-          </div>
+          <MyEntries d={d} dojo={dojo} subs={mine} showQuest />
         </section>
       )}
 
