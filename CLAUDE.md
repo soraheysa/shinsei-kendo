@@ -117,7 +117,7 @@ docs/ARCHITECTURE.md       design, data model, rules history
 - **Betting:** every spectator bet vs the house at odds 1/p fixed at bet time (cap ×10),
   16% tax on winnings, draw bets at 1/P(draw), betting closes at first Hajime.
   New-player damper (Sò 2026-12-17, rules.betting.newcomer, no SQL): a fighter with < 15 ranked bouts
-  (Standing.rankedMatches) cuts the winnings part of every odd on that bout to 0.4 (×4 → ×2.2; 0.4 is Claude's pick).
+  (Standing.rankedMatches) cuts the winnings part of every odd on that bout to 0.25 (×4 → ×1.75).
 - **SHC flows:** semester income 100 (bogu only) + board seat bonus; transfers 3% fee;
   decay 3%/day after 14 days inactive (active = bout or quest in 14 days), wipe at semester end;
   market buffs/nerfs/hayasuburi instant, club items need EMB CFO then Head of EMB.

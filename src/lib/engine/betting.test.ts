@@ -57,19 +57,19 @@ describe("rating adjustments in replay", () => {
 });
 
 describe("new-player damper (Sò 2026-12-17)", () => {
-  const n = { newcomer: { minBouts: 15, factor: 0.4 } };
+  const n = { newcomer: { minBouts: 15, factor: 0.25 } };
   it("cuts the winnings part of the odds", () => {
-    expect(quoteOdds(0.25, { maxOdds: 10 }, 0.4)).toBe(2.2); // ×4 → 1 + 3 × 0.4
-    expect(quoteOdds(0.05, { maxOdds: 10 }, 0.4)).toBe(4.6); // cap ×10 first
-    expect(quoteOdds(0.99, { maxOdds: 10 }, 0.4)).toBe(1.01);
+    expect(quoteOdds(0.25, { maxOdds: 10 }, 0.25)).toBe(1.75); // ×4 → 1 + 3 × 0.25
+    expect(quoteOdds(0.05, { maxOdds: 10 }, 0.25)).toBe(3.25); // cap ×10 first
+    expect(quoteOdds(0.99, { maxOdds: 10 }, 0.25)).toBe(1.01);
     expect(quoteOdds(0.25, { maxOdds: 10 })).toBe(4);
   });
   it("applies when any fighter has under 15 ranked bouts", () => {
     const bouts: Record<string, number> = { a: 30, b: 14, c: 15 };
     const f = (id: string) => bouts[id] ?? 0;
     expect(betDamp(["a", "c"], f, n)).toBe(1);
-    expect(betDamp(["a", "b"], f, n)).toBe(0.4);
-    expect(betDamp(["a", "x"], f, n)).toBe(0.4);
+    expect(betDamp(["a", "b"], f, n)).toBe(0.25);
+    expect(betDamp(["a", "x"], f, n)).toBe(0.25);
     expect(betDamp(["a", "b"], f, {})).toBe(1);
   });
   it("counts only ranked bouts in replay", () => {

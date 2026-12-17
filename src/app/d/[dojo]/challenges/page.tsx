@@ -241,7 +241,7 @@ export default async function Challenges({ params }: { params: Promise<{ dojo: s
         <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-soft">
           <li>Any member except the two fighters can bet, up to {bp.maxStake} {cur} per bout. Your stake is held by the club until the result.</li>
           <li>You bet against the house. The odds come from the win chance of the side you back (odds = 1 ÷ chance, capped at ×{bp.maxOdds}) and are fixed when you bet. Example: a 25% underdog pays ×4.</li>
-          {bp.newcomer && bp.newcomer.factor < 1 && <li>New players: if anyone in the bout has fewer than {bp.newcomer.minBouts} ranked bouts, their rating is still a guess, so the winnings part of every odd on that bout is cut to {Math.round(bp.newcomer.factor * 100)}%. Example: ×4 becomes ×{(1 + 3 * bp.newcomer.factor).toFixed(1)}.</li>}
+          {bp.newcomer && bp.newcomer.factor < 1 && <li>New players: if anyone in the bout has fewer than {bp.newcomer.minBouts} ranked bouts, their rating is still a guess, so the winnings part of every odd on that bout is cut to {Math.round(bp.newcomer.factor * 100)}%. Example: ×4 becomes ×{(1 + 3 * bp.newcomer.factor).toFixed(2)}.</li>}
           <li>If your side wins you get your stake back plus the winnings, minus {Math.round(bp.winTax * 100)}% tax on the winnings. Example: 20 {cur} at ×4 wins 60, tax {Math.round(60 * bp.winTax)}, you get {20 + 60 - Math.round(60 * bp.winTax)} back.</li>
           <li>You can also bet on a draw, priced from the draw chance. If the bout is drawn, draw bets win and bets on either side are refunded; otherwise draw bets lose.</li>
           <li>Cancelled and voided bouts refund every bet. Betting stays open until hajime, when the recorder starts the clock.</li>
