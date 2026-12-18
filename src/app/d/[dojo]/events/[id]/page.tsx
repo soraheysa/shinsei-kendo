@@ -17,6 +17,7 @@ import {
   ActivityForm, CancelForm, DeleteForm, CheckInButton, DecideForm, EditActivity, LinkQuestForm, PaidCell, ProposeDates, ReportForm, RsvpForm,
 } from "../forms";
 import { dateRange, dayLabel } from "../util";
+import { ShareEvent } from "../share";
 
 export const dynamic = "force-dynamic";
 
@@ -127,8 +128,17 @@ export default async function EventPage({ params, searchParams }: { params: Prom
         <Stat label="Going" value={`${heads}${e.capacity ? ` / ${e.capacity}` : ""}`} hint={[maybe.length ? `${maybe.length} maybe` : "", wait.length ? `${wait.length} waitlist` : "", e.rsvpDeadline ? `RSVP by ${when(e.rsvpDeadline)}` : ""].filter(Boolean).join(" · ") || undefined} />
       </section>
 
-      {(calUrl || e.startsOn) && e.status === "published" && (
+      {e.status === "published" && (
         <div className="flex flex-wrap gap-2 text-sm">
+          <ShareEvent
+            path={`/d/${dojo}/events/${e.id}`}
+            title={`${def.emoji} ${e.title}`}
+            lines={[
+              `🗓 ${dateRange(e)}${location?.place ? ` · 📍 ${location.place}` : ""}`,
+              budget.perPax ? `💰 ≈ ${vnd(budget.perPax)} / pax` : "",
+              e.rsvpDeadline ? `✋ RSVP by ${when(e.rsvpDeadline)}` : "RSVP on Shinsei Challengers:",
+            ]}
+          />
           {calUrl && <a className="btn" href={calUrl} target="_blank" rel="noreferrer">📅 Add to Google Calendar</a>}
           {e.startsOn && <a className="btn" href={`/d/${dojo}/events/${e.id}/ics`}>⬇️ Calendar file (.ics)</a>}
         </div>
