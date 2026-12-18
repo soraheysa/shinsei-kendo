@@ -16,6 +16,8 @@ description: Shinsei club Events (RSVP, activities, costs, approval), examinatio
 - RSVP going/maybe/declined, whole or picked activities, +1 guests, capacity + waitlist auto-promote, deadline.
 - Real-money paid tracking (host/co-host/approvers/EMB CFO), VietQR, Google Calendar + .ics, Directions =
   Google Maps URLs (no key).
+- Share (Sò 2026-12-18, `events/share.tsx`): published events have "Share event" on the page and a small Share on
+  upcoming cards; phone share sheet, else copies invite text + link. Link needs sign-in (no public events yet).
 - Check-in counts as decay activity / Event-goer achievement per type toggle.
 - Report: host, co-hosts, EMB+ write; L3+ read. Types editable at admin/events.
 - Delete event (Sò 2026-12-15): managers, type DELETE.

@@ -5,6 +5,7 @@ import { eventBudget, eventHeads, eventSpan, vnd } from "@/lib/engine/events";
 import { hostBoardLabel, loadEvents, typeDefOf, type ClubEvent } from "@/lib/eventsData";
 import { Notice } from "@/components/ui";
 import { dateRange } from "./util";
+import { ShareEvent } from "./share";
 
 export const dynamic = "force-dynamic";
 
@@ -30,13 +31,14 @@ export default async function Events({ params, searchParams }: { params: Promise
     const budget = eventBudget(acts, rs, e.expectedPax);
     const mine = rs.find((r) => r.memberId === myId);
     return (
-      <Link href={`/d/${dojo}/events/${e.id}`} className="card block overflow-hidden transition hover:border-[var(--brand)]">
+      <div className="relative">
+      <Link href={`/d/${dojo}/events/${e.id}`} className="card block h-full overflow-hidden transition hover:border-[var(--brand)]">
         {e.coverUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={e.coverUrl} alt="" className="h-28 w-full object-cover" />
         )}
         <div className="space-y-1 p-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+          <div className={`flex flex-wrap items-center gap-2 text-xs text-ink-soft ${e.coverUrl ? "" : "pr-20"}`}>
             <span className="rounded-full border border-line px-2 py-0.5">{def.emoji} {def.label}</span>
             {e.status === "pending" && <span className="rounded-full bg-[color-mix(in_srgb,var(--brand-amber)_25%,transparent)] px-2 py-0.5 font-medium text-ink">Waiting for approval</span>}
             {e.status === "cancelled" && <span className="font-medium text-shu">Cancelled</span>}
@@ -54,6 +56,13 @@ export default async function Events({ params, searchParams }: { params: Promise
           </div>
         </div>
       </Link>
+      {e.status === "published" && endOf(e) >= now && (
+        <div className="absolute right-2 top-2 rounded-md bg-[var(--paper)]">
+          <ShareEvent compact path={`/d/${dojo}/events/${e.id}`} title={`${def.emoji} ${e.title}`}
+            lines={[`🗓 ${dateRange(e)}`, budget.perPax ? `💰 ≈ ${vnd(budget.perPax)} / pax` : "", "RSVP on Shinsei Challengers:"]} />
+        </div>
+      )}
+      </div>
     );
   };
 
