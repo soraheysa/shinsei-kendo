@@ -13,6 +13,7 @@ import { can, isCoach, levelLabel } from "@/lib/data";
 import { gradeLabel } from "@/lib/engine/access";
 import { supabaseService } from "@/lib/supabase/server";
 import { Coaching } from "./Coaching";
+import { Stamina } from "./Stamina";
 import { QuickGrade } from "./QuickGrade";
 import { DecideButtons } from "../../DecideButtons";
 import { Radar } from "@/components/Radar";
@@ -172,7 +173,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
         <div className="card grid items-center gap-4 p-4 md:grid-cols-[1fr_360px]">
           <div>
             <h2 className="h-display text-xl font-semibold">Coach assessment &amp; physical stats</h2>
-            <p className="mt-2 text-sm text-ink-soft">Once the database is connected, coaches score each member on the club&apos;s ten dimensions, leave remarks, and track measurements such as weight, height, grip and pull strength, push-ups and hayasuburi per minute. These are private to the member and the coaching team.</p>
+            <p className="mt-2 text-sm text-ink-soft">Once the database is connected, coaches score each member on the club&apos;s ten dimensions, leave remarks, and track measurements such as weight, height, grip and pull strength, and a BoT-confirmed stamina log (hayasuburi, kirikaeshi, kakarigeiko, push-ups, running). These are private to the member and the coaching team.</p>
             <p className="mt-2 text-xs text-ink-soft">The chart shows the layout with sample numbers. It is not a real assessment.</p>
           </div>
           <Radar axes={d.rules.coaching.dimensions} series={[
@@ -181,7 +182,10 @@ export default async function Profile({ params, searchParams }: { params: Promis
           ]} />
         </div>
       ) : (
-        (isCoach(d.me) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} preset={grader ? remarkPreset : undefined} />
+        <>
+          {(isCoach(d.me) || d.me?.memberId === member.id) && <Coaching d={d} memberId={member.id} dojo={dojo} preset={grader ? remarkPreset : undefined} />}
+          <Stamina d={d} memberId={member.id} dojo={dojo} />
+        </>
       )}
 
       <section className="card overflow-x-auto">

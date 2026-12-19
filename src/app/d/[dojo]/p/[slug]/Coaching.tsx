@@ -3,6 +3,7 @@ import { can, isCoach } from "@/lib/data";
 import { Radar } from "@/components/Radar";
 import { addAssessment, addBodyMetrics } from "../../actions";
 import { Remarks } from "./Remarks";
+import { RETIRED_BODY_METRICS } from "@/lib/engine/stamina";
 
 /** Member assessment area: dimension rating (radar), coach remarks (SQL 31) and physical stats.
  *  Private to the member and to coaches/admins; remarks to the member and BoT and above. */
@@ -23,6 +24,8 @@ export function Coaching({ d, memberId, dojo, preset }: { d: DojoData; memberId:
     const v = [...latestPer.values()];
     if (v.length) dojoAvg[dim] = v.reduce((x, y) => x + y, 0) / v.length;
   }
+  // Push-ups / hayasuburi per minute and the 2.4 km run moved to the stamina log (Sò 2026-12-19).
+  const metrics = d.rules.coaching.bodyMetrics.filter((m) => !RETIRED_BODY_METRICS.includes(m.key));
   const body: BodyMetric[] = d.bodyMetrics.filter((b) => b.memberId === memberId);
   const latestMetric = (key: string) => [...body].reverse().find((b) => b.metrics[key] != null);
   const firstMetric = (key: string) => body.find((b) => b.metrics[key] != null);
@@ -51,7 +54,7 @@ export function Coaching({ d, memberId, dojo, preset }: { d: DojoData; memberId:
         <table className="tbl mt-2">
           <thead><tr><th>Measure</th><th className="text-right">Latest</th><th className="text-right">Change since first</th><th className="text-right">Measured</th></tr></thead>
           <tbody>
-            {d.rules.coaching.bodyMetrics.map((m) => {
+            {metrics.map((m) => {
               const l = latestMetric(m.key), f = firstMetric(m.key);
               const delta = l && f && l.id !== f.id ? l.metrics[m.key] - f.metrics[m.key] : null;
               const good = delta == null || m.higherIsBetter == null ? null : (delta > 0) === m.higherIsBetter;
@@ -93,7 +96,7 @@ export function Coaching({ d, memberId, dojo, preset }: { d: DojoData; memberId:
             <form action={addBodyMetrics} className="mt-3 space-y-3">
               <input type="hidden" name="dojo" value={dojo} /><input type="hidden" name="member" value={memberId} />
               <div className="grid grid-cols-2 gap-2">
-                {d.rules.coaching.bodyMetrics.map((m) => (
+                {metrics.map((m) => (
                   <label key={m.key} className="text-sm">{m.label} ({m.unit})<input className="input mt-1" type="number" step="any" name={m.key} /></label>
                 ))}
               </div>

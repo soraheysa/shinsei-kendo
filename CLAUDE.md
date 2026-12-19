@@ -7,7 +7,7 @@ invoke the matching skill before changing that area.
 |---|---|
 | `shinsei-ranking` | Elo, tiers, entry ratings, matches, matchmaking, stakes, betting, recorder, season |
 | `shinsei-economy` | SHC flows, decay, market, quests + board wallets, congratulation bonus, gacha, skins/Creative, dashboard, ledger history |
-| `shinsei-events-grading` | Events, RSVP, exams, grading score sheet, final results, coach remarks |
+| `shinsei-events-grading` | Events, RSVP, exams, grading score sheet, final results, coach remarks, stamina log |
 | `shinsei-attendance` | Special training (vote, check-in, fines), practice check-in |
 | `shinsei-platform` | Access levels, auth, Inbox/push, Home, nav/Admin Panel, Terms, speed/PWA, brand, deploy ids |
 | `shinsei-sql-migration` | Writing a migration, numbering, GRANTs/RLS, which SQL has run |
@@ -62,7 +62,7 @@ src/app/d/[dojo]/      all club pages (dojo slug "shinsei"); actions.ts = ALL se
 src/middleware.ts      auth cookie refresh, must_change_password, refuses magic-link sessions
 src/lib/engine/        PURE TS rules, each with *.test.ts
 src/lib/data.ts        loadDojo, can(), lastActive();  src/lib/*Data.ts page loaders
-supabase/migrations/   0001 ... 0034
+supabase/migrations/   0001 ... 0035
 docs/ARCHITECTURE.md   design, data model, rules history
 ```
 
@@ -76,7 +76,7 @@ docs/ARCHITECTURE.md   design, data model, rules history
 - **Multi-tenant:** every row has a dojo; dojos can join an alliance.
 - RLS on every table. Actions RLS can't express check permission in code, then write with the service key.
 - Inbox notes only via `notify(svc, rows)` (`lib/push.ts`), never a direct insert.
-- **Next new migration: 0035_*.sql** (= project file `sql-setup/36_*.sql`).
+- **Next new migration: 0036_*.sql** (= project file `sql-setup/37_*.sql`).
 
 ## Not built / waiting on Sò
 

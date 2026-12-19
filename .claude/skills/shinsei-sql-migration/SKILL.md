@@ -26,3 +26,4 @@ description: How to add a Supabase migration to Shinsei (numbering, project-file
 - 0032 exam grading scores (sql-setup/33) written 2026-12-15, see memory `shinsei-events` for whether it ran.
 - 0033 practice check-in + push subscriptions (sql-setup/34) written and run 2026-12-16 (tables checked).
 - 0034 gacha v2 (sql-setup/35) written 2026-12-16, see memory `shinsei-daily-gacha` for whether it ran.
+- 0035 stamina log (sql-setup/36) written 2026-12-19, see memory `shinsei-player-performance` for whether it ran.
