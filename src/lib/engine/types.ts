@@ -1,3 +1,4 @@
+import type { StaminaTest } from "./stamina";
 import type { EntryParams } from "./entry";
 import type { BettingParams } from "./betting";
 /**
@@ -115,6 +116,10 @@ export interface CoachingParams {
   dimensions: string[];
   /** Physical / stamina stats a profile tracks. */
   bodyMetrics: { key: string; label: string; unit: string; higherIsBetter: boolean | null }[];
+  /** Stamina log tests (Sò 2026-12-19, SQL 0035). Missing = DEFAULT_STAMINA_TESTS. */
+  stamina?: StaminaTest[];
+  /** Confirmed sessions averaged for the sustainable level. Default 5. */
+  staminaWindow?: number;
 }
 
 export interface RecorderParams {

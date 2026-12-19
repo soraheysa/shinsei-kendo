@@ -1,3 +1,4 @@
+import { DEFAULT_STAMINA_TESTS, DEFAULT_STAMINA_WINDOW } from "./stamina";
 import { DEFAULT_ENTRY } from "./entry";
 import type { RuleSet } from "./types";
 
@@ -49,12 +50,12 @@ export const SHINSEI_RULES: RuleSet = {
       { key: "weight_kg", label: "Weight", unit: "kg", higherIsBetter: null },
       { key: "grip_kg", label: "Grip strength", unit: "kg", higherIsBetter: true },
       { key: "pull_kg", label: "Pull strength", unit: "kg", higherIsBetter: true },
-      { key: "pushups_1min", label: "Push-ups in 1 min", unit: "reps", higherIsBetter: true },
-      { key: "haya_1min", label: "Hayasuburi in 1 min", unit: "reps", higherIsBetter: true },
       { key: "plank_s", label: "Plank hold", unit: "s", higherIsBetter: true },
-      { key: "run_2400_s", label: "2.4 km run", unit: "s", higherIsBetter: false },
       { key: "resting_hr", label: "Resting heart rate", unit: "bpm", higherIsBetter: false },
     ],
+    // Push-ups / hayasuburi in 1 min and the 2.4 km run moved to the stamina log (Sò 2026-12-19).
+    stamina: DEFAULT_STAMINA_TESTS,
+    staminaWindow: DEFAULT_STAMINA_WINDOW,
   },
   recorder: {
     hansokuReasons: [

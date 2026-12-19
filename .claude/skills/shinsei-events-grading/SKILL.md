@@ -1,6 +1,6 @@
 ---
 name: shinsei-events-grading
-description: Shinsei club Events (RSVP, activities, costs, approval), examinations, the exam grading score sheet, final kyu/bogu results, and BoT coach remarks / member assessment area. Use before changing events/, admin/grading/, admin/events or profile remarks.
+description: Shinsei club Events (RSVP, activities, costs, approval), examinations, the exam grading score sheet, final kyu/bogu results, BoT coach remarks / member assessment area, and the stamina log. Use before changing events/, admin/grading/, admin/events or profile remarks.
 ---
 
 # Events, exams, grading, coach remarks
@@ -54,7 +54,21 @@ description: Shinsei club Events (RSVP, activities, costs, approval), examinatio
 - Part of the member assessment area with the radar "Dimension rating" (BoT+; dimensions are placeholders until
   Sò defines them) and physical stats. Records still to come.
 
+## Stamina log (Sò 2026-12-19, SQL 0035 = sql-setup/36, `engine/stamina.ts`, `lib/staminaData.ts`, profile `p/[slug]/Stamina.tsx`)
+
+- Tests in `rules.coaching.stamina` (default `DEFAULT_STAMINA_TESTS`): kendo core = hayasuburi, kirikaeshi (reps),
+  kakarigeiko, oikomi (reps × seconds per rep), quick men / kote / kote-men (continuous 50/100/200 + time, kakarite
+  counts); basic = push-ups (reps), running (km + pace). Kinds: reps, sets, burst, run. `off: true` hides a test.
+- Sustainable = average of the last `staminaWindow` (5) confirmed sessions (Sò: average for simplicity).
+- Logged by the member, a recorder (stands in for "team manager") or BoT+. Pending until confirmed by a BoT+
+  member who checked in (practice or special training) that day, never their own; owner/admin always may.
+  A logger who could confirm it is confirmed at once. Inbox note to BoT present (else owner/admin).
+- Replaces body metrics push-ups/1 min, hayasuburi/1 min, 2.4 km run (`RETIRED_BODY_METRICS`, hidden).
+- Plan (doc https://claude.ai/artifact/CtsSiXrcajD96ZPF1JxWaL): 2 recorder tags (kamae, sei/gyaku dō, morote/katate,
+  hidari/migi, physique snapshot), 3 proficiency page replaces the Dimension rating radar, 4 Elo v2 link
+  (waits for Elo v2), 5 second recorder. Memory `shinsei-player-performance`.
+
 ## Deeper sources
 
 - Memory: `shinsei-events`, `shinsei-coach-remarks`, `shinsei-access-levels` (grades, Phase 2)
-- Tests: `npx vitest run src/lib/engine/{events,grading,remarks}.test.ts`
+- Tests: `npx vitest run src/lib/engine/{events,grading,remarks,stamina}.test.ts`
