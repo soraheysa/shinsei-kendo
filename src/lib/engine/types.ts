@@ -131,6 +131,8 @@ export interface RecorderParams {
   techniquesByTarget?: Record<string, string[]>;
   /** Bout lengths the recorder can choose from, seconds. */
   boutLengths: number[];
+  /** Exact waza name → category and timing, overriding the built-in table (engine/tags.ts). */
+  wazaTags?: Record<string, { category: "shikake" | "oji"; timing: "sen_sen_no_sen" | "sen_no_sen" | "go_no_sen" }>;
 }
 
 export interface RegistrationParams {

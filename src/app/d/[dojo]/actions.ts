@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { LEVELS, boardWallet, isBoguRental, orderDeciders, isLevel3, rentedPeriods, seatPositions, embSeats, fmtNum, orderApprovers, holdings, type ChallengeModifier, balances, isListed, can, isAdmin, isCoach, isEmb, isRecorder, lastActive, loadDojo, mergeRules, standings, challengeFighters, challengeSides, type Challenge, type Member, type QueueEntry } from "@/lib/data";
 import { GRADES, danOf, gradeLabel, isClaimable, validateAccess, validateClaim, type Seat } from "@/lib/engine/access";
 import { NO_ENTRY_RATING, declarableGrades } from "@/lib/engine/entry";
-import { marksFromState, reduceLive, timeUpResult, type LiveEvent } from "@/lib/engine/live";
+import { marksFromState, reduceLive, timeUpResult, type LiveEvent, type Physique } from "@/lib/engine/live";
 import { groupProblem, modifierCatalog, modifierForItem, validateModifierCatalog, withEffects, type AppliedModifier, type ModifierDef, type ModifierGroup } from "@/lib/engine/modifiers";
 import { betChances, quoteOdds, settleBets } from "@/lib/engine/betting";
 import { challengeBetDamp, challengeForecast } from "@/lib/challengeEstimate";
@@ -125,6 +125,8 @@ export async function commitLiveMatch(input: {
   const st = reduceLive(input.events, input.endedAt, rules);
   const outcome: Outcome = st.winner ?? timeUpResult(st.score, rules);
   const marks = marksFromState(st);
+  // Opponent physique (Sò 2026-12-19): body measures as they were on the day, stored with the bout's events.
+  const events: LiveEvent[] = [...input.events.filter((e) => e.kind !== "physique" && e.kind !== "tags_confirmed"), await physiqueEvent(sb, d.dojo.id, input.red, input.white, input.playedOn)];
   const { data: season } = await sb.from("seasons").select("id").eq("dojo_id", d.dojo.id).eq("is_active", true).maybeSingle();
   const { data: inserted, error } = await sb.from("matches").insert({
     dojo_id: d.dojo.id, season_id: season?.id ?? null, played_on: input.playedOn, seq: Date.now() % 2_000_000_000,
@@ -134,7 +136,7 @@ export async function commitLiveMatch(input: {
     white_hansoku: st.hansoku.filter((h) => h.side === "white").length,
     duration_sec: Math.round(st.elapsedMs / 1000), encho: st.encho, regulation_sec: input.regulationSec, bet,
     modifiers, outcome, team_match_id: teamMatchId, ...(challengeId ? { challenge_id: challengeId } : {}), ...(ranked === false ? { ranked: false } : {}), team_position: teamMatchId ? (input.teamPosition ?? null) : null,
-    events: input.events, status: "confirmed", recorded_by: d.me!.profileId, confirmed_by: d.me!.profileId, confirmed_at: new Date().toISOString(),
+    events, status: "confirmed", recorded_by: d.me!.profileId, confirmed_by: d.me!.profileId, confirmed_at: new Date().toISOString(),
   }).select("id").single();
   if (error) return { error: sql23(error.message) };
   await settleShc(input.dojo, inserted.id);
@@ -150,6 +152,30 @@ export async function commitLiveMatch(input: {
   revalidatePath(`/d/${input.dojo}`, "layout");
   const ippons = { red: st.ippons.filter((i) => i.side === "red").length, white: st.ippons.filter((i) => i.side === "white").length };
   return { outcome, ippons };
+}
+
+/** Latest height, weight, reach and dominant hand of both fighters, plus age on the bout day. */
+async function physiqueEvent(sb: ReturnType<typeof supabaseService>, dojoId: string, red: string, white: string, playedOn: string): Promise<LiveEvent> {
+  const [{ data: metrics }, { data: details }] = await Promise.all([
+    sb.from("body_metrics").select("member_id, metrics, measured_on").eq("dojo_id", dojoId).in("member_id", [red, white]).order("measured_on").order("created_at"),
+    sb.from("member_details").select("member_id, date_of_birth").in("member_id", [red, white]),
+  ]);
+  const of = (id: string): Physique => {
+    const last = (k: string) => [...(metrics ?? [])].reverse().find((m) => m.member_id === id && (m.metrics as Record<string, number>)?.[k] != null)?.metrics[k] as number | undefined;
+    const p: Physique = {};
+    const h = last("height_cm"), w = last("weight_kg"), r = last("reach_cm"), l = last("left_handed");
+    if (h) p.heightCm = h;
+    if (w) p.weightKg = w;
+    if (r) p.reachCm = r;
+    if (l === 0 || l === 1) p.leftHanded = l === 1;
+    const dob = details?.find((x) => x.member_id === id)?.date_of_birth as string | null | undefined;
+    if (dob) {
+      const [y, m, dd] = dob.slice(0, 10).split("-").map(Number), [py, pm, pd] = playedOn.split("-").map(Number);
+      p.age = py - y - (pm < m || (pm === m && pd < dd) ? 1 : 0);
+    }
+    return p;
+  };
+  return { id: `physique:${Date.now().toString(36)}`, kind: "physique", wall: Date.now(), red: of(red), white: of(white) };
 }
 
 /**
@@ -910,7 +936,8 @@ async function saveProfile(d: NonNullable<Awaited<ReturnType<typeof loadDojo>>>,
   });
   if (de) return { error: de.message };
   const metrics: Record<string, number> = {};
-  for (const k of ["height_cm", "weight_kg"]) { const v = n(k); if (v != null && v > 0) metrics[k] = v; }
+  for (const k of ["height_cm", "weight_kg", "reach_cm"]) { const v = n(k); if (v != null && v > 0) metrics[k] = v; }
+  { const v = n("left_handed"); if (v === 0 || v === 1) metrics.left_handed = v; } // dominant hand, 1 = left (Sò 2026-12-19)
   const latest = [...d.bodyMetrics].filter((b) => b.memberId === memberId).pop()?.metrics ?? {};
   if (Object.entries(metrics).some(([k, v]) => latest[k] !== v)) {
     const { error: be } = await svc.from("body_metrics").insert({ dojo_id: d.dojo.id, member_id: memberId, metrics, created_by: d.me?.profileId ?? null });

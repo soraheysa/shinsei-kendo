@@ -6,6 +6,8 @@ import { countIppons, decideOutcome } from "@/lib/engine/ippon";
 import { Delta, Marks, PlayerLink } from "@/components/ui";
 import { confirmMatch, voidMatch } from "../actions";
 import { BoutNote } from "./BoutNote";
+import { BoutTags, type TagIppon } from "./BoutTags";
+import { fmtClock, reduceLive, type LiveEvent } from "@/lib/engine/live";
 
 export default async function ShiaiLog({ params }: { params: Promise<{ dojo: string }> }) {
   const { dojo } = await params;
@@ -93,11 +95,17 @@ export default async function ShiaiLog({ params }: { params: Promise<{ dojo: str
               {list.map((m) => {
                 const o = decideOutcome(countIppons(m.redMarks), countIppons(m.whiteMarks));
                 const dr = deltas.get(m.id) ?? 0;
+                // Live-recorded bouts carry an event log; BoT and above confirm its tags (Sò 2026-12-19).
+                const log = coachNotes ? (d.events[m.id] as LiveEvent[] | undefined) : undefined;
+                const tagSt = log?.length ? reduceLive(log, Date.now()) : null;
                 return (
                   <tr key={m.id}>
                     <td className="w-1/4"><span className={o === "red" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.red)} name={name(m.red)} title={titleOf(d, m.red)} badge={materialOf(d, m.red)} look={lookOf(d, m.red)} /></span></td>
                     <td className="text-right"><Marks marks={m.redMarks} side="red" /></td>
-                    <td className="text-center text-xs text-ink-soft">{o === "draw" ? "draw" : "vs"}{coachNotes && <div className="mt-1 whitespace-nowrap"><BoutNote dojo={dojo} matchId={m.id} red={name(m.red)} white={name(m.white)} label={`${name(m.red)} vs ${name(m.white)} · ${day}`} /></div>}</td>
+                    <td className="text-center text-xs text-ink-soft">{o === "draw" ? "draw" : "vs"}{coachNotes && <div className="mt-1 whitespace-nowrap"><BoutNote dojo={dojo} matchId={m.id} red={name(m.red)} white={name(m.white)} label={`${name(m.red)} vs ${name(m.white)} · ${day}`} /></div>}{tagSt && <div className="mt-1 whitespace-nowrap"><BoutTags dojo={dojo} matchId={m.id} label={`${name(m.red)} vs ${name(m.white)} · ${day}`} names={{ red: name(m.red), white: name(m.white) }}
+                      start={{ red: tagSt.kamaeLog.find((k) => k.side === "red" && k.at === 0)?.kamae ?? null, white: tagSt.kamaeLog.find((k) => k.side === "white" && k.at === 0)?.kamae ?? null }}
+                      ippons={tagSt.ippons.filter((i) => !i.auto).map((i): TagIppon => ({ id: i.id, side: i.side, target: i.target as TagIppon["target"], clock: fmtClock(i.at), technique: i.technique, detail: i.detail, kamae: i.kamae, oppKamae: i.oppKamae }))}
+                      techniques={d.rules.recorder.techniquesByTarget ?? {}} confirmed={!!tagSt.tagsConfirmedBy} /></div>}</td>
                     <td><Marks marks={m.whiteMarks} side="white" /></td>
                     <td className="w-1/4 text-right"><span className={o === "white" ? "font-bold" : ""}><PlayerLink dojo={dojo} slug={slug(m.white)} name={name(m.white)} title={titleOf(d, m.white)} badge={materialOf(d, m.white)} look={lookOf(d, m.white)} /></span></td>
                     <td className="num text-right text-ink-soft">{m.durationSec != null ? `${m.durationSec}s${m.encho ? " E" : ""}` : ""}</td>
