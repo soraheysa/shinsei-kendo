@@ -8,15 +8,30 @@ import { BASE_RULES, type BoutRules } from "./modifiers";
 
 export type Side = "red" | "white";
 export type Strike = "M" | "K" | "D" | "T";
+/** Kamae held during a bout (Sò 2026-12-19). Itto switches within chūdan / jōdan / katate jōdan, nitō within sei / gyaku. */
+export type Kamae = "chudan" | "jodan" | "katate_jodan" | "sei_nito" | "gyaku_nito";
+/** Extra detail on an ippon: dō side, one or two hands (striker in jōdan), and the hidari / migi side struck
+ *  (opponent in jōdan or nitō). Shown as plain M/K/D/T on the recorder; kept for player stats. */
+export interface IpponDetail { dou?: "sei" | "gyaku"; grip?: "morote" | "katate"; hand?: "hidari" | "migi" }
+/** Body measures saved with a bout when it is committed, so later profile edits don't change history. */
+export interface Physique { heightCm?: number; weightKg?: number; reachCm?: number; leftHanded?: boolean; age?: number }
 
 export type LiveEvent =
   | { id: string; kind: "start" | "pause" | "resume" | "end"; wall: number }
   | { id: string; kind: "encho"; wall: number }
-  | { id: string; kind: "ippon"; wall: number; at: number; side: Side; target: Strike; technique?: string; note?: string }
+  | ({ id: string; kind: "ippon"; wall: number; at: number; side: Side; target: Strike; technique?: string; note?: string } & IpponDetail)
   | { id: string; kind: "hansoku"; wall: number; at: number; side: Side; reason: string; note?: string }
   | { id: string; kind: "hansoku_both"; wall: number; at: number; reasonRed: string; reasonWhite: string; note?: string }
   | { id: string; kind: "cancel"; wall: number; at: number; ref: string; reason: string; note?: string }
-  | { id: string; kind: "annotate"; wall: number; ref: string; technique?: string; note?: string };
+  | ({ id: string; kind: "annotate"; wall: number; ref: string; technique?: string; note?: string; clearDetail?: boolean } & IpponDetail)
+  /** Kamae taken by one side from bout time `at` (0 = at Hajime). A later event with the same `at` corrects an earlier one. */
+  | { id: string; kind: "kamae"; wall: number; at: number; side: Side; kamae: Kamae }
+  /** A strike that did not score (optional, for success rates). */
+  | { id: string; kind: "attempt"; wall: number; at: number; side: Side; target: Strike; technique?: string }
+  /** Added by the server at commit. */
+  | { id: string; kind: "physique"; wall: number; red: Physique; white: Physique }
+  /** BoT and above confirmed the waza, timing and kamae tags (Sò 2026-12-19). */
+  | { id: string; kind: "tags_confirmed"; wall: number; by: string };
 
 export interface IpponEntry {
   id: string; // event id (auto H uses the triggering hansoku id + ":H")
@@ -26,6 +41,10 @@ export interface IpponEntry {
   technique?: string;
   note?: string;
   auto: boolean; // awarded from two hansoku
+  detail?: IpponDetail;
+  /** Kamae of the scorer and of the opponent when the ippon was scored. */
+  kamae?: Kamae;
+  oppKamae?: Kamae;
 }
 
 export interface HansokuEntry {
@@ -50,6 +69,13 @@ export interface LiveState {
   rules: BoutRules;
   pendingHansoku: Record<Side, number>; // hansoku not yet converted (0 or 1)
   winner: Side | "draw" | null;
+  /** Kamae now (null = not recorded). */
+  kamae: Record<Side, Kamae | null>;
+  /** Every kamae period, in bout order. */
+  kamaeLog: { side: Side; at: number; kamae: Kamae }[];
+  attempts: { id: string; side: Side; at: number; target: Strike; technique?: string; kamae?: Kamae; oppKamae?: Kamae }[];
+  physique: Record<Side, Physique> | null;
+  tagsConfirmedBy: string | null;
 }
 
 const other = (s: Side): Side => (s === "red" ? "white" : "red");
@@ -67,6 +93,21 @@ export function reduceLive(events: LiveEvent[], now = Date.now(), rulesOrTarget:
   const st: LiveState = {
     status: "idle", elapsedMs: 0, encho: false, ippons: [], hansoku: [], cancelled: [],
     score: { red: rules.red.headStart, white: rules.white.headStart }, rules, pendingHansoku: { red: 0, white: 0 }, winner: null,
+    kamae: { red: null, white: null }, kamaeLog: [], attempts: [], physique: null, tagsConfirmedBy: null,
+  };
+  // Kamae at a bout time: the last kamae event at or before it (by time, then log order, so corrections win).
+  const kamaeEvents = events.flatMap((e, i) => (e.kind === "kamae" ? [{ ...e, i }] : [])).sort((a, b) => a.at - b.at || a.i - b.i);
+  const kamaeAt = (side: Side, t: number): Kamae | undefined => {
+    let k: Kamae | undefined;
+    for (const e of kamaeEvents) if (e.side === side && e.at <= t) k = e.kamae;
+    return k ?? kamaeEvents.find((e) => e.side === side)?.kamae;
+  };
+  const detailOf = (e: IpponDetail): IpponDetail | undefined => {
+    const d: IpponDetail = {};
+    if (e.dou) d.dou = e.dou;
+    if (e.grip) d.grip = e.grip;
+    if (e.hand) d.hand = e.hand;
+    return Object.keys(d).length ? d : undefined;
   };
   const toriLeft: Record<Side, number> = { red: rules.red.toriketsu, white: rules.white.toriketsu };
   const cancelledRefs = new Set(events.filter((e) => e.kind === "cancel").map((e) => (e as { ref: string }).ref));
@@ -129,7 +170,7 @@ export function reduceLive(events: LiveEvent[], now = Date.now(), rulesOrTarget:
           st.cancelled.push({ ref: e.id, reason: "Toriketsu (nerf)", at: e.at, what: `${e.side} ${e.target} ippon` });
           break;
         }
-        st.ippons.push({ id: e.id, side: e.side, target: e.target, at: e.at, technique: e.technique, note: e.note, auto: false });
+        st.ippons.push({ id: e.id, side: e.side, target: e.target, at: e.at, technique: e.technique, note: e.note, auto: false, detail: detailOf(e) });
         break;
       case "hansoku": {
         if (cancelledRefs.has(e.id)) break;
@@ -172,14 +213,37 @@ export function reduceLive(events: LiveEvent[], now = Date.now(), rulesOrTarget:
       }
       case "annotate": {
         const target = st.ippons.find((i) => i.id === e.ref);
-        if (target) { if (e.technique !== undefined) target.technique = e.technique || undefined; if (e.note !== undefined) target.note = e.note || undefined; }
+        if (target) {
+          if (e.technique !== undefined) target.technique = e.technique || undefined;
+          if (e.note !== undefined) target.note = e.note || undefined;
+          // An annotate that carries any detail field replaces the ippon's detail.
+          if (e.clearDetail || e.dou !== undefined || e.grip !== undefined || e.hand !== undefined) target.detail = detailOf(e);
+        }
         break;
       }
+      case "attempt":
+        if (!cancelledRefs.has(e.id)) st.attempts.push({ id: e.id, side: e.side, at: e.at, target: e.target, technique: e.technique });
+        break;
+      case "physique":
+        st.physique = { red: e.red ?? {}, white: e.white ?? {} };
+        break;
+      case "tags_confirmed":
+        st.tagsConfirmedBy = e.by;
+        break;
     }
     tally();
   }
   if (st.status === "running" && runningSince != null) st.elapsedMs += now - runningSince;
   st.ippons.sort((a, b) => a.at - b.at);
+  for (const i of st.ippons) { i.kamae = kamaeAt(i.side, i.at); i.oppKamae = kamaeAt(other(i.side), i.at); }
+  for (const a of st.attempts) { a.kamae = kamaeAt(a.side, a.at); a.oppKamae = kamaeAt(other(a.side), a.at); }
+  for (const side of ["red", "white"] as const) st.kamae[side] = kamaeAt(side, Number.MAX_SAFE_INTEGER) ?? null;
+  // One period per change, dropping corrections that restate the same kamae.
+  const last: Partial<Record<Side, Kamae>> = {};
+  for (const e of kamaeEvents) {
+    const k = kamaeAt(e.side, e.at)!;
+    if (last[e.side] !== k) { st.kamaeLog.push({ side: e.side, at: e.at, kamae: k }); last[e.side] = k; }
+  }
   if (st.winner == null && st.status === "ended") st.winner = timeUpResult(st.score, rules);
   return st;
 }

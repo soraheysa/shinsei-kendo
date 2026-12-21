@@ -24,7 +24,7 @@ export default async function LivePage({ params, searchParams }: { params: Promi
         currency={d.dojo.currency}
         players={d.members.filter((m) => isListed(m)).map((m) => {
           const s = table.get(m.id);
-          return { id: m.id, name: m.name, balance: bal.get(m.id) ?? 0, rating: s?.rating ?? d.rules.elo.defaultRating, matches: s?.matches ?? 0, tier: s?.tier.name ?? "", plate: plateFor(d, m.id, table) };
+          return { id: m.id, name: m.name, balance: bal.get(m.id) ?? 0, rating: s?.rating ?? d.rules.elo.defaultRating, matches: s?.matches ?? 0, tier: s?.tier.name ?? "", plate: plateFor(d, m.id, table), style: m.style ?? null };
         }).sort((a, b) => a.name.localeCompare(b.name))}
         cfg={d.rules.recorder}
         elo={d.rules.elo}

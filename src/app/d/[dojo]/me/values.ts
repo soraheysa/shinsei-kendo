@@ -11,7 +11,7 @@ export function profileValues(d: DojoData, memberId: string): ProfileValues {
   return {
     displayName: m.name, pronouns: s(m.pronouns), fullName: s(det?.fullName), phone: s(det?.phone), dateOfBirth: s(det?.dateOfBirth), studentId: s(det?.studentId),
     kendoSince: s(m.kendoSince).slice(0, 7), grade: s(m.grade), gradeVerified: Boolean(m.gradeVerified), gradeIssuedOn: s(det?.gradeIssuedOn), gradeIssuedPlace: s(det?.gradeIssuedPlace), hasCertificate: Boolean(det?.certificatePath), vkfNumber: s(det?.vkfNumber), style: s(m.style), previousDojo: s(det?.previousDojo),
-    heightCm: s(last("height_cm")), weightKg: s(last("weight_kg")),
+    heightCm: s(last("height_cm")), weightKg: s(last("weight_kg")), reachCm: s(last("reach_cm")), leftHanded: s(last("left_handed")),
     emergencyName: s(det?.emergencyName), emergencyPhone: s(det?.emergencyPhone), medicalNotes: s(det?.medicalNotes),
   };
 }

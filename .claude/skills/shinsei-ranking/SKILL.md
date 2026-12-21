@@ -39,6 +39,18 @@ Join as L5 with start rating 0 (= "no entry yet"). When BoT verifies their grade
   (desktop nav end, phone header beside the menu), recorders only. Shiai Log sits in the Shinsei Challengers
   group (recorders only); back-fill (`shiai/new`) is a button on the Shiai log page.
 
+## Shiai tags (Sò 2026-12-19, phase 2 of player performance, no SQL, `engine/tags.ts`)
+
+- All in the bout's event log (`matches.events`, `engine/live.ts`): `kamae` events (set at Hajime from profile style,
+  switch mid-bout within ittō: chūdan/jōdan/katate jōdan or nitō: sei/gyaku; a later event with the same `at`
+  corrects), ippon detail (D → sei/gyaku dō; striker in jōdan → morote/katate; opponent in jōdan or nitō →
+  hidari/migi), optional `attempt` events, a `physique` event added by commitLiveMatch (height, weight, reach,
+  left-handed, age), and `tags_confirmed` from BoT+ via the Shiai log "Tags" dialog (`shiai/tagActions.ts`).
+- Waza → shikake/ōji + timing by Sò's table (`wazaTags`; overrides in rules.recorder.wazaTags): debana, ai-uchi =
+  sen sen no sen; suriage, kaeshi, nuki, uchiotoshi, "after a block" = go no sen (ōji); everything else sen no sen.
+- Profile: arm reach (`reach_cm`) and dominant hand (`left_handed` 0/1) are body metrics, optional.
+- Back-fill (`shiai/new`) has no event log, so no tags.
+
 ## Season
 
 One RMIT semester; closing pays rank bonus and titles; Elo not reset. Season reset sends everyone an
@@ -49,4 +61,4 @@ Inbox/push note linking to their semester recap (`engine/recap.ts`, `me/recap`).
 - `docs/ARCHITECTURE.md` sections 4, 7b, 7c, 7e
 - Memory: `shinsei-challenges-betting`, `shinsei-ranked-matchmaking`, `shinsei-recorder-v2`,
   `shinsei-entry-elo`, `shinsei-semesters-achievements`, `shinsei-challengers-rules` (legacy sheet)
-- Tests: `npx vitest run src/lib/engine/{engine,betting,forecast,teamForecast,matchmaking,entry,live,season}.test.ts`
+- Tests: `npx vitest run src/lib/engine/{engine,betting,forecast,teamForecast,matchmaking,entry,live,season,tags}.test.ts`

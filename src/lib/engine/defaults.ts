@@ -48,6 +48,7 @@ export const SHINSEI_RULES: RuleSet = {
     bodyMetrics: [
       { key: "height_cm", label: "Height", unit: "cm", higherIsBetter: null },
       { key: "weight_kg", label: "Weight", unit: "kg", higherIsBetter: null },
+      { key: "reach_cm", label: "Arm reach", unit: "cm", higherIsBetter: null },
       { key: "grip_kg", label: "Grip strength", unit: "kg", higherIsBetter: true },
       { key: "pull_kg", label: "Pull strength", unit: "kg", higherIsBetter: true },
       { key: "plank_s", label: "Plank hold", unit: "s", higherIsBetter: true },
@@ -87,9 +88,9 @@ export const SHINSEI_RULES: RuleSet = {
     ],
     // Waza by the target that scored (Sò: the list must follow the ippon; stances are not waza).
     techniquesByTarget: {
-      M: ["Tobikomi men", "Debana men", "Harai men", "Kote-men", "Hiki men", "Men suriage men", "Kote suriage men", "Kote kaeshi men", "Kote nuki men", "Katate men", "Nidan / sandan waza", "Aiuchi decision"],
-      K: ["Kote", "Debana kote", "Harai kote", "Hiki kote", "Men suriage kote", "Kote suriage kote", "Katate kote", "Nidan / sandan waza", "Aiuchi decision"],
-      D: ["Dō", "Hiki dō", "Men kaeshi dō", "Men nuki dō", "Gyaku dō", "Katate dō", "Nidan / sandan waza", "Aiuchi decision"],
+      M: ["Tobikomi men", "Debana men", "Harai men", "Kote-men", "Hiki men", "Men suriage men", "Kote suriage men", "Kote kaeshi men", "Kote nuki men", "Katate men", "Hari men", "Katsugi men", "Maki men", "Dō uchiotoshi men", "Hiki men after a block", "Renzoku waza", "Nidan / sandan waza", "Aiuchi decision"],
+      K: ["Kote", "Debana kote", "Harai kote", "Hiki kote", "Men suriage kote", "Kote suriage kote", "Katate kote", "Hari kote", "Osae kote", "Katsugi kote", "Hiki kote after a block", "Renzoku waza", "Nidan / sandan waza", "Aiuchi decision"],
+      D: ["Dō", "Hiki dō", "Men kaeshi dō", "Men nuki dō", "Gyaku dō", "Katate dō", "Hiki dō after a block", "Renzoku waza", "Nidan / sandan waza", "Aiuchi decision"],
       T: ["Morote tsuki", "Katate tsuki", "Debana tsuki", "Men suriage tsuki", "Nidan / sandan waza"],
     },
     boutLengths: [90, 120, 180, 300],

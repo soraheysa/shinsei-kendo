@@ -7,7 +7,7 @@ export interface ProfileValues {
   displayName: string; pronouns: string; fullName: string; phone: string; dateOfBirth: string; studentId: string;
   kendoSince: string; grade: string; style: string; previousDojo: string;
   gradeVerified: boolean; gradeIssuedOn: string; gradeIssuedPlace: string; hasCertificate: boolean; vkfNumber: string;
-  heightCm: string; weightKg: string; emergencyName: string; emergencyPhone: string; medicalNotes: string;
+  heightCm: string; weightKg: string; reachCm: string; leftHanded: string; emergencyName: string; emergencyPhone: string; medicalNotes: string;
 }
 
 const F = ({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) => (
@@ -51,6 +51,8 @@ export function ProfileForm({ dojo, v, disabled, admin }: { dojo: string; v: Pro
           <F label="Previous dojo"><input className="input" name="previous_dojo" defaultValue={v.previousDojo} /></F>
           <F label="Height (cm)"><input className="input" name="height_cm" type="number" step="any" min={0} defaultValue={v.heightCm} /></F>
           <F label="Weight (kg)" hint="Coaches add strength and stamina tests."><input className="input" name="weight_kg" type="number" step="any" min={0} defaultValue={v.weightKg} /></F>
+          <F label="Arm reach (cm, optional)" hint="Fingertip to fingertip, arms spread. Used to compare you with opponents."><input className="input" name="reach_cm" type="number" step="any" min={0} defaultValue={v.reachCm} /></F>
+          <F label="Dominant hand (optional)"><select className="input" name="left_handed" defaultValue={v.leftHanded}><option value="">Not set</option><option value="0">Right</option><option value="1">Left</option></select></F>
         </section>
         <section className="card grid gap-4 p-5 sm:grid-cols-2">
           <h2 className="h-display text-xl font-semibold sm:col-span-2">Safety</h2>
